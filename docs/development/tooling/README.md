@@ -28,6 +28,20 @@ tags:
 
 Application 또는 runtime을 구성하는 기술 스택은 이 directory의 소유 범위가 아니다. 예를 들어 DuckDB, dbt, Apache Airflow, LangGraph와 application SDK는 [`DEVELOPMENT.md`](../../../DEVELOPMENT.md), [`ARCHITECTURE.md`](../../ARCHITECTURE.md)와 domain guide의 owning boundary를 따른다.
 
+## Version Policy
+
+버전 범위는 갱신 시 허용할 후보를 정한다. 일반 개발과 CI는 `uv.lock` 또는 도구 진입점의 고정 버전을 사용한다. 설치한 버전은 잠금 파일과 실행 설정에서 확인한다.
+
+| Tracking | Tools | Update rule |
+| --- | --- | --- |
+| Major | pytest와 일반 pytest 플러그인, mypy, python-dotenv | 현재 메이저 안에서 갱신한다. |
+| Minor | Ruff, Tach, OpenTelemetry, pytest-opentelemetry, uv build backend | 현재 마이너의 패치만 받는다. OpenTelemetry API·SDK와 pytest 추적 검증은 함께 확인한다. |
+| Exact | ty, rumdl, Lefthook, CI의 uv·zizmor·actionlint, Rulesync·OpenSpec | 출력, 실행 계약 또는 CI 판정이 달라질 수 있으므로 새 릴리스를 명시적으로 선택한다. 중복 핀은 함께 갱신한다. |
+| Latest | Hypothesis | 갱신 시 최신 호환 안정 버전을 선택한다. CI와 일반 작업에서는 잠긴 버전을 사용한다. |
+| Major candidate | Biome 2, Tombi 1 | 현재 메이저의 릴리스를 후보로 삼고 호환 확인 뒤 bootstrap과 CI의 고정값을 함께 갱신한다. |
+
+Python 도구를 갱신할 때는 `uv lock --upgrade-package <tool>`을 사용하고 잠금 파일과 관련 검증을 함께 확인한다. 도구가 범위를 벗어나면 설정 변경을 별도로 검토한다.
+
 ## Guides
 
 | Guide | Repository-specific responsibility |
