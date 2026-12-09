@@ -471,7 +471,6 @@ def test_python_scoped_types_include_changed_files(
             "--no-sync",
             "ty",
             "check",
-            "--exit-zero-on-warning",
             "src/domain",
             "tests/domain",
             "changed file.py",
@@ -494,7 +493,6 @@ def test_python_dependency_only_full_type_check(
             "--no-sync",
             "ty",
             "check",
-            "--exit-zero-on-warning",
             "--exclude",
             "inbox/**",
         ]

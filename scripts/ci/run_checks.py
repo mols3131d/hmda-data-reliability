@@ -44,7 +44,7 @@ def python() -> None:
     if files:
         run(["uv", "run", "--no-sync", "ruff", "check", *files])
         run(["uv", "run", "--no-sync", "ruff", "format", "--check", *files])
-    type_check = ["uv", "run", "--no-sync", "ty", "check", "--exit-zero-on-warning"]
+    type_check = ["uv", "run", "--no-sync", "ty", "check"]
     if os.environ.get("FULL_TYPE", "false") == "true":
         run([*type_check, "--exclude", "inbox/**"])
         return
