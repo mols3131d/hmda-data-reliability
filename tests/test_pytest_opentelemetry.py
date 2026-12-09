@@ -112,7 +112,8 @@ import requests
 ai_test_started = Event()
 collector_result = Queue()
 
-def collector_post(self, url, **kwargs):
+def collector_request(self, method, url, **kwargs):
+    assert method.upper() == "POST"
     assert ai_test_started.wait(timeout=10)
     try:
         getaddrinfo('127.0.0.1', 4318, flags=AI_NUMERICHOST)
@@ -124,7 +125,7 @@ def collector_post(self, url, **kwargs):
     response.status_code = 200
     return response
 
-requests.Session.post = collector_post
+requests.Session.request = collector_request
 
 @pytest.fixture
 def collector():
