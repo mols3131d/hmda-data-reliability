@@ -11,8 +11,6 @@ tempCodeRunnerFile.py
 # Agent runtime and generated projections
 **/CLAUDE.md
 /.agents/*
-!/.agents/route/
-!/.agents/route/**
 /.claude/
 /.codex/
 /.gemini/

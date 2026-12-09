@@ -1,4 +1,5 @@
 schema: spec-driven-tdd
+skillsScope: project
 
 context: |
   로컬 HMDA 데이터의 수집, 변환과 reliability lifecycle을 다루는 데이터 엔지니어링 프로젝트다.

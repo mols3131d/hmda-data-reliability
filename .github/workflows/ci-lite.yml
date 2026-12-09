@@ -44,7 +44,7 @@ jobs:
         uses: rvben/rumdl@4997ff07b63c7a54d6a495ebcd3ce7f23ee1173f # v0
         with:
           install-only: true
-          version: "0.2.48"
+          version: "0.4.1"
 
       - name: Format changed Markdown and validate docs
         if: steps.scope.outputs.markdown == 'true'
@@ -75,10 +75,10 @@ jobs:
         run: python3 scripts/ci/run_checks.py toml
 
       - name: Set up uv
-        if: steps.scope.outputs.tests == 'true' || steps.scope.outputs.python == 'true' || steps.scope.outputs.build == 'true' || steps.scope.outputs.lefthook == 'true' || steps.scope.outputs.routes == 'true' || steps.scope.outputs.tach == 'true' || steps.scope.outputs.zizmor == 'true'
+        if: steps.scope.outputs.tests == 'true' || steps.scope.outputs.python == 'true' || steps.scope.outputs.build == 'true' || steps.scope.outputs.lefthook == 'true' || steps.scope.outputs.tach == 'true' || steps.scope.outputs.zizmor == 'true'
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
-          version: "0.11.32"
+          version: "0.13.13"
           enable-cache: true
           cache-dependency-glob: |
             pyproject.toml
@@ -87,7 +87,7 @@ jobs:
       - name: Audit GitHub Actions with zizmor
         if: steps.scope.outputs.zizmor == 'true'
         env:
-          ZIZMOR_VERSION: "1.30.1"
+          ZIZMOR_VERSION: "1.33.1"
         run: python3 scripts/ci/run_checks.py zizmor
 
       - name: Verify dependency lock
@@ -117,13 +117,9 @@ jobs:
           TYPE_TARGETS: ${{ steps.scope.outputs.type_targets }}
         run: python3 scripts/ci/run_checks.py python
 
-      - name: Validate chatbot routes
-        if: steps.scope.outputs.routes == 'true'
-        run: uv run --no-project --with "PyYAML==6.0.3" python -m scripts.agent_routes --check
-
       - name: Validate Lefthook config
         if: steps.scope.outputs.lefthook == 'true'
-        run: uvx lefthook@2.1.10 validate
+        run: uvx lefthook@2.3.2 validate
 
       - name: Run selected tests
         id: selected_tests

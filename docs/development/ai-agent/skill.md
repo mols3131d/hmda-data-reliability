@@ -29,7 +29,7 @@ Skill catalog 전체를 선로드하지 않는다. Routing metadata의 `name`과
 
 Project-authored Skill의 canonical source는 `.rulesync/skills/**`다. External standard Agent Skill의 설치·dependency 관리 경로를 포함한 asset management policy는 [AI Agent](README.md#asset-management)를 따른다.
 
-Generated target projection과 `.agents/route/skills.jsonl`은 derived surface다. 정확한 discovery, invocation과 target compatibility는 실제 harness와 Rulesync의 current contract를 따른다.
+Rulesync projection은 Skill 원본에서 생성된다. 정확한 discovery, invocation과 target compatibility는 실제 harness와 Rulesync의 current contract를 따른다.
 
 ## Boundary
 
@@ -38,4 +38,4 @@ Generated target projection과 `.agents/route/skills.jsonl`은 derived surface�
 - surface 선택과 asset management: [AI Agent](README.md)
 - structural instruction: [Rule](rule.md)
 - Rulesync integration detail: [`.rulesync/README.md`](../../../.rulesync/README.md)
-- external standard Skill dependency state: Skills CLI가 생성·관리하는 lock state
+- external standard Skill dependency state: Rulesync가 생성·관리하는 lock state

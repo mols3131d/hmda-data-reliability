@@ -98,8 +98,13 @@ def test_bootstrap_action_executes_expected_commands(
     )
     shutil_module = namespace["shutil"]
     monkeypatch.setattr(shutil_module, "which", lambda name: "/usr/bin/uv")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    custom_prompt = tmp_path / ".codex" / "prompts" / "opsx-personal.md"
+    custom_prompt.parent.mkdir(parents=True)
+    custom_prompt.write_text("custom prompt", encoding="utf-8")
 
-    agent_assets = REPO_ROOT / "scripts" / "agent_assets.py"
+    agent_assets = REPO_ROOT / "scripts" / "rulesync.py"
     install_node_tools = (
         "run_npm",
         (
@@ -108,16 +113,23 @@ def test_bootstrap_action_executes_expected_commands(
             str(node_prefix),
             "--no-save",
             "--package-lock=false",
-            "@biomejs/biome@2",
-            "tombi@1",
+            "@biomejs/biome@2.6.10",
+            "tombi@1.12.0",
         ),
         REPO_ROOT,
     )
     sync_openspec = (
         "run_npm_exec",
-        "@fission-ai/openspec@latest",
+        "@fission-ai/openspec@2.3.0",
         "openspec",
         ("update",),
+        REPO_ROOT,
+    )
+    setup_openspec = (
+        "run_npm_exec",
+        "@fission-ai/openspec@2.3.0",
+        "openspec",
+        ("init", "--tools", "agents", "--scope", "project", "--no-animation"),
         REPO_ROOT,
     )
     sync_dependencies = ("run", ("uv", "sync", "--locked"), REPO_ROOT)
@@ -132,7 +144,7 @@ def test_bootstrap_action_executes_expected_commands(
             install_hooks,
             ("run", (sys.executable, str(agent_assets), "install"), REPO_ROOT),
             install_node_tools,
-            sync_openspec,
+            setup_openspec,
         ],
         "session": [
             sync_dependencies,
@@ -151,6 +163,33 @@ def test_bootstrap_action_executes_expected_commands(
         assert step() == 0
 
     assert calls == expected_calls[action]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("configured_directory", [False, True])
+def test_setup_preserves_legacy_global_openspec_prompts(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    configured_directory: bool,
+) -> None:
+    prompts = tmp_path / ".codex" / "prompts"
+    prompts.mkdir(parents=True)
+    legacy_prompt = prompts / "opsx-propose.md"
+    legacy_prompt.write_text("existing prompt", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    if configured_directory:
+        monkeypatch.setenv("CODEX_HOME", str(tmp_path / "missing" / ".." / ".codex"))
+    else:
+        monkeypatch.delenv("CODEX_HOME", raising=False)
+    calls: list[tuple[object, ...]] = []
+    namespace = _load_bootstrap(monkeypatch, calls)
+    setup = cast(Callable[[], int], namespace["_setup_openspec"])
+
+    assert setup() == 0
+    assert calls == []
+    assert legacy_prompt.read_text(encoding="utf-8") == "existing prompt"
+    assert "skipping OpenSpec initialization" in capsys.readouterr().err
 
 
 @pytest.mark.unit

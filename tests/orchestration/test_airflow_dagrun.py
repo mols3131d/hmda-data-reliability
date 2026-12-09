@@ -339,6 +339,9 @@ def test_success_promotes_candidate_and_records_analytics_update(
     gate_start = datetime.fromisoformat(tasks[_GATE_TASK]["start_date"])
     gate_end = datetime.fromisoformat(tasks[_GATE_TASK]["end_date"])
     analytics_start = datetime.fromisoformat(tasks[_ANALYTICS_TASK]["start_date"])
+    # Raw SQLite reads bypass Airflow's UTC timezone restoration.
+    assert raw_end.tzinfo is None and gate_start.tzinfo is None
+    assert gate_end.tzinfo is None and analytics_start.tzinfo is None
     assert raw_end <= gate_start
     assert gate_end <= analytics_start
     events = runtime.events(run_id)

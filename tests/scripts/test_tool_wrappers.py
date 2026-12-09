@@ -83,7 +83,7 @@ def test_rulesync_wrapper_forwards_package_binary_and_args(
     run = cast(Callable[[Sequence[str]], int], namespace["_run"])
     assert run(("generate", "--check")) == 23
     assert calls == [
-        ("rulesync@latest", "rulesync", ("generate", "--check"), REPO_ROOT)
+        ("rulesync@45.0.0", "rulesync", ("generate", "--check"), REPO_ROOT)
     ]
 
 
@@ -97,11 +97,6 @@ def test_rulesync_generate_emits_stale_projection_notice(
     commands.__dict__["run_npm_exec"] = lambda *_args, **_kwargs: 0
     namespace = _load_script(monkeypatch, "rulesync.py", commands)
 
-    monkeypatch.setattr(
-        namespace["_write_claude_bridges"],
-        "__code__",
-        (lambda: None).__code__,
-    )
     monkeypatch.setattr(sys, "argv", ["rulesync.py", "generate"])
 
     main = cast(Callable[[], int], namespace["main"])

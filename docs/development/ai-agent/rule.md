@@ -37,7 +37,7 @@ Skill도 정책, 제약, 판단 기준 같은 instruction을 담을 수 있다. 
 
 Project-authored Rule의 canonical source는 `.rulesync/rules/**`다. 외부 자산의 관리 경로와 source ownership은 [AI Agent](README.md#asset-management)를 따른다.
 
-Generated projection과 `.agents/route/rules.jsonl`은 derived surface다. Selector와 target별 projection semantics는 Rulesync와 실제 target runtime의 current contract를 따른다.
+Rulesync projection은 Rule 원본에서 생성된다. Selector와 target별 projection semantics는 Rulesync와 실제 target runtime의 current contract를 따른다.
 
 ## Boundary
 

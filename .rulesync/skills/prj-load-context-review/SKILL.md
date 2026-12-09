@@ -3,8 +3,7 @@ name: prj-load-context-review
 description: >-
   Load repository context and orchestration for top-level independent review of a bounded
   technical change or artifact, including pull requests, diffs, files, commits, working
-  tree changes, implementation, tests, runtime, or code-facing configuration. In VS Code,
-  route dual-perspective review through mols-review-dualvantage when available. The caller
+  tree changes, implementation, tests, runtime, or code-facing configuration. The caller
   retains project review policy and assessment. Do not use for implementation self-review.
 ---
 
@@ -23,15 +22,9 @@ Stop loading when the review target, contract, scope, and result consumer are su
 
 ## Independent Review Entry
 
-At a top-level independent review boundary, the caller owns the project's review gate. `mols-review-dualvantage` provides independent technical analysis and evidence adjudication; it does **not** return a project-level review decision.
+Use a separate reviewer context for an independent review. Provide the exact target, baseline, intended behavior, scope, applicable contracts, and validation already performed. Ask for confirmed findings, unresolved questions, and validation limits. The caller admits findings and issues the final assessment. Recheck material changes that invalidate reviewed evidence.
 
-1. Delegate one bounded review to `mols-review-dualvantage` in a separate subagent context. Provide the target/revision or observable state, intended behavior, in/out scope, applicable contract and instructions, and known validation and limitations.
-1. Provide the project's review-local admission and assessment criteria below as **caller policy**, not as instructions to redefine DualVantage's internal evidence states.
-1. Do not invoke `mols-review-dualvantage-verifier` or `mols-review-dualvantage-challenger` directly. DualVantage owns dispatch and independent candidate adjudication.
-1. Consume confirmed material candidates, decision-relevant unresolved items, state basis, validation, coverage gaps and unknowns; do not treat the Root's `confirmed | rejected | merged | unresolved` as project finding dispositions or final status.
-1. Apply the following caller-owned admission and assessment. If the reviewed state changes materially, the previous result becomes stale.
-
-If delegation, worker coverage or independence is unavailable, report the specific gap. Same-context review does not satisfy an independent dual-perspective gate.
+If the runtime cannot supply independent review, report the coverage gap.
 
 ## Finding Admission
 
@@ -63,10 +56,6 @@ Admission 규칙은 다음과 같다.
 - `unknown`은 current Goal 판단에 필요한 evidence gap일 때만 `blocked`의 근거가 되며, 그렇지 않으면 limitation으로 남긴다.
 - Severity는 impact를 표현할 뿐 scope authority를 부여하지 않는다.
 
-세 번째 full review를 새로 수행하지 않는다. Caller의 직접 분석은 candidate claim 검증, conflict resolution, admission과 coverage 확인에 한정한다.
-
-
-
 ## Assessment
 
 The caller returns **Reviewed** (target and exact revision/version/observable state) and one **Assessment**: `clear | changes_required | blocked`.
@@ -84,7 +73,6 @@ Report admitted material items with disposition, scope relation, affected surfac
 ## Boundary
 
 - This Skill selects review context, the top-level review entrypoint and caller-owned assessment policy; it does not own code-review methodology, severity policy, VCS lifecycle, OpenSpec planning, or review artifact format.
-- Do not re-delegate when already executing as `mols-review-dualvantage` or one of its internal specialists.
 - Do not turn a review request into implementation or modify the reviewed target.
 - Do not require OpenSpec, GitHub, or an inbox artifact when the actual review target does not need them.
 - VS Code-specific subagent access control does not imply equivalent enforcement in other runtimes.

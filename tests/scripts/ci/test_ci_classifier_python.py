@@ -67,7 +67,6 @@ def test_unrelated_changes_do_not_select_architecture(path: str) -> None:
 @pytest.mark.parametrize(
     "script_path",
     [
-        "scripts/agent_routes/__main__.py",
         "scripts/agent_assets.py",
         "scripts/new_helper.py",
         "scripts/renamed_entrypoint.py",
@@ -82,26 +81,6 @@ def test_scripts_select_full_validation_without_name_exceptions(
         out["tests"] == out["full_tests"] == out["python"] == out["full_type"] == "true"
     )
     assert out["targets"] == out["type_targets"] == ""
-
-
-@pytest.mark.component
-@pytest.mark.parametrize(
-    "path",
-    [
-        "scripts/agent_routes/__init__.py",
-        "scripts/agent_routes/__main__.py",
-        "scripts/agent_routes/metadata.py",
-        "scripts/agent_routes/sources.py",
-        "scripts/agent_routes/indexes.py",
-    ],
-)
-def test_route_bundle_changes_select_routes_and_full_tests(path: str) -> None:
-    out = run_classifier([path])
-    assert out["routes"] == "true"
-    assert out["python"] == "true"
-    assert out["targets"] == ""
-    assert out["full_tests"] == "true"
-    assert out["full_type"] == "true"
 
 
 @pytest.mark.component

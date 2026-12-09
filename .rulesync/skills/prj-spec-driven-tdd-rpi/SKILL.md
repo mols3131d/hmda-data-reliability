@@ -10,16 +10,13 @@ description: >-
   controller and the generic controller must not run in parallel. Do not use for generic RPI,
   documentation or agent-asset work, repository policy, OpenSpec schema/tooling maintenance,
   or work merely because OpenSpec artifacts are present.
-compatibility: >-
-  Requires OpenSpec with the custom `spec-driven-tdd` schema. No additional
-  skill, project document, repository convention, or standalone template is a
-  dependency of this skill. Applicable host-project instructions still apply as
-  ambient constraints.
 metadata:
   version: "0.4.1"
 ---
 
 # Spec-Driven TDD RPI
+
+Requires OpenSpec with the custom `spec-driven-tdd` schema. No additional skill, project document, repository convention, or standalone template is a dependency of this skill. Applicable host-project instructions still apply as ambient constraints.
 
 OpenSpec의 custom `spec-driven-tdd` Change가 실제로 지배하는 code-facing implementation lifecycle에서 adaptive **Research → Plan → Implementation → Review**를 실행한다. 이 Skill은 OpenSpec 구현 workflow의 orchestration만 소유하며 schema의 planning model을 대체하지 않는다.
 

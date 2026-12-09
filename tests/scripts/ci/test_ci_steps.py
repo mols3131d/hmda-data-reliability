@@ -26,25 +26,25 @@ def test_actual_zizmor_collects_ignored_inputs_and_excludes_mixed_inbox(
 ) -> None:
     uvx = shutil.which("uvx")
     if uvx is None:
-        pytest.skip("Actual audit requires uvx and cached zizmor@1.30.1")
+        pytest.skip("Actual audit requires uvx and cached zizmor@1.33.1")
     environment = {
         key: value
         for key, value in os.environ.items()
         if key not in {"UV_ENV_FILE", "GH_TOKEN", "GITHUB_TOKEN", "ZIZMOR_GITHUB_TOKEN"}
-    } | {"UV_OFFLINE": "true", "ZIZMOR_VERSION": "1.30.1"}
+    } | {"UV_OFFLINE": "true", "ZIZMOR_VERSION": "1.33.1"}
     if cache := environment.get("UV_CACHE_DIR"):
         environment["UV_CACHE_DIR"] = str(Path(cache).resolve())
     version = subprocess.run(
-        [uvx, "zizmor@1.30.1", "--version"],
+        [uvx, "zizmor@1.33.1", "--version"],
         env=environment,
         capture_output=True,
         text=True,
         check=False,
     )
     if version.returncode and "network was disabled" in version.stderr.lower():
-        pytest.skip("Actual audit requires zizmor@1.30.1 cached by the audit step")
+        pytest.skip("Actual audit requires zizmor@1.33.1 cached by the audit step")
     assert version.returncode == 0, version.stderr
-    assert version.stdout.strip() == "zizmor 1.30.1"
+    assert version.stdout.strip() == "zizmor 1.33.1"
     workflow = (
         "name: Check\non: push\npermissions:\n  contents: read\n"
         "jobs:\n  check:\n    runs-on: ubuntu-latest\n"
@@ -108,14 +108,14 @@ def test_zizmor_audits_tracked_ignored_definitions_without_inbox(
     assert scope["zizmor"] == "true"
 
     proc = run_step(
-        "zizmor", repo, tool_env, ZIZMOR_VERSION="1.30.1", FAIL_COMMAND=failure
+        "zizmor", repo, tool_env, ZIZMOR_VERSION="1.33.1", FAIL_COMMAND=failure
     )
 
     assert proc.returncode == (17 if failure else 0), proc.stderr
     assert tool_calls(tool_env) == [
         [
             "uvx",
-            "zizmor@1.30.1",
+            "zizmor@1.33.1",
             "--offline",
             "--strict-collection",
             "--collect=workflows,actions",
@@ -471,6 +471,7 @@ def test_python_scoped_types_include_changed_files(
             "--no-sync",
             "ty",
             "check",
+            "--exit-zero-on-warning",
             "src/domain",
             "tests/domain",
             "changed file.py",
@@ -487,7 +488,16 @@ def test_python_dependency_only_full_type_check(
 
     assert proc.returncode == 0, proc.stderr
     assert tool_calls(tool_env) == [
-        ["uv", "run", "--no-sync", "ty", "check", "--exclude", "inbox/**"]
+        [
+            "uv",
+            "run",
+            "--no-sync",
+            "ty",
+            "check",
+            "--exit-zero-on-warning",
+            "--exclude",
+            "inbox/**",
+        ]
     ]
 
 

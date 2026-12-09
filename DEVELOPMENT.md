@@ -23,7 +23,6 @@
 | Repository setup | `uv run --no-sync python scripts/bootstrap.py setup` |
 | Session bootstrap | `uv run --no-sync python scripts/bootstrap.py session` |
 | Tooling update | `uv run --no-sync python scripts/bootstrap.py update` |
-| External Skill 실행 | `uv run python scripts/agent_assets.py run <source> --skill <name> --agent <id>` |
 | Python format | `uv run ruff format .` |
 | Python lint | `uv run ruff check src tests` |
 | Markdown format | `uv run rumdl fmt .` |
@@ -39,7 +38,7 @@
 | --- | --- |
 | Runtime | `Python>=3.13`, `Node.js` |
 | Package manager | `uv`, `npm` |
-| Repository tooling | `OpenSpec`, `Rulesync`, `Skills CLI`, `Lefthook`, `Ruff`, `rumdl`, `Biome`, `Tombi`, `Tach`, `zizmor`, `actionlint` |
+| Repository tooling | `OpenSpec`, `Rulesync`, `Lefthook`, `Ruff`, `rumdl`, `Biome`, `Tombi`, `Tach`, `zizmor`, `actionlint` |
 | Data platform | `DuckDB`, `dbt` |
 | Orchestration | `Apache Airflow 3.3.0` |
 | Analysis | `Polars` |

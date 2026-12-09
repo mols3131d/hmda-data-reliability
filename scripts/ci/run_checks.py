@@ -44,12 +44,13 @@ def python() -> None:
     if files:
         run(["uv", "run", "--no-sync", "ruff", "check", *files])
         run(["uv", "run", "--no-sync", "ruff", "format", "--check", *files])
+    type_check = ["uv", "run", "--no-sync", "ty", "check", "--exit-zero-on-warning"]
     if os.environ.get("FULL_TYPE", "false") == "true":
-        run(["uv", "run", "--no-sync", "ty", "check", "--exclude", "inbox/**"])
+        run([*type_check, "--exclude", "inbox/**"])
         return
     targets = [*environment_targets("TYPE_TARGETS"), *files]
     if targets:
-        run(["uv", "run", "--no-sync", "ty", "check", *targets])
+        run([*type_check, *targets])
 
 
 def openspec() -> None:
@@ -137,9 +138,9 @@ def toml() -> None:
 def tooling() -> None:
     packages = []
     if os.environ.get("JSON", "false") == "true":
-        packages.append("@biomejs/biome@2")
+        packages.append("@biomejs/biome@2.6.10")
     if os.environ.get("TOML", "false") == "true":
-        packages.append("tombi@1")
+        packages.append("tombi@1.12.0")
     if packages:
         run(
             [

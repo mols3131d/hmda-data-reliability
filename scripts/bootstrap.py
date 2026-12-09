@@ -6,7 +6,7 @@ Orchestrates initialization and refresh of developer and CI dependencies:
   agent assets, local Node tools (Biome, Tombi), and OpenSpec.
 - `session`: Fast idempotent restoration of Python dependencies, agent assets,
   and local Node tools needed to start an interactive or CI coding session.
-- `update`: Refresh external tooling sources (agent assets, OpenSpec latest,
+- `update`: Refresh external tooling sources (agent assets, OpenSpec,
   and Node tools in `.local/tooling`).
 
 Failure Semantics:
@@ -20,6 +20,7 @@ Failure Semantics:
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sys
 from collections.abc import Callable
@@ -28,11 +29,25 @@ from pathlib import Path
 from _commands import local_node_tool_path, run, run_npm, run_npm_exec
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-AGENT_ASSETS_SCRIPT = REPO_ROOT / "scripts" / "agent_assets.py"
+RULESYNC_SCRIPT = REPO_ROOT / "scripts" / "rulesync.py"
 NODE_TOOL_PREFIX = REPO_ROOT / ".local" / "tooling"
-NODE_TOOL_PACKAGES = ("@biomejs/biome@2", "tombi@1")
+NODE_TOOL_PACKAGES = ("@biomejs/biome@2.6.10", "tombi@1.12.0")
 NODE_TOOL_NAMES = ("biome", "tombi")
-OPENSPEC_PACKAGE = "@fission-ai/openspec@latest"
+OPENSPEC_PACKAGE = "@fission-ai/openspec@2.3.0"
+LEGACY_OPENSPEC_CODEX_WORKFLOWS = (
+    "propose",
+    "explore",
+    "new",
+    "continue",
+    "apply",
+    "update",
+    "ff",
+    "sync",
+    "archive",
+    "bulk-archive",
+    "verify",
+    "onboard",
+)
 
 Step = tuple[str, Callable[[], int]]
 
@@ -54,9 +69,9 @@ def _install_hooks() -> int:
 
 
 def _sync_agent_assets(action: str) -> int:
-    """Synchronize agent skills, rules, and prompts via agent_assets.py script."""
+    """Synchronize agent skills, rules, and prompts via rulesync.py script."""
     return run(
-        [sys.executable, str(AGENT_ASSETS_SCRIPT), action],
+        [sys.executable, str(RULESYNC_SCRIPT), action],
         cwd=REPO_ROOT,
     )
 
@@ -64,6 +79,34 @@ def _sync_agent_assets(action: str) -> int:
 def _sync_openspec() -> int:
     """Update OpenSpec schemas and tooling using npm exec."""
     return run_npm_exec(OPENSPEC_PACKAGE, "openspec", ("update",), cwd=REPO_ROOT)
+
+
+def _setup_openspec() -> int:
+    """Install the shared project skills on a fresh checkout."""
+    configured_directory = os.environ.get("CODEX_HOME", "").strip()
+    codex_directory = (
+        Path(os.path.abspath(REPO_ROOT / configured_directory))
+        if configured_directory
+        else Path.home() / ".codex"
+    )
+    # OpenSpec init can automatically migrate legacy global Codex prompts.
+    prompts = codex_directory / "prompts"
+    if any(
+        (prompts / f"opsx-{workflow}.md").is_file()
+        for workflow in LEGACY_OPENSPEC_CODEX_WORKFLOWS
+    ):
+        print(
+            "Existing global Codex OpenSpec prompts found. "
+            "Leaving them in place and skipping OpenSpec initialization.",
+            file=sys.stderr,
+        )
+        return 0
+    return run_npm_exec(
+        OPENSPEC_PACKAGE,
+        "openspec",
+        ("init", "--tools", "agents", "--scope", "project", "--no-animation"),
+        cwd=REPO_ROOT,
+    )
 
 
 def _install_node_tools() -> int:
@@ -113,7 +156,7 @@ def _steps(action: str) -> list[Step]:
     steps.append(("agent assets", lambda: _sync_agent_assets("install")))
     steps.append(("node tools", _ensure_node_tools))
     if action == "setup":
-        steps.append(("openspec", _sync_openspec))
+        steps.append(("openspec", _setup_openspec))
     return steps
 
 

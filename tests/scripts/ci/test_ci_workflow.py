@@ -67,7 +67,7 @@ def test_action_only_changes_prepare_isolated_zizmor(
     assert list(workflow_steps).index("Set up uv") < list(workflow_steps).index(
         "Audit GitHub Actions with zizmor"
     )
-    assert audit["env"] == {"ZIZMOR_VERSION": "1.30.1"}
+    assert audit["env"] == {"ZIZMOR_VERSION": "1.33.1"}
     assert not audit.get("continue-on-error", False)
 
 
@@ -98,7 +98,7 @@ def test_zizmor_workflow_command_preserves_flags_and_failure(
     assert tool_calls(tool_env) == [
         [
             "uvx",
-            "zizmor@1.30.1",
+            "zizmor@1.33.1",
             "--offline",
             "--strict-collection",
             "--collect=workflows,actions",
@@ -122,28 +122,6 @@ def test_checkout_and_python_actions_are_sha_pinned(
     assert workflow_steps["Set up Python"]["uses"] == (
         "actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405"
     )
-
-
-@pytest.mark.parametrize("path", ["rulesync.lock", ".rulesync/rules/markdown.md"])
-def test_route_changes_select_isolated_workflow_steps(
-    path: str, workflow_steps: dict[str, dict[str, object]]
-) -> None:
-    scope = run_classifier([path])
-    for name, expected in (
-        ("Set up uv", True),
-        ("Sync dependencies", False),
-        ("Validate Python", False),
-        ("Run selected tests", False),
-        ("Validate chatbot routes", True),
-    ):
-        condition = workflow_steps[name]["if"]
-        assert isinstance(condition, str), name
-        selectors = []
-        for clause in condition.split(" || "):
-            match = re.fullmatch(r"steps\.scope\.outputs\.(\w+) == 'true'", clause)
-            assert match is not None, clause
-            selectors.append(match.group(1))
-        assert any(scope[key] == "true" for key in selectors) is expected, name
 
 
 @pytest.mark.parametrize(
@@ -215,9 +193,9 @@ def test_package_and_lock_selection(
 @pytest.mark.parametrize(
     ("json_selected", "toml_selected", "packages"),
     [
-        ("true", "false", ["@biomejs/biome@2"]),
-        ("false", "true", ["tombi@1"]),
-        ("true", "true", ["@biomejs/biome@2", "tombi@1"]),
+        ("true", "false", ["@biomejs/biome@2.6.10"]),
+        ("false", "true", ["tombi@1.12.0"]),
+        ("true", "true", ["@biomejs/biome@2.6.10", "tombi@1.12.0"]),
         ("false", "false", []),
     ],
 )

@@ -38,7 +38,6 @@ class Scope:
     lock: bool = False
     build: bool = False
     lefthook: bool = False
-    routes: bool = False
     tach: bool = False
     zizmor: bool = False
     actionlint: bool = False
@@ -120,17 +119,6 @@ def classify(paths: list[str]) -> Scope:
             scope.actionlint = True
         exists = Path(path).is_file()
         dependency_changed = path in DEPENDENCY_INPUTS
-        if matches(
-            path,
-            ".rulesync/rules/*",
-            ".rulesync/skills/*/SKILL.md",
-            "rulesync.jsonc",
-            "rulesync.lock",
-            "skills-lock.json",
-            ".agents/route/*",
-            "scripts/agent_routes/*",
-        ):
-            scope.routes = True
         if exists and matches(path, "*.json", "*.jsonc"):
             scope.json = True
         if exists and matches(path, "*.toml"):

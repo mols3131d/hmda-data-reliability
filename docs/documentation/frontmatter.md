@@ -17,7 +17,7 @@ tags:
 
 `docs/**`의 일반 문서는 repository의 frontmatter schema를 따른다. 확장자만 보고 일괄 적용하지 않고 file role을 먼저 판단한다.
 
-- `AGENTS.md`, `CHATBOT.md`, `SKILL.md`, agent/subagent file 같은 **Agent Asset과 instruction surface**에는 일반 문서 frontmatter를 강제하지 않는다. 해당 standard, framework, vendor 또는 repository rule이 metadata 형식을 소유한다.
+- `AGENTS.md`, `SKILL.md`, agent/subagent file 같은 **Agent Asset과 instruction surface**에는 일반 문서 frontmatter를 강제하지 않는다. 해당 standard, framework, vendor 또는 repository rule이 metadata 형식을 소유한다.
 - Systemic/generated artifact는 해당 artifact의 owner와 generator 규칙을 따른다.
 - Agent Asset이나 tooling을 설명하는 일반 문서는 Agent Asset 자체가 아니므로 일반 문서 frontmatter 규칙을 따른다.
 
