@@ -6,7 +6,7 @@ description: 단계별 검토의 환경 설정, 시간 예산과 실패 기록 �
 
 # Review AI Execution Budgets
 
-기준 commit `fa0645055db03d5f5a416e19f992400ad2b4a65f` 이후 연결·읽기 대기, 단계·전체 예산을 분리했다. 설정 정본은 [환경 예제](../../.env.example)와 [운영 안내](../../docs/development/review-ai-prompts.md#timeouts-and-execution-budgets), 요구사항은 [OpenSpec](../../openspec/specs/reliability-agentic-review/spec.md#requirement-staged-execution-time-budgets)이 소유한다.
+기준 commit `fa0645055db03d5f5a416e19f992400ad2b4a65f` 이후 연결·읽기 대기, 단계·전체 예산을 분리했다. 설정 정본은 [환경 예제](../../.env.example)와 [운영 안내](https://github.com/mols3131d/hmda-data-reliability/blob/061a2f6435879d466dda329c14b8232d03e95b7d/docs/development/review-ai-prompts.md#timeouts-and-execution-budgets), 요구사항은 [OpenSpec](../../openspec/changes/archive/2026-12-10-review-ai-budget-staged-execution/specs/reliability-agentic-review/spec.md#requirement-staged-execution-time-budgets)이 소유한다.
 
 ## Local Configuration
 
@@ -33,7 +33,7 @@ READ를 명시하면 기존 TIMEOUT보다 우선한다. Staged에서 READ가 없
 ## Verification
 
 - Review AI/Runtime AI **400 passed, 1 skipped**. SDK와 가짜 HTTP, monotonic clock을 사용해 실제 대기 없이 timeout·retry·예산 실패와 원문 보존을 검증했다.
-- Ruff·format·ty·Tach·Markdown·diff·OpenSpec strict **31 passed, 0 failed**, wheel build 및 새 설정 모듈 포함 확인을 완료했다. [Change Tasks](../../openspec/changes/review-ai-budget-staged-execution/tasks.md#validation)에 범위를 기록했다.
+- Ruff·format·ty·Tach·Markdown·diff·OpenSpec strict **31 passed, 0 failed**, wheel build 및 새 설정 모듈 포함 확인을 완료했다. [Change Tasks](../../openspec/changes/archive/2026-12-10-review-ai-budget-staged-execution/tasks.md#validation)에 범위를 기록했다.
 - 독립 검토에서 추가 P1/P2 결함은 확인하지 못했다. 과거 JSON의 미기록 설정은 None으로 읽으며 기존 prompt digest와 canonical input은 유지한다.
 - Git fixture probe에서 상속된 Git-local 환경을 pytest child 경계에서 제거함을 확인했다. 같은 경계로 pre-push 검증을 수행한다.
 - 실제 모델 생성과 이번 revision의 hosted CI는 아직 확인하지 않았다. [이전 live 실패](05-report-review-ai-staged-text-delivery.md#live-attempt)를 현재 코드의 timeout 분류·성공 또는 품질 증거로 취급하지 않는다.

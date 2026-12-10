@@ -25,7 +25,7 @@ tags:
 | PR base at verification | `f1de6256cdd1e034f655b2f2ee3997481d0b195c` |
 | Implementation commit | `5301ea505990fd8a1a9ba18260f3fbb1f0577f12`, ED25519 서명 검증 성공 |
 | Reviewed source/test diff SHA256 | `3dc7f67c85c5c48df8dbc5d9ce099742dc55d760c3d6d6beb1b08ddba44463d9` |
-| OpenSpec | [기존 Task 4](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md) 재개 후 완료, `7/7 all_done` |
+| OpenSpec | [기존 Task 4](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md) 재개 후 완료, `7/7 all_done` |
 
 ## Findings And Resolution
 

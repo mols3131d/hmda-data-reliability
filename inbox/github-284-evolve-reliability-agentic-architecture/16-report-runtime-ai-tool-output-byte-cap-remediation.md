@@ -25,7 +25,7 @@ F1은 `explicit_target / current_required`, 중요도 `Medium`으로 수용했�
 | Implementation commit | `39820f62c66e36e319abb321ab705f7f3eeb72ae`, ED25519 서명 검증 성공 |
 | PR base at verification | `f1de6256cdd1e034f655b2f2ee3997481d0b195c` |
 | Reviewed source/test diff SHA256 | `ebe2046fee9223cc85b066e4d2f9bd61f2d64cb04128be6bbda938655a2ca0ed` |
-| OpenSpec | [기존 Task 5](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md) 재개 후 완료, `7/7 all_done` |
+| OpenSpec | [기존 Task 5](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md) 재개 후 완료, `7/7 all_done` |
 
 ## Remediation
 

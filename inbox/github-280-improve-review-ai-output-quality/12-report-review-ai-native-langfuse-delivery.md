@@ -19,16 +19,16 @@ tags:
 - 시작 revision: `33e1a45366ca35596fe09be64d38d78c19a1e971`.
 - 구현 revision: `b77766aa6313afe306d31dd8a6be31e878548259`. 이 보고서의 후속 커밋은 검증 기록만 갱신한다. 아래 로컬 증거와 원격·사람 평가의 미검증 범위를 구분한다.
 - 확인한 원격 main: `017e6c2ca30c9a439dc8c72fb34a7aba9dc39d0b`. 이 기준의 prospective merge/CI 성공은 확인하지 않았다.
-- 계획: [Langfuse Evaluation Plan](11-plan-review-ai-langfuse-evaluation.md). 요구사항·설계·로컬 완료 조건은 [OpenSpec Change](../../openspec/changes/review-ai-native-langfuse-evaluation/)에 반영했다.
+- 계획: [Langfuse Evaluation Plan](11-plan-review-ai-langfuse-evaluation.md). 요구사항·설계·로컬 완료 조건은 [OpenSpec Change](../../openspec/changes/archive/2026-12-10-review-ai-native-langfuse-evaluation/)에 반영했다.
 
 ## Implementation
 
 | 영역 | 변경 |
 | --- | --- |
-| 실행 | [experiment](../../src/hmda_reliability/review_ai/evaluation/experiment.py)이 두 opt-in을 확인하고 합성 사례 3건을 기존 세 단계 함수로 직렬 실행 |
+| 실행 | [experiment](https://github.com/mols3131d/hmda-data-reliability/blob/b77766aa6313afe306d31dd8a6be31e878548259/src/hmda_reliability/review_ai/evaluation/experiment.py)이 두 opt-in을 확인하고 합성 사례 3건을 기존 세 단계 함수로 직렬 실행 |
 | Native 기능 | SDK 4.15.6 Dataset snapshot·experiment task·다섯 categorical Score Config·Annotation Queue·별도 채택 의견 Config 사용 |
 | 입력 경계 | 고정 사례 자료만 모델에 전달; 검토자 oracle·기대값·controls는 history에서 제외 |
-| IO 연결 | [adapter](../../src/hmda_reliability/review_ai/evaluation/native_sdk.py)가 로컬 manifest·checkpoint·raw·collection을 재검증한 뒤 허용된 input/output만 전송 |
+| IO 연결 | [adapter](https://github.com/mols3131d/hmda-data-reliability/blob/b77766aa6313afe306d31dd8a6be31e878548259/src/hmda_reliability/review_ai/evaluation/native_sdk.py)가 로컬 manifest·checkpoint·raw·collection을 재검증한 뒤 허용된 input/output만 전송 |
 | 원격 실패 | SDK를 별도 프로세스에서 실행해 시작·사례 사이·flush 대기를 제한; 완료한 core 결과와 로컬 파일 보존 |
 | 사람 평가 조회 | `--check`가 실제 원격 관측과 로컬 workflow/output digest를 대조하고 작성자·source·시각·Config·다섯 점수·사유 확인 |
 | 비교 | 같은 사례 payload·Config snapshot의 양쪽 실제 revision/run/output을 연결; 사람의 별도 categorical 의견과 사유 확인 |
@@ -68,7 +68,7 @@ tags:
 uv run --extra langfuse --env-file .env python -m hmda_reliability.review_ai.evaluation.experiment
 ```
 
-`HMDA_AGENTIC_REVIEW_LIVE=true`와 `HMDA_LANGFUSE_ENABLED=true`가 필요하다. SDK 외부 I/O 한도는 기본 30초이며 실제 검토 실행에는 기존 provider·단계·workflow 예산을 사용한다. 상세 설정·조회·비교 명령은 [Evaluation Guide](../../docs/development/review-ai-evaluation.md#native-langfuse-experiments)를 따른다.
+`HMDA_AGENTIC_REVIEW_LIVE=true`와 `HMDA_LANGFUSE_ENABLED=true`가 필요하다. SDK 외부 I/O 한도는 기본 30초이며 실제 검토 실행에는 기존 provider·단계·workflow 예산을 사용한다. 상세 설정·조회·비교 명령은 [Evaluation Guide](https://github.com/mols3131d/hmda-data-reliability/blob/b77766aa6313afe306d31dd8a6be31e878548259/docs/development/review-ai-evaluation.md#native-langfuse-experiments)를 따른다.
 
 ## Remaining Evidence
 

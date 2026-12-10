@@ -18,7 +18,7 @@ status: in-progress
 - PR: [#280](https://github.com/mols3131d/hmda-data-reliability/pull/280), branch `agent/feat/improve-review-ai-output-quality`, Draft 유지.
 - Remote base: `1794d3dc3473d63c1b2b686e96279471e0904f87`; 시작 head: `425466daf95993bd182a81931f04184556681343`.
 - 구현·검증 기준: `4d5c0f9cb253bd07b3f2619af6f64e375c71a0da`. 이 보고서 이후 문서 commit은 해당 코드 검증과 구별한다. 최종 head 및 CI는 PR의 현재 상태를 확인한다.
-- 기존 두 evaluation/Langfuse Change는 로컬 구현 task가 완료된 별도 owner다. 이번 변경은 [review-ai-ground-output-explanations](../../openspec/changes/review-ai-ground-output-explanations/proposal.md)의 3개 로컬 구현 결과를 소유한다.
+- 기존 두 evaluation/Langfuse Change는 로컬 구현 task가 완료된 별도 owner다. 이번 변경은 [review-ai-ground-output-explanations](../../openspec/changes/archive/2026-12-10-review-ai-ground-output-explanations/proposal.md)의 3개 로컬 구현 결과를 소유한다.
 
 ## Result and Evidence Boundary
 
@@ -33,7 +33,7 @@ status: in-progress
 
 합성 control의 결함 label은 agent가 작성한 검토 보조 자료다. 수치 계산·계약 검증과 달리 의미적 label이나 positive output을 실제 사람의 평가 결과로 취급하지 않는다. Exact example match도 제한된 복사 신호다.
 
-선택 가능한 [`v3` instruction](../../src/hmda_reliability/review_ai/prompt/README.md#composition)은 내용 예시를 제거하고 단위·zero baseline·실제 evidence/draft·결과에 따른 다음 판단을 안내한다. `v1`/`v2` instruction과 digest, Python 기본 `v1`, live 기본 `v2`, canonical projection, structured validator 및 evaluation serialization을 보존했다. v3의 실제 준수율·정확성·utility 개선은 입증하지 않았다.
+선택 가능한 [`v3` instruction](https://github.com/mols3131d/hmda-data-reliability/blob/4d5c0f9cb253bd07b3f2619af6f64e375c71a0da/src/hmda_reliability/review_ai/prompt.py#L110-L113)은 내용 예시를 제거하고 단위·zero baseline·실제 evidence/draft·결과에 따른 다음 판단을 안내한다. `v1`/`v2` instruction과 digest, Python 기본 `v1`, live 기본 `v2`, canonical projection, structured validator 및 evaluation serialization을 보존했다. v3의 실제 준수율·정확성·utility 개선은 입증하지 않았다.
 
 ## Validation
 

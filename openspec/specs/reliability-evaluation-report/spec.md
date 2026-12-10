@@ -111,7 +111,7 @@ Read-only incident lifecycle은 synthetic evaluation이나 report write를 자�
 
 ### Requirement: Null-spike recovery vertical-slice evaluation
 
-시스템은 deterministic fixture identity, target column과 defect parameters로 clean baseline과 controlled single-column `null_spike` case를 서로 다른 isolated disposable target, clean과 candidate database에서 실행하고 detection, candidate validation, approval, recovery, replay와 downstream verification 결과를 case evidence로 집계할 수 있어야 한다(SHALL). Expected recovery identity와 target column null rate는 clean fixture baseline에서 직접 유도해야 한다(SHALL). Evaluation은 recovery executor의 stable content validation과 별도로 baseline target column null-rate의 exact restoration 및 post-recovery incident 해소를 판정해야 한다(SHALL).
+시스템은 deterministic fixture identity·target column·defect parameters로 clean baseline과 단일 column의 controlled `null_spike`를 구성해야 한다(SHALL). 서로 다른 isolated disposable target·clean·candidate DB를 쓰고 detection·candidate validation·approval·recovery·replay·downstream verification을 case evidence에 집계해야 한다(SHALL). 기대 복구 identity와 column null rate는 clean fixture baseline에서 직접 유도하고, executor의 stable content validation과 별도로 exact null-rate 복원과 복구 후 incident 해소를 판정해야 한다(SHALL).
 
 #### Scenario: Existing evaluation database
 
@@ -194,6 +194,8 @@ Read-only incident lifecycle은 synthetic evaluation이나 report write를 자�
 
 - **GIVEN** target, clean 또는 candidate database path가 이미 존재하거나 둘 이상이 같은 physical path를 식별할 때
 - **WHEN** schema-drift evaluation을 요청할 때
+- **THEN** workspace 생성, source load, synthetic defect, callback과 recovery 전에 요청을 거부해야 한다.
+- **AND** 기존 database content를 변경해서는 안 된다.
 
 #### Scenario: Clean baseline (schema drift)
 

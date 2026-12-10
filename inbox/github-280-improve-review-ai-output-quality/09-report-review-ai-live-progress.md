@@ -10,7 +10,7 @@ tags:
 
 # Review AI Live Validation Progress
 
-기존 실행 도구는 합성 사례를 실제 모델로 검증하지만 `scripts/`에 분리되어 있었고 모델 응답을 기다리는 동안 진행 상황을 표시하지 않았다. 실행 진입점을 [evaluation/live.py](../../src/hmda_reliability/review_ai/evaluation/live.py)로 옮겨 Review AI 평가 영역이 소유하게 했다. 이전 script와 호환 wrapper는 제거했다.
+기존 실행 도구는 합성 사례를 실제 모델로 검증하지만 `scripts/`에 분리되어 있었고 모델 응답을 기다리는 동안 진행 상황을 표시하지 않았다. 실행 진입점을 [evaluation/live.py](https://github.com/mols3131d/hmda-data-reliability/blob/1d03c5397bd75422cfd94b6d2ce7d67d682e7565/src/hmda_reliability/review_ai/evaluation/live.py)로 옮겨 Review AI 평가 영역이 소유하게 했다. 이전 script와 호환 wrapper는 제거했다.
 
 ## Run And Read
 
@@ -52,4 +52,4 @@ uv run --env-file .env python -m hmda_reliability.review_ai.evaluation.live
 - Ruff·format·ty·Tach·IDE 진단이 통과했다. 구조도 Mermaid의 구문 검사와 미리보기도 확인했다.
 - 사람 가이드의 선택 실행 예제도 세 합성 사례·아홉 준비된 provider 응답으로 실행해 JSON과 단계 로그를 확인했다. OpenSpec 전체 strict **31 passed, 0 failed**, Markdown·Inbox·diff 검사가 통과했다.
 
-현재 변경의 실제 모델 품질·사람 점수와 hosted CI 결과는 위 로컬 검증으로 입증하지 않는다. 요구사항은 [Review Spec](../../openspec/specs/reliability-agentic-review/spec.md), 작업 근거는 [Change](../../openspec/changes/review-ai-observe-live-validation/tasks.md), 실행 안내는 [Evaluation Guide](../../docs/development/review-ai-evaluation.md)가 소유한다.
+현재 변경의 실제 모델 품질·사람 점수와 hosted CI 결과는 위 로컬 검증으로 입증하지 않는다. 요구사항은 [Review Spec](../../openspec/specs/reliability-agentic-review/spec.md), 작업 근거는 [Change](../../openspec/changes/archive/2026-12-10-review-ai-observe-live-validation/tasks.md), 실행 안내는 [Evaluation Guide](../../docs/development/review-ai-evaluation.md)가 소유한다.
