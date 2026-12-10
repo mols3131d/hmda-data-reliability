@@ -25,7 +25,7 @@ Pull Request는 branch의 변경을 검토하고 repository에 반영할지 결�
 
 본문에는 **현재 변경을 판단하는 데 필요한 정보만** 남긴다. 필수 section의 순서, checklist group과 optional section은 [Pull Request Template](../../../.github/pull_request_template.md)을 따른다.
 
-- `Summary`는 변경의 핵심 결과를 먼저 설명한다.
+- `Summary`는 변경의 핵심 결과를 먼저 설명하고 소유 Issue(`Closes #<number>` 또는 `Refs #<number>`)를 연결한다.
 - `Goal`은 변경 이유, 기대 결과와 성공 기준을 설명한다.
 - `Tasks`는 구체적인 deliverable을 체크박스로 관리하며 완료한 작업만 체크한다.
 - `Checklist`는 `Self-review`, `Automated checks`, `Verification`의 세 그룹을 유지하고 실제 충족한 항목만 체크한다. 미실행·실패 항목은 체크하지 않고 이유를 설명하며, 적용하지 않는 항목은 checkbox 없이 `N/A`로 명시한다.
@@ -36,7 +36,8 @@ Pull Request는 branch의 변경을 검토하고 repository에 반영할지 결�
 - Agent의 작업 과정, 상세 reasoning, RPI 단계별 진행 기록과 시행착오
 - commit별 변경 내역
 - 판단에 필요한 추가 맥락 없이 GitHub UI나 CI가 이미 충분히 제공하는 정보
-- OpenSpec change, inbox artifact 또는 canonical document가 소유하는 요구사항과 acceptance criteria
+- OpenSpec change, inbox artifact, GitHub Issue 또는 canonical document가 소유하는 요구사항과 acceptance criteria
+- 비공개 개인 GitHub Project의 내부 상태, 우선순위, 일정 및 Draft 메모
 
 관련 OpenSpec change, inbox artifact 또는 canonical document가 있으면 `References`로 연결한다. 과정 자체를 보존할 가치가 있으면 owning artifact에 기록하고 PR에서는 최종 결과나 필요한 reference만 남긴다.
 
