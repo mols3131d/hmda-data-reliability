@@ -156,7 +156,7 @@ def test_unregistered_names_select_full_suite_and_preserve_spec_structure(
         "-n",
         "auto",
         "-m",
-        "not memory and not stress",
+        "not memory and not stress and not benchmark",
     ]
 
 
@@ -185,7 +185,7 @@ def test_ascii_whitespace_directory_uses_full_suite_without_split_targets(
         "-n",
         "auto",
         "-m",
-        "not memory and not stress",
+        "not memory and not stress and not benchmark",
     ]
 
 
