@@ -232,6 +232,48 @@ def test_full_load_rejects_missing_source_columns_after_replacing_target(
     ]
 
 
+def test_full_load_rejects_null_source_year_after_replacing_target(
+    hmda_csv_path: Path,
+    hmda_parquet_path: Path,
+    tmp_path: Path,
+) -> None:
+    yearless_path = tmp_path / "hmda.csv"
+    yearless_path.write_bytes(hmda_csv_path.read_bytes())
+    database_path = tmp_path / "hmda.duckdb"
+
+    with DuckDBConnectionManager(database_path) as connection:
+        assert load_hmda_loans(connection, [hmda_parquet_path]) == 1
+
+        with pytest.raises(HMDADataValidationError, match="source_year") as raised:
+            load_hmda_loans(connection, [hmda_csv_path, yearless_path])
+        assert raised.value.context["source_path"] == yearless_path.as_posix()
+
+    with DuckDBConnectionManager(database_path, read_only=True) as connection:
+        rows = connection.execute(
+            """
+            SELECT DISTINCT source_file_name, activity_year, source_year
+            FROM raw.hmda_loans ORDER BY source_file_name
+            """
+        ).fetchall()
+
+    assert rows == [(yearless_path.name, 2025, None), (hmda_csv_path.name, 2025, 2025)]
+
+
+def test_full_load_preserves_distinct_activity_and_source_years(
+    hmda_csv_path: Path,
+) -> None:
+    renamed_path = hmda_csv_path.with_name("hmda_2024.csv")
+    renamed_path.write_bytes(hmda_csv_path.read_bytes())
+
+    with DuckDBConnectionManager() as connection:
+        assert load_hmda_loans(connection, [renamed_path]) == 2
+        rows = connection.execute(
+            "SELECT activity_year, source_year FROM raw.hmda_loans"
+        ).fetchall()
+
+    assert rows == [(2025, 2024), (2025, 2024)]
+
+
 def test_full_load_accepts_null_values_in_valid_csv_parquet_sources(
     nullable_mixed_source_paths: tuple[Path, Path],
 ) -> None:

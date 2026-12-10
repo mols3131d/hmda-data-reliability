@@ -15,7 +15,7 @@ from hmda_reliability.data_platform.duckdb import (
     table_row_count,
 )
 from hmda_reliability.data_platform.sql import qualify_table_name
-from hmda_reliability.hmda_data.errors import HMDADataLoadError
+from hmda_reliability.hmda_data.errors import HMDADataLoadError, HMDADataValidationError
 from hmda_reliability.hmda_data.ingestion._common import (
     _LOGGER,
     HMDA_LOANS_TABLE,
@@ -49,6 +49,17 @@ def load_hmda_loans(
             _create_hmda_loans_table(connection, paths, table_name=table_name)
             validate_required_columns(connection, table_name)
             validate_source_required_columns(connection, paths)
+            qualified_table = qualify_table_name(table_name)
+            invalid_source = connection.execute(
+                f"""
+                SELECT source_file FROM {qualified_table}
+                WHERE source_year IS NULL LIMIT 1
+                """
+            ).fetchone()
+            if invalid_source is not None:
+                msg = "HMDA 원천 데이터에 NULL source_year가 있습니다."
+                context = {"table_name": table_name, "source_path": invalid_source[0]}
+                raise HMDADataValidationError(msg, context=context)
             row_count = table_row_count(connection, table_name)
             _LOGGER.debug(
                 "HMDA 원천 적재 완료",
