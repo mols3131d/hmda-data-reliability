@@ -31,7 +31,11 @@ pre-push:
       exclude: ".mise/locks/**"
       run: uv run --no-sync python scripts/biome.py check {push_files}
     openspec-check:
-      glob: "openspec/**"
+      glob:
+        - "openspec/**"
+        - "mise.toml"
+        - "mise.lock"
+        - ".mise/locks/npm-fission-ai-openspec/**"
       run: uv run --no-sync python scripts/dev_tool.py openspec validate --all --strict
     python-check:
       glob: "**/*.py"

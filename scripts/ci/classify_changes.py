@@ -107,8 +107,13 @@ def classify(paths: list[str]) -> Scope:
     for path in paths:
         if not path or path.startswith("inbox/"):
             continue
-        if path in {"mise.toml", "mise.lock"} or path.startswith(".mise/locks/"):
+        mise_root_changed = path in {"mise.toml", "mise.lock"}
+        if mise_root_changed or path.startswith(".mise/locks/"):
             scope.mise = True
+            if mise_root_changed or path.startswith(
+                ".mise/locks/npm-fission-ai-openspec/"
+            ):
+                scope.openspec = scope.openspec_bulk = True
             if path != "mise.toml":
                 continue
         if matches(

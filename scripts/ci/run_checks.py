@@ -55,24 +55,24 @@ def python() -> None:
 
 def openspec() -> None:
     validate = ["mise", "exec", "--locked", "--", "openspec", "validate"]
+    archived = os.environ.get("ARCHIVED", "false") == "true"
     if os.environ.get("BULK", "false") == "true":
         run([*validate, "--all", "--strict"])
-        return
-    specs = environment_targets("SPEC_TARGETS")
-    changes = environment_targets("CHANGE_TARGETS")
-    for target in specs:
-        run([*validate, target, "--type", "spec", "--strict"])
-    for target in changes:
-        run([*validate, target, "--type", "change", "--strict"])
-    archived = os.environ.get("ARCHIVED", "false") == "true"
+    else:
+        specs = environment_targets("SPEC_TARGETS")
+        changes = environment_targets("CHANGE_TARGETS")
+        if not specs and not changes and not archived:
+            print(
+                "OpenSpec changed paths were not assigned a validation target",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+        for target in specs:
+            run([*validate, target, "--type", "spec", "--strict"])
+        for target in changes:
+            run([*validate, target, "--type", "change", "--strict"])
     if archived:
         run([*validate, "--archived"])
-    if not specs and not changes and not archived:
-        print(
-            "OpenSpec changed paths were not assigned a validation target",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
 
 
 def pytest() -> None:

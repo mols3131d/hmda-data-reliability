@@ -366,7 +366,10 @@ def test_toml_without_changed_files_is_noop(
 @pytest.mark.parametrize(
     ("selection", "expected"),
     [
-        ({"BULK": "true", "ARCHIVED": "true"}, [["--all", "--strict"]]),
+        (
+            {"BULK": "true", "ARCHIVED": "true"},
+            [["--all", "--strict"], ["--archived"]],
+        ),
         (
             {"SPEC_TARGETS": "spec-one spec-two", "CHANGE_TARGETS": "change-one"},
             [

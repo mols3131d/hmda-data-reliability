@@ -180,14 +180,22 @@ def test_package_and_lock_selection(
 
 
 @pytest.mark.parametrize(
-    "path", ["mise.toml", "mise.lock", ".mise/locks/npm-test/1/package.json"]
+    ("path", "validate_openspec"),
+    [
+        ("mise.toml", "true"),
+        ("mise.lock", "true"),
+        (".mise/locks/npm-fission-ai-openspec/2.3.0/aube-lock.yaml", "true"),
+        (".mise/locks/npm-test/1/package.json", "false"),
+    ],
 )
 def test_mise_config_and_lock_select_locked_tool_restore(
-    path: str, workflow_steps: dict[str, dict[str, object]]
+    path: str, validate_openspec: str, workflow_steps: dict[str, dict[str, object]]
 ) -> None:
     scope = run_classifier([path])
     assert scope["mise"] == "true"
     assert scope["json"] == "false"
+    assert scope["openspec"] == scope["openspec_bulk"] == validate_openspec
+    assert scope["tests"] == "false"
     step = workflow_steps["Set up mise"]
     assert "steps.scope.outputs.mise == 'true'" in str(step["if"])
     assert re.fullmatch(r"jdx/mise-action@[0-9a-f]{40}", str(step["uses"]))
