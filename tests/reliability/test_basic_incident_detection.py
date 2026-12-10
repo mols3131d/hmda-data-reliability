@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from pydantic import ValidationError
 
 from hmda_reliability.reliability import (
     DetectionRequest,
@@ -381,6 +382,43 @@ def test_zero_null_threshold_applies_to_each_column_independently() -> None:
     assert [result.incident.incident_type for result in results] == ["null_spike"]
     assert results[0].evidence.payload["column"] == "loan_amount"
     assert results[0].evidence.payload["delta"] == 0.125
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["volume_drop_ratio", "null_spike_delta", "freshness_max_age_minutes"],
+)
+@pytest.mark.parametrize(
+    "invalid_value",
+    [float("inf"), float("-inf"), float("nan"), "inf", "-inf", "nan"],
+)
+def test_detection_thresholds_rejects_non_finite_values(
+    field: str,
+    invalid_value: float | str,
+) -> None:
+    """모든 threshold 필드가 비유한 수치 입력을 검증 단계에서 거부한다."""
+    with pytest.raises(ValidationError):
+        DetectionThresholds(**{field: invalid_value})
+
+
+def test_detector_handles_large_finite_freshness_threshold_without_overflow() -> None:
+    """대용량 유한 freshness threshold에서도 OverflowError 없이 평가한다."""
+    observed_at = datetime(2026, 6, 10, 0, 0, tzinfo=UTC)
+    snapshot = _snapshot(
+        row_count=100,
+        observed_at=observed_at,
+        freshness_at=datetime(2026, 6, 9, 23, 0, tzinfo=UTC),
+    )
+
+    results = detect_basic_incidents(
+        DetectionRequest(
+            baseline=snapshot,
+            current=snapshot,
+            thresholds=DetectionThresholds(freshness_max_age_minutes=1e15),
+        )
+    )
+
+    assert results == []
 
 
 def _snapshot(

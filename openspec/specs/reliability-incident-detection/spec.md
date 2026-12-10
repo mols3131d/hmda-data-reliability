@@ -27,6 +27,20 @@ baseline과 current profile의 차이를 rule 기반 Data Reliability Incident�
 - **WHEN** schema hash가 바뀌거나 측정된 current freshness age가 최대 나이 이상일 때
 - **THEN** 해당 schema/freshness incident를 생성하고 volume/null incident는 생성하지 않아야 한다.
 
+### Requirement: Detection threshold validation
+
+시스템은 `DetectionThresholds`의 모든 수치 입력(`volume_drop_ratio`, `null_spike_delta`, `freshness_max_age_minutes`)에 대해 유한한 값만 허용하고 `Infinity`, `-Infinity`, `NaN` 같은 비유한 입력을 입력 검증 단계에서 거부해야 한다(MUST). 유효한 `0` 및 양의 유한 임계값에 대해서는 기존 threshold-inclusive 탐지 의미론을 유지해야 하며(SHALL), 매우 큰 유한 `freshness_max_age_minutes`에서도 `OverflowError` 없이 freshness 탐지를 평가해야 한다(SHALL).
+
+#### Scenario: Non-finite threshold input
+
+- **WHEN** `volume_drop_ratio`, `null_spike_delta` 또는 `freshness_max_age_minutes`에 `inf`, `-inf`, `nan` 또는 이에 해당하는 비유한 입력이 제공될 때
+- **THEN** `DetectionThresholds` 입력 검증이 오류로 거부하고 비유한 값으로 탐지를 실행하지 않아야 한다.
+
+#### Scenario: Large finite freshness threshold
+
+- **WHEN** `freshness_max_age_minutes`에 `timedelta` 표현 범위를 넘는 양의 유한한 수치가 제공되고 measured freshness로 탐지를 실행할 때
+- **THEN** `OverflowError`로 중단되지 않고 `freshness_delay`를 생성하지 않아야 한다.
+
 ### Requirement: Volume drop detection
 
 시스템은 baseline row count가 양수이고 current row count가 실제로 감소했으며 감소율이 configured ratio 이상일 때만 `volume_drop` incident를 생성해야 한다(SHALL). Ratio 0을 유효한 설정으로 허용하고 어떤 양의 감소도 탐지해야 한다(SHALL). Baseline row count가 0이면 분모가 없으므로 volume 비교를 제외하고 다른 규칙의 실행은 유지해야 한다(SHALL).

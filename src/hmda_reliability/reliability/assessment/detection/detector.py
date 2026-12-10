@@ -16,6 +16,8 @@ from hmda_reliability.reliability.contracts import (
     ProfileSnapshot,
 )
 
+_MAX_TIMEDELTA_MINUTES = timedelta.max.days * 24 * 60
+
 
 class BasicIncidentDetector:
     """파이프라인 상태를 변경하지 않고 프로파일을 비교하여 인시던트를 감지한다.
@@ -127,7 +129,10 @@ class BasicIncidentDetector:
         if freshness_at is None:
             return []
         age = current.observed_at - freshness_at
-        threshold = timedelta(minutes=request.thresholds.freshness_max_age_minutes)
+        max_age_minutes = request.thresholds.freshness_max_age_minutes
+        if max_age_minutes > _MAX_TIMEDELTA_MINUTES:
+            return []
+        threshold = timedelta(minutes=max_age_minutes)
         if age < threshold:
             return []
         age_minutes = age.total_seconds() / 60
@@ -136,7 +141,7 @@ class BasicIncidentDetector:
             "freshness_at": freshness_at.isoformat(),
             "freshness_status": current.freshness_status.value,
             "freshness_age_minutes": age_minutes,
-            "max_age_minutes": request.thresholds.freshness_max_age_minutes,
+            "max_age_minutes": max_age_minutes,
         }
         return [
             _result(
