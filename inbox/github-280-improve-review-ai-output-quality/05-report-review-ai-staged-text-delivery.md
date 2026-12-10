@@ -26,7 +26,7 @@ uv run --env-file .env python scripts/run_agentic_review_live.py
 | Context | 같은 canonical input과 완료된 assistant 답변을 매 호출에 유지 |
 | Bounds | 누적 입력 byte, per-call timeout·retry·출력 cap, 고정 세 단계 |
 
-기존 JSON 응답과 validator를 비교·재현할 때는 `HMDA_AGENTIC_REVIEW_MODE=structured`를 명시한다. 기존 prompt version 설정은 이 모드에 적용된다. Staged Langfuse 전송은 `skipped_staged_mode`로 표시한다. 자세한 실행·출처 구분은 [평가 가이드](../../docs/development/review-ai-evaluation.md#staged-text-review), 모듈 구성은 [Prompt Composition](../../docs/development/review-ai-prompts.md#staged-text-workflow)을 따른다.
+기존 JSON 응답과 validator를 비교·재현할 때는 `HMDA_AGENTIC_REVIEW_MODE=structured`를 명시한다. 기존 prompt version 설정은 이 모드에 적용된다. Staged Langfuse 전송은 `skipped_staged_mode`로 표시한다. 자세한 실행·출처 구분은 [평가 가이드](https://github.com/mols3131d/hmda-data-reliability/blob/fa0645055db03d5f5a416e19f992400ad2b4a65f/docs/development/review-ai-evaluation.md#staged-text-review), 모듈 구성은 [Prompt Composition](https://github.com/mols3131d/hmda-data-reliability/blob/fa0645055db03d5f5a416e19f992400ad2b4a65f/docs/development/review-ai-prompts.md#staged-text-workflow)을 따른다.
 
 ## Verification
 

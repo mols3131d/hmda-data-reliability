@@ -8,12 +8,13 @@
 
 ### Requirement: Structured null-spike review input
 
-시스템은 null spike Incident·RemediationDraft·하나 이상의 Evidence·non-empty `project_revision`을 깊게 복사해 호출 단위 `AgenticReviewInput`을 구성해야 한다(SHALL). 원본 변경은 snapshot에 영향을 주면 안 되며 입력으로 prompt 이름·버전·실행 권한을 선택할 수 없다(MUST NOT). Incident와 draft의 type·ID·asset·partition 및 양쪽의 참조와 unique Evidence ID 집합이 일치해야 한다(SHALL). Canonical JSON 입력에서 사건과 같은 asset·partition의 유일한 `rule=null_spike` profile Evidence만 non-empty column과 유한한 baseline/current null rate·delta·threshold의 근거로 삼아야 한다(SHALL).
+`AgenticReviewInput`은 `null_spike` Incident·RemediationDraft·하나 이상의 Evidence·caller가 제공한 non-empty `project_revision`의 깊은 복사본을 호출 단위로 보존해야 한다(SHALL). 입력은 prompt 이름·버전·실행 권한을 선택할 수 없다(MUST NOT). Incident와 draft의 type·ID·asset·partition이 같고 양쪽의 참조 집합은 중복 없는 Evidence ID 집합과 일치해야 한다(SHALL). 모든 Evidence payload는 canonical JSON으로 표현할 수 있어야 한다(SHALL).
 
 #### Scenario: Valid evidence-bound input
 
 - **WHEN** identity·complete Evidence set·unique canonical target·project revision이 유효할 때
 - **THEN** 시스템은 불변 snapshot으로 bounded investigation을 실행할 수 있어야 한다(SHALL).
+- **AND** caller가 원본의 중첩 list나 mapping을 수정해도 실행 snapshot은 바뀌어서는 안 된다(MUST NOT).
 
 #### Scenario: Mismatched input is rejected before invocation
 
@@ -25,6 +26,16 @@
 
 - **WHEN** 다른 asset 또는 partition의 명시적 contextual Evidence가 함께 제공될 때
 - **THEN** canonical target은 incident에 일치하고 contextual Evidence는 자체 identity를 유지해야 한다(SHALL).
+
+#### Scenario: Noncanonical evidence payload is rejected
+
+- **WHEN** canonical profile 또는 contextual Evidence의 payload를 canonical JSON으로 표현할 수 없을 때
+- **THEN** 모델·도구 호출 전에 입력을 거부해야 한다(SHALL).
+
+#### Scenario: Canonical evidence determines the target and facts
+
+- **WHEN** target column과 canonical 수치를 결정할 때
+- **THEN** 사건과 같은 asset·partition의 유일한 `rule=null_spike` profile Evidence에서 non-empty column과 유한한 baseline/current null rate·delta·threshold를 유도해야 한다(SHALL).
 
 #### Scenario: Invalid canonical target evidence
 
@@ -182,7 +193,7 @@ Baseline/candidate는 Langfuse native experiment 비교 화면에서 동일 Data
 
 ### Requirement: Advisory and read-only boundary
 
-Investigation은 입력 truth·Evidence·draft·Approval·RecoveryProposal·대상 data/database를 변경해서는 안 된다(MUST NOT). 파일 쓰기는 private create-only 근거 저장과 기존 artifact reader lock으로 제한한다(SHALL). 모델 답변·ActionProposal·Task approval flag·상위 모델 위임은 권한을 만들 수 없고, AI 제안을 authoritative request로 자동 변환해서는 안 된다(MUST NOT). 위임 실행은 caller가 별도로 제공한 authoritative approved request만 기존 deterministic executor에 전달할 수 있으며, Task allowlist·동일 사건 binding·exact proposal Approval·stale 검사·재검증·멱등성·실패 reconciliation을 준수해야 한다(SHALL).
+Investigation은 입력 truth·Evidence·draft·Approval·RecoveryProposal·대상 data/database를 변경할 수 없다(MUST NOT). 파일 쓰기는 private create-only 근거와 기존 artifact reader lock으로 제한한다(SHALL). 모델 답변·ActionProposal·Task approval flag·상위 모델 위임은 권한을 부여할 수 없다(MUST NOT). 위임 실행의 복구는 caller의 별도 authoritative approved request를 기존 deterministic executor에 전달할 때만 허용한다(SHALL). Task allowlist·동일 사건 binding·exact proposal Approval·stale 검사·재검증·멱등성·실패 reconciliation을 지켜야 한다(SHALL).
 
 #### Scenario: Completed review does not mutate reliability state
 
@@ -193,6 +204,7 @@ Investigation은 입력 truth·Evidence·draft·Approval·RecoveryProposal·대�
 
 - **WHEN** 모델 답변 또는 ActionProposal이 실행을 권고할 때
 - **THEN** 승인·RecoveryProposal·mutation request를 생성하거나 executor를 자동 호출해서는 안 된다(MUST NOT).
+- **AND** AI 제안을 authoritative request로 자동 변환해서는 안 된다(MUST NOT).
 
 #### Scenario: Rejected or unavailable review remains contained
 
@@ -263,9 +275,14 @@ SDK native timeout·retry·cache·flush lifecycle을 사용하고 별도 subproc
 
 #### Scenario: Bound profile comparison returns observed facts
 
-- **WHEN** baseline 0.01·current 0.21인 사건의 target column을 조회할 때
-- **THEN** 0.01·0.21·delta 0.20을 반환하고 다른 column은 거부해야 한다(SHALL).
-- **AND** 사건 snapshot의 Evidence ID·source·관측 시각·가용 snapshot reference를 보존해야 한다(SHALL).
+- **WHEN** 사건의 target column에 대한 프로파일 비교가 성공할 때
+- **THEN** 사건 snapshot의 baseline·current·delta와 Evidence ID·source·관측 시각·가용 snapshot reference를 반환해야 한다(SHALL).
+
+#### Scenario: Profile comparison stays within the incident column
+
+- **GIVEN** 사건의 target column에서 baseline이 0.01, current가 0.21일 때
+- **WHEN** 프로파일 비교를 요청할 때
+- **THEN** target column 요청은 0.01·0.21·delta 0.20을 반환하고 다른 column 요청은 거부해야 한다(SHALL).
 
 #### Scenario: Configured dbt projection is distinct from incident evidence
 

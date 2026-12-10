@@ -68,7 +68,7 @@ tags:
 uv run --extra langfuse --env-file .env python -m hmda_reliability.review_ai.evaluation.experiment
 ```
 
-`HMDA_AGENTIC_REVIEW_LIVE=true`와 `HMDA_LANGFUSE_ENABLED=true`가 필요하다. SDK 외부 I/O 한도는 기본 30초이며 실제 검토 실행에는 기존 provider·단계·workflow 예산을 사용한다. 상세 설정·조회·비교 명령은 [Evaluation Guide](../../docs/development/review-ai-evaluation.md#native-langfuse-experiments)를 따른다.
+`HMDA_AGENTIC_REVIEW_LIVE=true`와 `HMDA_LANGFUSE_ENABLED=true`가 필요하다. SDK 외부 I/O 한도는 기본 30초이며 실제 검토 실행에는 기존 provider·단계·workflow 예산을 사용한다. 상세 설정·조회·비교 명령은 [Evaluation Guide](https://github.com/mols3131d/hmda-data-reliability/blob/b77766aa6313afe306d31dd8a6be31e878548259/docs/development/review-ai-evaluation.md#native-langfuse-experiments)를 따른다.
 
 ## Remaining Evidence
 
