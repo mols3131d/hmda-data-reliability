@@ -15,7 +15,7 @@ Durable artifact는 다음 경우에만 생성하거나 갱신한다.
 
 OpenSpec workflow가 정의한 proposal, design, tasks, review와 그 밖의 OpenSpec artifact는 `openspec/`가 소유한다. 같은 정보를 Inbox에 복제하거나 competing artifact를 만들지 않는다.
 
-이 가이드라인이 활성화된 durable working artifact 중 OpenSpec이 소유하지 않는 것은 `inbox/`가 소유한다. 다만 canonical docs, spec, code, test, configuration처럼 이미 별도 canonical owner가 있는 내용은 해당 owner를 대체하거나 복제하지 않고 필요한 reference와 작업 맥락만 남긴다.
+이 가이드라인이 활성화된 durable working artifact 중 OpenSpec이 소유하지 않는 것은 `inbox/`가 소유한다. 다만 GitHub Issue·PR(본문 및 [인계 댓글](../../.github/templates/issue-handoff-comment.md))이나 비공개 개인 Project로 충분히 추적되는 작업 목록·상태·우선순위·일상 인계는 `inbox/` 파일로 중복 생성하지 않는다. Canonical docs, spec, code, test, configuration처럼 이미 별도 canonical owner가 있는 내용은 해당 owner를 대체하거나 복제하지 않고 필요한 reference와 작업 맥락만 남긴다.
 
 ## Create or Update
 

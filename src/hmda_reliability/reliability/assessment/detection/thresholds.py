@@ -9,7 +9,7 @@ class DetectionThresholds(BaseModel):
     Freshness는 current의 절대 age가 최대 허용 나이 이상인지 판정한다.
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid", frozen=True)
 
     volume_drop_ratio: float = Field(default=0.5, ge=0.0, le=1.0)
     null_spike_delta: float = Field(default=0.1, ge=0.0, le=1.0)
