@@ -12,7 +12,7 @@ tags:
 
 # Rulesync
 
-프로젝트 자산은 Rulesync 45.0.0으로 복원하고 생성한다. 공용 자산은 각 에이전트의 사용자 범위에서 읽는다. [AI Agent](../ai-agent/README.md)가 자산 관리 정책을 소유한다.
+프로젝트 자산은 45.x 범위에서 mise가 잠근 Rulesync 버전으로 복원하고 생성한다. 공용 자산은 각 에이전트의 사용자 범위에서 읽는다. [AI Agent](../ai-agent/README.md)가 자산 관리 정책을 소유한다.
 
 | Command | Purpose |
 | --- | --- |

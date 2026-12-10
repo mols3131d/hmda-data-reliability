@@ -395,7 +395,7 @@ def test_openspec_target_modes(
         "mise",
         "exec",
         "--locked",
-        "npm:@fission-ai/openspec@1.12.0",
+        "npm:@fission-ai/openspec@1",
         "--",
         "openspec",
         "validate",

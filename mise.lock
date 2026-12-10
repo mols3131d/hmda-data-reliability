@@ -5,7 +5,7 @@ lockfile_version = 5
 [[tools.actionlint]]
 version = "1.7.12"
 backend = "aqua:rhysd/actionlint"
-specifiers = ["1.7.12"]
+specifiers = ["1"]
 
 [tools.actionlint."platforms.linux-x64"]
 checksum = "sha256:8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
@@ -92,19 +92,19 @@ url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-win-x64.zip"
 version = "2.3.0"
 aube = { path = ".mise/locks/npm-fission-ai-openspec/2.3.0", digest = "sha256:029ea898fd1d24dd9d3b36992b2b7197d7a1ce76bce5cfd0b8e04d8575a896f2" }
 backend = "npm:@fission-ai/openspec"
-specifiers = ["2.3.0"]
+specifiers = ["2"]
 
 [[tools."npm:@fission-ai/openspec"]]
-version = "1.12.0"
-aube = { path = ".mise/locks/npm-fission-ai-openspec/1.12.0", digest = "sha256:113649992d0054879ab881deaf5b0833630aa6a6c57eaaae4757fae3a59d8245" }
+version = "1.17.0"
+aube = { path = ".mise/locks/npm-fission-ai-openspec/1.17.0", digest = "sha256:94e1502ab15db9306f513948d48cb5462c298a8d59e023dd8ed96289c7aafb98" }
 backend = "npm:@fission-ai/openspec"
-specifiers = ["1.12.0"]
+specifiers = ["1"]
 
 [[tools."npm:rulesync"]]
 version = "45.0.0"
 aube = { path = ".mise/locks/npm-rulesync/45.0.0", digest = "sha256:cb940e8bec51aa4105a99bf1c9965553a8eab55c41eef7ae24d1c6d946009084" }
 backend = "npm:rulesync"
-specifiers = ["45.0.0"]
+specifiers = ["45"]
 
 [[tools.rumdl]]
 version = "0.4.1"
@@ -132,7 +132,7 @@ provenance = "github-attestations"
 [[tools.tombi]]
 version = "1.12.0"
 backend = "aqua:tombi-toml/tombi"
-specifiers = ["1.12.0"]
+specifiers = ["1"]
 
 [tools.tombi."platforms.linux-x64"]
 checksum = "sha256:54dc0e8041b5e0cf4e8ad51687789a88c251cc478f299899bf0d2a2a7dc9b474"

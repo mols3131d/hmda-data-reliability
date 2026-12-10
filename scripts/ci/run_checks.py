@@ -58,7 +58,7 @@ def openspec() -> None:
         "mise",
         "exec",
         "--locked",
-        "npm:@fission-ai/openspec@1.12.0",
+        "npm:@fission-ai/openspec@1",
         "--",
         "openspec",
         "validate",

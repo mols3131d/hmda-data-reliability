@@ -43,7 +43,7 @@ def run_mise(tool: str, args: Sequence[str], *, cwd: Path) -> int:
             [
                 "exec",
                 "--locked",
-                "npm:@fission-ai/openspec@1.12.0",
+                "npm:@fission-ai/openspec@1",
                 "--",
                 "openspec",
                 "validate",
