@@ -7,6 +7,7 @@ from multiprocessing import get_context
 from multiprocessing.synchronize import Event as ProcessEvent
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from hmda_reliability.data_operations import DataOperationRequest, load_raw_data
@@ -71,7 +72,7 @@ def test_load_raw_data_fails_on_lock_without_opening_database(tmp_path: Path) ->
 
 
 @pytest.mark.integration
-def test_load_raw_data_waits_for_separate_process_holding_lock_and_db(
+def test_load_raw_data_waits_for_synthetic_lock_and_db_holder(
     tmp_path: Path,
 ) -> None:
     """선행 프로세스가 lock과 DuckDB를 점유 중이어도 대기 후 정상 적재한다."""
@@ -108,3 +109,41 @@ def test_load_raw_data_waits_for_separate_process_holding_lock_and_db(
         holder.close()
 
     assert result.hmda_loans_row_count == 2
+
+
+@pytest.mark.component
+def test_raw_load_rolls_back_failed_insert_and_allows_retry(tmp_path: Path) -> None:
+    source_root = tmp_path / "sources"
+    database_path = tmp_path / "hmda.duckdb"
+    request = DataOperationRequest(
+        database_path=database_path, source_root=source_root, source_year=2025
+    )
+    filename = "year_2025.csv"
+    _write_hmda_csv(source_root, filename, ["2025,1,1,100000,80,CA,06001"])
+    load_raw_data(request)
+    select = "SELECT * FROM raw.hmda_loans ORDER BY source_year"
+    with DuckDBConnectionManager(database_path) as connection:
+        connection.execute(
+            "INSERT INTO raw.hmda_loans (source_year, loan_amount) "
+            "VALUES (2024, 200000)"
+        )
+        connection.execute(
+            "CREATE UNIQUE INDEX unique_loan_amount ON raw.hmda_loans (loan_amount)"
+        )
+        before = connection.execute(select).fetchall()
+
+    _write_hmda_csv(source_root, filename, ["2025,1,1,200000,90,CA,06001"])
+    with pytest.raises(HMDADataLoadError, match="파티션 적재") as raised:
+        load_raw_data(request)
+
+    assert isinstance(raised.value.__cause__, duckdb.ConstraintException)
+    with DuckDBConnectionManager(database_path, read_only=True) as connection:
+        assert connection.execute(select).fetchall() == before
+
+    _write_hmda_csv(source_root, filename, ["2025,1,1,300000,90,CA,06001"])
+    assert load_raw_data(request).hmda_loans_row_count == 1
+    with DuckDBConnectionManager(database_path, read_only=True) as connection:
+        assert connection.execute(
+            "SELECT source_year, loan_amount, income FROM raw.hmda_loans "
+            "ORDER BY source_year"
+        ).fetchall() == [(2024, 200000, None), (2025, 300000, 90)]

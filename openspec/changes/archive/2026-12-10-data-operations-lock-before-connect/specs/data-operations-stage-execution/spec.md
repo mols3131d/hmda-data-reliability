@@ -15,7 +15,7 @@ tags:
 
 #### Scenario: Raw load waits behind active writer
 
-- **GIVEN** 별도 프로세스가 같은 physical DuckDB file의 mutation lock과 연결을 보유하고 있을 때
+- **GIVEN** 같은 파일 DuckDB를 사용하는 dbt build 등 선행 작업이 공통 mutation lock과 열린 연결을 보유하고 있을 때
 - **WHEN** `load_raw_data`를 호출할 때
 - **THEN** 후행 `load_raw_data`는 선행 프로세스가 연결을 닫고 lock을 해제할 때까지 기다린 뒤 `duckdb.IOException` 없이 적재를 완료해야 한다.
 

@@ -1390,7 +1390,7 @@ def test_path_backfill_locks_before_opening_database(tmp_path: Path) -> None:
 
 
 @pytest.mark.integration
-def test_path_backfill_waits_for_separate_process_holding_lock_and_db(
+def test_path_backfill_waits_for_synthetic_lock_and_db_holder(
     tmp_path: Path,
 ) -> None:
     """선행 프로세스가 lock과 DuckDB를 점유 중이어도 대기 후 복구·replay한다."""
@@ -1433,12 +1433,14 @@ def test_path_backfill_waits_for_separate_process_holding_lock_and_db(
 
 @pytest.mark.integration
 @pytest.mark.parametrize("replay", [False, True])
-def test_path_backfill_unlock_failure_preserves_completed_result_and_can_replay(
+@pytest.mark.parametrize("failure", ["unlock", "close"])
+def test_path_backfill_cleanup_failure_preserves_completed_result_and_can_replay(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     replay: bool,
+    failure: str,
 ) -> None:
-    """Path 대상 backfill도 unlock 실패 시 완료 결과 보존 후 replay가 성공한다."""
+    """Path 대상 backfill은 close/unlock 실패 시 완료 결과를 보존한다."""
 
     source_path = _write_hmda_csv(tmp_path)
     candidate_path, proposal = _freshness_proposal_for_source(source_path, tmp_path)
@@ -1464,8 +1466,21 @@ def test_path_backfill_unlock_failure_preserves_completed_result_and_can_replay(
             raise OSError("target unlock failed")
         original_flock(file, operation)
 
+    @contextmanager
+    def fail_target_close(
+        database_path: Path,
+    ) -> Generator[duckdb.DuckDBPyConnection]:
+        with DuckDBConnectionManager(database_path) as connection:
+            yield connection
+        raise duckdb.IOException("target close failed")
+
     with monkeypatch.context() as faults:
-        faults.setattr(duckdb_module.fcntl, "flock", fail_target_unlock)
+        if failure == "close":
+            faults.setattr(
+                recovery_executor, "DuckDBConnectionManager", fail_target_close
+            )
+        else:
+            faults.setattr(duckdb_module.fcntl, "flock", fail_target_unlock)
         with pytest.raises(BackfillValidationError) as error:
             execute_approved_backfill(database_path, request)
 
@@ -1475,6 +1490,10 @@ def test_path_backfill_unlock_failure_preserves_completed_result_and_can_replay(
     assert error.value.reconciliation_action == "resume_verification"
     assert error.value.context["validation_passed"] is True
     assert error.value.context["freshness_validation_passed"] is True
+    if failure == "close":
+        assert isinstance(error.value.__cause__, duckdb.IOException)
+    else:
+        assert isinstance(error.value.__cause__, duckdb_module.DuckDBMutationLockError)
 
     resumed = execute_approved_backfill(database_path, request)
     assert resumed.mutation_state == "already_recovered"
