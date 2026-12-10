@@ -113,6 +113,7 @@ Resource contract가 있으면 primary level을 유지한 채 별도 marker를 �
 | --- | --- |
 | `memory` | 대표 input의 process memory-budget contract |
 | `stress` | 의도적으로 고비용인 worst-case resource behavior |
+| `benchmark` | `pytest-benchmark` 기반 opt-in 성능 측정 |
 
 실행 방법과 marker의 전체 설명은 [Testing Guide](testing.md)에 있다.
 
