@@ -75,6 +75,9 @@ def openspec() -> None:
         run([*validate, "--archived"])
 
 
+_NON_RESOURCE_MARKER_EXPRESSION = "not memory and not stress and not benchmark"
+
+
 def pytest() -> None:
     common = [
         "uv",
@@ -94,7 +97,16 @@ def pytest() -> None:
         else []
     )
     if os.environ.get("FULL_TESTS", "false") == "true":
-        run([*common, *selected_args, "-n", "auto", "-m", "not memory and not stress"])
+        run(
+            [
+                *common,
+                *selected_args,
+                "-n",
+                "auto",
+                "-m",
+                _NON_RESOURCE_MARKER_EXPRESSION,
+            ]
+        )
         return
     targets = environment_targets("TARGETS")
     if not targets:
@@ -107,7 +119,7 @@ def pytest() -> None:
             *selected_args,
             *parallel,
             "-m",
-            "not memory and not stress",
+            _NON_RESOURCE_MARKER_EXPRESSION,
             *targets,
         ]
     )
