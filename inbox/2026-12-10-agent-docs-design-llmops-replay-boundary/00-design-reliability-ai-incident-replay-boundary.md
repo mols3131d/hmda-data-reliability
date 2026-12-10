@@ -41,21 +41,30 @@ tags:
 
 | Record | Required Binding |
 | --- | --- |
-| Invocation | `invocation_id`, record/workflow/policy/schema version, 실제 코드 identity, snapshot·compiled Prompt·message digest, 실제 model과 sanitized settings, allowlist와 도구 schema digest, 시간·호출·byte 예산 |
-| Provider attempt | `invocation_id` + turn ordinal + attempt ordinal. Request digest와 적용 timeout, monotonic 상대 시작·종료, 응답/정규화 오류, retry 여부와 backoff 결정을 기록한다. 실제 요청 ID·finish reason·usage는 받을 수 있을 때만 기록한다. Bounded 원문과 raw tool calls는 bytes·digest 참조로 묶는다. |
+| Invocation | `invocation_id`, record/workflow/policy/schema version, 실제 코드 identity, snapshot·compiled Prompt·message digest, 실제 model과 sanitized settings, allowlist와 도구 schema digest, caller·Task 제약을 적용한 초기 시간·호출·byte 예산과 provider retry 한도 |
+| Monotonic inputs | Invocation 시작을 0으로 두고 조사·provider·필수 저장 경계가 사용하는 clock sample을 하나의 순서로 기록한다. 각 sample은 sequence, 결정 지점, 해당 turn·attempt 또는 tool, 유한한 상대 시각을 가진다. |
+| Provider attempt | `invocation_id` + turn ordinal + attempt ordinal. Request digest, 적용 timeout, 상대 시작·종료, transport outcome과 정규화 오류 코드·`retryable` 입력, 실제 retry 및 backoff 결정을 기록한다. 실제 요청 ID·finish reason·usage는 받을 수 있을 때만 기록한다. Bounded 원문과 raw tool calls는 bytes·digest 참조로 묶는다. |
 | Tool result | 요청 turn·call ID·도구 이름·정규화 인자, 실행 또는 거부 상태, 정확히 제공한 bounded 결과와 digest, 출처와 evidence kind. Current 조회는 읽은 projection을 함께 묶는다. |
 | Terminal manifest | 시간순 record 참조와 digest, 명시적 종료 원인, bounded 결과·partial 근거, 필수 record 완전성. Manifest와 payload를 덮어쓰지 않는다. |
-| Observation linkage | Invocation과 실제 root/child의 trace ID·observation ID·parent ID, 종류, turn/tool/attempt 범위와 해당 로컬 digest. SDK ID를 얻은 경우 시작 시 연결을 남기고 이후 결과·export 진단은 추가 기록한다. |
+| Optional observation linkage | Invocation과 실제 root/child의 trace ID·observation ID·parent ID, 종류, turn/tool/attempt 범위와 해당 로컬 digest. SDK ID를 얻은 경우 시작 시 연결을 시도하고 이후 결과·export 진단을 별도 기록으로 남긴다. |
 
-첫 슬라이스는 논리 provider 호출당 native generation 하나와 실제 도구 실행별 sibling observation을 유지한다. 한 generation이 여러 시도를 포함하면 로컬 매핑에 포함 범위를 남긴다. 존재하지 않는 원격 attempt span의 ID를 만들지 않는다. ID 확보, SDK 로컬 반환과 실제 원격 재조회는 각각 증거가 있는 상태만 기록한다. 관측 실패 시 core 결과나 재시도 결정을 바꾸지 않는다. 별도 진단은 core manifest hash와 원래 관측 ID로 연결하며 기존 link를 다시 쓰지 않는다.
+첫 슬라이스는 논리 provider 호출당 native generation 하나와 실제 도구 실행별 sibling observation을 유지한다. 한 generation이 여러 시도를 포함하면 로컬 매핑에 포함 범위를 남긴다. 존재하지 않는 원격 attempt span의 ID를 만들지 않는다. 별도 진단에는 확인 가능한 invocation ID·core manifest digest·관측 ID를 연결한다. SDK 제출, flush 반환, 원격 조회와 사람 평가는 각각 확인된 범위만 기록한다.
 
-전송 직전에 시작 기록을 커밋하고 종료·재시도 판단을 다음 시도 전에 보존한다. 실제 전송과 로컬 쓰기는 하나의 원자적 연산으로 묶을 수 없다. 중단 뒤 start만 있으면 전송·응답 여부가 미확정이며 자동 재호출 근거로 쓰지 않는다. 생략·거부·예산 만료는 실제 전송 횟수에 포함하지 않는다. 보존 실패 시 조사 성공을 게시하거나 새 호출로 메우지 않으며 남은 partial 기록을 회수한다. 본문 없는 실패, 길이 제한으로 제외된 응답, 저장 실패, 실제 0byte 본문을 구별한다.
+전송 직전에 시작 기록을 커밋하고 종료·재시도 판단을 다음 시도 전에 보존한다. 실제 전송과 로컬 쓰기는 하나의 원자적 연산으로 묶을 수 없다. 중단 뒤 start만 있으면 전송·응답 여부가 미확정이며 자동 재호출 근거로 쓰지 않는다. 생략·거부·예산 만료는 실제 전송 횟수에 포함하지 않는다. 본문 없는 실패, 길이 제한으로 제외된 응답, 저장 실패, 실제 0byte 본문을 구별한다.
+
+**필수 core 근거**에는 시도·시계·도구 기록, 보존 대상 bounded 응답과 terminal manifest가 포함된다. 이 근거를 저장하지 못하면 `completed`를 게시하지 않고 저장 실패와 회수 가능한 partial 근거를 보존한다. 새 모델 호출로 로컬 쓰기 실패를 메우지 않는다.
+
+**선택적 관측 근거**에는 SDK ID 확보, 로컬 link·진단 파일과 원격 export가 포함된다. 각각의 실패는 독립적으로 진단할 수 있을 때 기록한다. Link가 없어도 완료된 core 상태·원문·manifest는 유효하며 관측 실패로 모델을 재호출하지 않는다. 초기 Prompt 조회는 조사 입력 준비의 필수 단계다. 조회 실패는 모델 호출과 local fallback 없이 `error / prompt_unavailable`로 끝낸다. Core deadline은 SDK flush나 process 종료의 상한을 보장하지 않는다. [Independent External Evaluation IO](../../openspec/specs/reliability-agentic-review/spec.md#requirement-independent-external-evaluation-io)
 
 참조는 private artifact root 상대 ID로 표현한다. Reader는 명시적 크기 상한으로 읽고 typed object를 복원하기 전에 버전·길이·digest·호출 소속을 대조한다. 절대 경로와 root 밖으로 해석되는 참조는 거절한다. Digest는 불일치 검출에 사용하며 신뢰 경계는 기존의 로컬 저장소 권한에 둔다. Credential, provider 예외 원문과 개인 경로는 원격에 투영하지 않는다. 허용된 합성 실험만 정제된 모델·도구 입출력을 Langfuse에 보낸다. [현재 평가 가이드](../../docs/development/review-ai-evaluation.md) · [Langfuse Trace IDs](https://langfuse.com/docs/observability/features/trace-ids-and-distributed-tracing)
 
 ## Deterministic Offline Replay
 
-Replay 입력은 검증 가능한 invocation manifest와 참조 파일, 지원하는 workflow/policy/schema identity다. 현재 조사 오케스트레이션과 bounded runtime retry를 실행하되 외부 입력은 고정한다. Prompt·compiled 요청과 schema는 기록에서 읽고, 전송 seam에는 순서대로 기록된 bounded 응답 또는 정규화 실패를 공급한다. Clock·sleep과 저장 실패도 기록된 결정 지점에서 재현한다. Tool seam은 실제 호출 이름·ID·인자·scope·순서를 대조하고 동일 bounded observation을 반환한다. Current projection을 다시 읽거나 경로를 해석해 현행 데이터를 조회하지 않는다. 실제 gateway와 dbt 읽기·lock 동작은 별도 로컬 fixture로 검증한다.
+Replay 입력은 검증 가능한 invocation manifest와 참조 파일, 지원하는 workflow/policy/schema identity다. 현재 조사 오케스트레이션과 bounded runtime retry를 실행하되 외부 입력은 고정한다. Prompt·compiled 요청과 schema는 기록에서 읽고, 전송 경계에는 순서대로 bounded 응답 또는 정규화 오류와 당시의 `retryable` 값을 공급한다. Tool 경계는 실제 호출 이름·ID·인자·scope·순서를 대조하고 동일 bounded observation을 반환한다. Current projection을 다시 읽거나 경로를 해석해 현행 데이터를 조회하지 않는다. 실제 gateway와 dbt 읽기·lock 동작은 별도 로컬 fixture로 검증한다.
+
+Clock 재생은 조사 시작부터 provider 진입과 attempt·timeout·retry/backoff 판정, 응답 반환 직후와 필수 원문·시도 기록 저장 뒤, 각 도구 시작 전, terminal write 전과 원자 게시 경계까지 실제 코드가 읽은 값을 순서대로 공급한다. Sample 개수와 byte 수의 상한은 호출·시도·도구 한도 및 지원 코드의 clock-read 지점 수에서 정한다. 값은 조사 시작 기준으로 유한하고 음수가 아니며 순서대로 감소하지 않아야 한다. Sleep은 virtual clock에서 처리하고 필수 저장 결과는 해당 쓰기 경계에 공급한다. 조사에 적용된 초기 예산에서 잔여 시간과 provider에 넘기는 예산을 다시 계산하고, 기록한 transport outcome에서 timeout·retry·backoff와 후속 tool·terminal 게시 판정을 다시 계산한다. 기록된 판정은 비교에 사용한다. 호환 record의 sample을 모두 한 번씩 소비해야 하며 같은 지점에 다른 판정이 나오면 첫 차이를 보고한다.
+
+정상·음성 fixture 한 쌍은 조사 예산 10초, 동일한 transport 응답과 시작·종료 시각을 쓴다. 둘 다 8초에 도구 요청을 반환하고 필수 저장은 성공한다. 저장 후 조사 게이트가 9초를 읽으면 도구 실행에 진입한다. 11초를 읽으면 원문을 보존한 채 도구 실행과 `completed` 게시를 차단하고 `workflow_budget_exhausted`로 끝난다. 두 기록은 각자의 결과를 재현해야 한다. 11초 흐름을 9초 흐름의 기대 판정과 대조하는 검사는 첫 저장 후 deadline 게이트에서 `diverged`를 보고한다.
 
 실행은 격리된 임시 저장소를 쓰며 원래 invocation ID와 manifest digest를 가리키는 새 replay ID를 부여한다. 원본은 그대로 유지된다. Network·provider·Langfuse·operational database·recovery executor 접근이 없는 상태에서 다음을 판정한다.
 
@@ -93,9 +102,20 @@ Baseline/candidate는 같은 Dataset snapshot과 item ID·case version·input �
 
 | Order | Proposed Change | Acceptance Evidence |
 | --- | --- | --- |
-| 1 | `reliability_ai.investigation`과 `runtime_ai`에서 시도·도구 기록과 불변 관측 연결을 만든다. 기존 Investigation Spec의 provenance·observation 요구를 좁혀 구체화한다. | Timeout 후 성공, 본문 없는 최종 오류, 0byte 응답, 기한 만료, 첫 파일 이후 실패, 중복 ID·저장 실패·SDK 관측 실패에서 정해진 record와 partial 상태가 남는다. 메모리 exporter에서 generation/tool parent와 local digest 연결을 대조한다. |
-| 2 | 같은 investigation loop에 로컬 replay 진입점과 versioned reader를 연결한다. 이 단계에서 #291의 작은 reader·fixture 재사용을 실제 계약과 대조한다. | 성공, 빈 응답, 동일 tool cycle, retry·deadline 실패를 반복 재현한다. 운영 경로를 차단하고 새 projection으로 바꿔도 기존 기록으로 동일 결과를 얻는다. 누락·손상·legacy·version mismatch·순서 불일치의 판정이 구별된다. |
+| 1 | `reliability_ai.investigation`과 `runtime_ai`에서 시도·도구 기록과 불변 관측 연결을 만든다. 기존 Investigation Spec의 provenance·observation 요구를 좁혀 구체화한다. | Timeout 후 성공, 본문 없는 최종 오류, 0byte 응답, 기한 만료와 중복 ID를 검증한다. 필수 저장과 선택적 관측의 실패는 아래 수용 검사로 각각 확인한다. |
+| 2 | 같은 investigation loop에 로컬 replay 진입점과 versioned reader를 연결한다. 이 단계에서 #291의 작은 reader·fixture 재사용을 실제 계약과 대조한다. | 성공, 빈 응답, 동일 tool cycle, retry·deadline 실패를 반복 재현한다. 전송 시각이 같아도 저장 후 deadline 판정이 달라지는 fixture와 terminal 게시 경계에서의 만료를 검사한다. Current projection 교체 후에도 고정 근거로 같은 결과를 얻는다. 누락·손상·legacy·version mismatch·순서 불일치의 판정이 구별된다. |
 | 3 | 독립 복구의 실패 격리를 검증하고 caller 경로를 문서화한다. 기존 Recovery Spec과 위임 API를 사용한다. | 임시 DuckDB에서 AI 실패 시 위임 mutation이 0건이다. 별도 호출에서 유효한 approval은 실제 재검증과 영수증까지 진행한다. absent·wrong·stale approval, 바뀐 candidate 또는 불명확한 이전 실행 결과는 기존 safety/reconciliation 계약을 따른다. |
 | 4 | 실제 실행 revision별 안전 근거를 확보한 뒤 명시적으로 승인받은 합성 baseline/candidate와 native 사람 비교를 진행한다. | 고정 version의 모든 item·실행 결과·관측 연결을 확인하고 사람의 utility 의견을 보존한다. 원격 재조회와 사람 평가가 남아 있을 때 각각 미확인으로 표시한다. |
 
 첫 구현 Change는 1–2의 세로 연결을 대표 fixture 하나에서 입증한 뒤 실패 fixture로 넓힌다. 3은 기존 경계의 검증과 안내로 시작하며 recovery 권한을 추가하는 변경은 요구하지 않는다. 4는 별도 승인 후 진행한다. Record 직렬화의 exact fields, 저장·읽기 상한과 replay 지원 version의 선택은 구현 Change에서 크기와 호환성 근거로 확정한다. Reader를 도입한 뒤 writer를 활성화하면 기존 기록을 계속 읽을 수 있다. Writer를 되돌려도 이미 저장한 기록은 회수할 수 있게 유지한다.
+
+### Core And Observation Failure Checks
+
+| Injected Failure | Required Result |
+| --- | --- |
+| 필수 attempt·clock·tool·응답 저장 또는 terminal manifest 쓰기 실패 | `completed`가 게시되지 않는다. 저장 실패와 앞서 생성된 근거를 회수할 수 있고 추가 모델 호출이 없다. |
+| 초기 remote Prompt 조회 실패 | `error / prompt_unavailable`을 반환하며 모델과 local fallback 호출은 각각 0건이다. |
+| SDK ID 부재, link 쓰기 실패, 진단 쓰기 실패, SDK 제출 또는 export 실패 | 성공 fixture에서 각 실패를 독립적으로 주입한다. 실패 없는 실행과 같은 `completed` core 상태, 원문 및 필수 manifest 내용이 보존되고 모델 시도 수가 같다. 확인하지 못한 관측 링크·원격 수신은 성공으로 기록하지 않는다. |
+| SDK 제출이나 flush가 반환됐으나 원격 수신 근거가 없음 | 제출·flush 상태만 확인된다. 원격 조회와 사람 평가는 각 근거를 얻기 전까지 미확인이다. |
+
+정상 관측은 메모리 exporter에서 실제 generation과 tool의 parent·시각과 로컬 digest 연결을 대조한다. 실패 주입은 core 결과와 원격 관측을 각각 단언한다. [Independent External Evaluation IO](../../openspec/specs/reliability-agentic-review/spec.md#requirement-independent-external-evaluation-io)
