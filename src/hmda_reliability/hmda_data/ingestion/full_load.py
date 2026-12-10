@@ -33,15 +33,18 @@ from hmda_reliability.hmda_data.ingestion._source_query import (
 
 
 def load_hmda_loans(
-    target: duckdb.DuckDBPyConnection | str | Path,
+    connection: duckdb.DuckDBPyConnection | str | Path,
     source_paths: Sequence[str | Path],
     *,
     table_name: str = HMDA_LOANS_TABLE,
 ) -> int:
     """모든 source로 target table을 교체하고 최종 row count를 반환한다.
 
-    ``target``이 파일 경로면 공통 mutation lock 획득 뒤 연결을 열고 닫은 뒤
-    해제한다. Append가 아니라 ``CREATE OR REPLACE TABLE``을 사용하므로 같은
+    ``connection``이 파일 경로면 공통 mutation lock 안에서 연결을 열고 닫는다.
+    이미 열린 파일 연결을 넘기는 호출자는 연결을 열기 전부터 닫을 때까지
+    공통 mutation lock을 유지해야 한다.
+
+    Append가 아니라 ``CREATE OR REPLACE TABLE``을 사용하므로 같은
     input의 재실행은 중복 row를 만들지 않는다. 필수 컬럼 검증은 table 교체 뒤
     수행되므로 validation 실패 시에도 새 target table이 남을 수 있다. DuckDB
     read/write 실패는 ``HMDADataLoadError``로 변환하고 ``HMDADataValidationError``는
@@ -50,20 +53,20 @@ def load_hmda_loans(
 
     paths = validate_source_paths(source_paths)
     try:
-        database_path, owns_connection = resolve_ingestion_target(target)
+        database_path, owns_connection = resolve_ingestion_target(connection)
         connection_context = (
             DuckDBConnectionManager(database_path)
             if owns_connection
-            else nullcontext(cast(duckdb.DuckDBPyConnection, target))
+            else nullcontext(cast(duckdb.DuckDBPyConnection, connection))
         )
         with (
             database_mutation_lock(database_path),
-            connection_context as connection,
+            connection_context as db_connection,
         ):
-            _create_hmda_loans_table(connection, paths, table_name=table_name)
-            validate_required_columns(connection, table_name)
-            validate_source_required_columns(connection, paths)
-            row_count = table_row_count(connection, table_name)
+            _create_hmda_loans_table(db_connection, paths, table_name=table_name)
+            validate_required_columns(db_connection, table_name)
+            validate_source_required_columns(db_connection, paths)
+            row_count = table_row_count(db_connection, table_name)
             _LOGGER.debug(
                 "HMDA 원천 적재 완료",
                 extra={

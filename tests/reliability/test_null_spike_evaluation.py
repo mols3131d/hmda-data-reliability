@@ -10,6 +10,7 @@ Contract:
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Never
@@ -787,20 +788,24 @@ def test_null_spike_vertical_slice_rejects_residual_null_candidate_with_evidence
     target_identity_before_recovery: PartitionContentIdentity | None = None
 
     def load_residual_candidate(
-        connection: duckdb.DuckDBPyConnection,
+        connection: duckdb.DuckDBPyConnection | str | Path,
         source_paths: Sequence[str | Path],
         source_year: int,
         *,
         source_file: str | None = None,
         table_name: str = "raw.hmda_loans",
         expected_identity: PartitionContentIdentity | None = None,
+        expected_max_ingested_at: datetime | None = None,
         preserve_source_metadata: bool = False,
     ) -> int:
         nonlocal candidate_identity, candidate_null_rate
         nonlocal target_identity_before_recovery
-        database_row = connection.execute("PRAGMA database_list").fetchone()
-        assert database_row is not None
-        database_path = Path(database_row[2])
+        if isinstance(connection, str | Path):
+            database_path = Path(connection)
+        else:
+            database_row = connection.execute("PRAGMA database_list").fetchone()
+            assert database_row is not None
+            database_path = Path(database_row[2])
         selected_source_paths = (
             (residual_source,)
             if database_path == candidate_database_path
@@ -816,11 +821,19 @@ def test_null_spike_vertical_slice_rejects_residual_null_candidate_with_evidence
             source_file=source_file,
             table_name=table_name,
             expected_identity=expected_identity,
+            expected_max_ingested_at=expected_max_ingested_at,
             preserve_source_metadata=preserve_source_metadata,
         )
-        if database_path in {request.database_path, candidate_database_path}:
+        if database_path not in {request.database_path, candidate_database_path}:
+            return row_count
+        read_context = (
+            DuckDBConnectionManager(database_path, read_only=True)
+            if isinstance(connection, str | Path)
+            else nullcontext(connection)
+        )
+        with read_context as observed_connection:
             observed_identity = partition_content_identity(
-                connection,
+                observed_connection,
                 table_name=request.raw_table_name,
                 source_year=request.source_year,
                 source_file=request.source_file,
@@ -829,13 +842,12 @@ def test_null_spike_vertical_slice_rejects_residual_null_candidate_with_evidence
                 target_identity_before_recovery = observed_identity
             else:
                 candidate_identity = observed_identity
-        if database_path == candidate_database_path:
-            null_rate_row = connection.execute(
-                "SELECT avg(CASE WHEN income IS NULL THEN 1.0 ELSE 0.0 END) "
-                "FROM raw.hmda_loans"
-            ).fetchone()
-            assert null_rate_row is not None
-            candidate_null_rate = null_rate_row[0]
+                null_rate_row = observed_connection.execute(
+                    "SELECT avg(CASE WHEN income IS NULL THEN 1.0 ELSE 0.0 END) "
+                    "FROM raw.hmda_loans"
+                ).fetchone()
+                assert null_rate_row is not None
+                candidate_null_rate = null_rate_row[0]
         return row_count
 
     monkeypatch.setattr(

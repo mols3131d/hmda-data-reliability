@@ -67,6 +67,10 @@ class ReconciliationDecision(NamedTuple):
 class ApprovalBackfillValidator:
     """후보 소스 접근 및 대상 변이 전에 승인 범위를 엄격히 검증한다.
 
+    ``connection``이 파일 경로면 공통 mutation lock 안에서 연결을 열고 닫는다.
+    이미 열린 파일 연결을 넘기는 호출자는 연결을 열기 전부터 닫을 때까지
+    공통 mutation lock을 유지해야 한다.
+
     검증 및 복구 불변식:
     1. 사전 승인 검증: 대상 DB 또는 후보 Parquet 소스를 조작하기 전에
        `Approval`과 `RecoveryProposal` 계약 일치성 및 권한을 먼저 확인한다.
@@ -79,8 +83,8 @@ class ApprovalBackfillValidator:
        `BackfillValidationError`에 분기(`diverged`) 정보를 명시적으로 반환한다.
     """
 
-    def __init__(self, target: duckdb.DuckDBPyConnection | str | Path) -> None:
-        self._target = target
+    def __init__(self, connection: duckdb.DuckDBPyConnection | str | Path) -> None:
+        self._target = connection
 
     def _reconcile_state(
         self,
@@ -353,12 +357,16 @@ class ApprovalBackfillValidator:
 
 
 def execute_approved_backfill(
-    target: duckdb.DuckDBPyConnection | str | Path,
+    connection: duckdb.DuckDBPyConnection | str | Path,
     request: ApprovedBackfillRequest,
 ) -> BackfillValidationResult:
-    """복구 게이트를 적용하고 내용 식별자 기반의 검증 증거를 반환한다."""
+    """복구 게이트를 적용하고 내용 식별자 기반의 검증 증거를 반환한다.
 
-    return ApprovalBackfillValidator(target).execute(request)
+    파일 경로와 호출자 소유 연결의 lock 규칙은 ``ApprovalBackfillValidator``를
+    따른다.
+    """
+
+    return ApprovalBackfillValidator(connection).execute(request)
 
 
 def _ensure_approved(
