@@ -161,8 +161,11 @@ uv run --locked pytest -m benchmark -n 0 tests/data_operations/benchmark \
 | 신규 적재 / 같은 파티션 교체 | 빈 DuckDB 경로 / 같은 W0 파티션을 적재한 DuckDB | `load_raw_data` 전체 |
 | 파티션 프로파일 | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | 읽기 전용 연결 열기·닫기와 `create_profile_snapshot` |
 | 품질 게이트 | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | 전체 Bronze 파티션을 검사하는 `evaluate_quality_gate` 정상 경로 |
+| dbt build | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | `run_dbt_build`의 lock, dbt 서브프로세스 기동·파싱·모델 실행·테스트, candidate artifact 생성과 검증 |
 
-Parquet 생성, DB 초기화, 결과 검증과 임시 파일 삭제는 측정 밖에서 수행한다. 프로파일과 품질 게이트는 고정 관측 시각을 사용하고 종료 시 Bronze 집계와 content identity를 확인한다. 게이트 오라클은 별도의 미측정 호출에서 같은 임시 DB의 `loan_amount`를 NULL로 바꿔 `null_spike(loan_amount)` 차단도 확인한다.
+Parquet 생성, DB 초기화, 결과 검증과 임시 파일 삭제는 측정 밖에서 수행한다. 프로파일과 품질 게이트는 고정 관측 시각을 사용하고 종료 시 Bronze 집계와 content identity를 확인한다. 프로파일 오라클은 임시 DB에 컬럼을 추가해 스키마 해시가 바뀌는지 확인한다. 게이트 오라클은 별도의 미측정 호출에서 같은 임시 DB의 `loan_amount`를 NULL로 바꿔 `null_spike(loan_amount)` 차단도 확인한다.
+
+dbt 프로젝트·프로필 사본과 로그는 테스트별 임시 디렉터리를 사용한다. 각 라운드에 새 candidate target을 만들며 partial parse와 current projection 승격은 끈다. 매 라운드 종료 시 모델과 dbt 테스트의 상태, candidate artifact 쌍, staging 집계와 mart 그룹별 지표를 검증한다. Mart 기대값은 W0 Parquet에서 Python으로 계산한다. 라운드별 DB와 candidate, 테스트별 프로젝트 사본과 로그는 측정 밖에서 삭제한다.
 
 ### Rerun And Debug
 

@@ -53,6 +53,11 @@ def test_benchmark_profile_w0(
         }
         assert snapshot.freshness_at is None
         assert snapshot.freshness_status == FreshnessMeasurementStatus.UNAVAILABLE
+        with DuckDBConnectionManager(request.database_path) as connection:
+            connection.execute(
+                "ALTER TABLE raw.hmda_loans ADD COLUMN schema_probe INTEGER"
+            )
+        assert _profile(request).schema_hash != snapshot.schema_hash
 
     benchmark_loaded_bronze(
         benchmark,
