@@ -17,6 +17,8 @@ mise trust
 mise run setup
 ```
 
+Rulesync가 GitHub API 요청 한도에 걸리면 `gh auth login`으로 인증하고 `GH_TOKEN="$(gh auth token)" mise run setup`을 실행한다. `sync`와 `upgrade`도 `GH_TOKEN`을 사용할 수 있다.
+
 | Task | Use |
 | --- | --- |
 | `setup` | 잠긴 환경을 복원하고 Lefthook과 공유 OpenSpec 스킬을 설치한다. |
