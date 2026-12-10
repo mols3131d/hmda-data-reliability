@@ -36,7 +36,7 @@ Issue `#306` 추적 하의 데이터 레이크 정확성·복구 개선 과제(`
 ### Repository Baseline
 
 - **Base Revision:** `main` (`bde331029413771883e7b4976f4122d4e0459942`), **Assigned Branch:** `agent/fix/plan-data-lake-correctness`
-- **Offline Narrow Test Run:** `tests/data_platform`, `tests/hmda_data`, `tests/data_operations/test_dbt_runner.py` 실행 결과 **267 passed, 4 failed**. 실패 4건은 표준 sandbox의 worktree `.git` 격리로 인한 [`test_eda_evidence.py`](../../tests/hmda_data/eda/test_eda_evidence.py) `test_repository_revision_*` 케이스에 한정되며 세션 관찰 한계다.
+- **Verified Narrow Baseline:** 동일 `bde33102` 코드와 `.git` 가시성 환경에서 Lead가 `tests/data_platform`, `tests/hmda_data`, `tests/data_operations/test_dbt_runner.py`를 재실행해 **271 passed (10.75s)** 를 확인했다. 이는 이전 표준 sandbox 실행의 `267 passed, 4 failed`([`test_eda_evidence.py`](../../tests/hmda_data/eda/test_eda_evidence.py) `test_repository_revision_*` 4건의 `.git` 격리 실패)를 대체한다. `tests/reliability`, `tests/orchestration`, `test_system_recovery_e2e.py` 및 정적 검사는 구현 검증 범위로 남긴다.
 
 ### Run-Verified Reproductions (Session Scratch · Synthetic Temp DB)
 
@@ -60,9 +60,9 @@ Issue `#306` 추적 하의 데이터 레이크 정확성·복구 개선 과제(`
 ### Static Findings And Decisions Needed
 
 - **`#305` Caller-owned connection scope (Decision needed):** [`ApprovalBackfillValidator.execute()`](../../src/hmda_reliability/reliability/remediation/recovery/executor.py#L80-L134)와 `load_hmda_loans*`([`full_load.py`](../../src/hmda_reliability/hmda_data/ingestion/full_load.py#L32), [`partition.py`](../../src/hmda_reliability/hmda_data/ingestion/partition.py#L52))가 이미 열린 `connection`을 인자로 받는다. `runner.py:75`, `evaluation/*.py`, `reliability_ai/execution/service.py` 호출부를 포함한 연결 소유권 정리(path-managed entrypoint 도입 vs connection 인자 유지 범위)를 확정해야 한다.
-- **`#293` Missing vs measured zero decision (Decision needed):** [`detector.py`](../../src/hmda_reliability/reliability/assessment/detection/detector.py#L75-L77)가 `request.baseline.null_rates.get(column, 0.0)`로 **미관측 baseline 컬럼**을 **실제 측정된 `0.0`** 과 동일하게 취급하며 [`DetectionRequest`](../../src/hmda_reliability/reliability/assessment/detection/request.py#L33-L41)는 컬럼 coverage 일치를 검사하지 않는다. 미관측 컬럼만 `_detect_null_spike`에서 건너뛸지, `DetectionRequest` 검증 단계에서 거부할지 기존 호출자(`quality_gate.py`, `incident_lifecycle.py`, `evaluation/*`) 계약을 확인해 결정해야 하며, 두 경우 모두 **실측 `0.0`의 양의 증가 탐지**는 보존해야 한다.
+- **`#293` Missing vs measured zero decision (Scoped to I2):** [`detector.py`](../../src/hmda_reliability/reliability/assessment/detection/detector.py#L75-L77)가 `request.baseline.null_rates.get(column, 0.0)`로 **미관측 baseline 컬럼**을 **실제 측정된 `0.0`** 과 동일하게 취급하며 [`DetectionRequest`](../../src/hmda_reliability/reliability/assessment/detection/request.py#L33-L41)는 컬럼 coverage 일치를 검사하지 않는다. 미관측 컬럼만 `_detect_null_spike`에서 건너뛸지 `DetectionRequest` 검증 단계에서 거부할지는 I2(`#295` → `#293`) 범위에서 호출자(`quality_gate.py`, `incident_lifecycle.py`, `evaluation/*`) 계약을 확인해 결정하며 `#305` 착수의 선행 조건으로 삼지 않는다. 두 경우 모두 **실측 `0.0`의 양의 증가 탐지**는 보존한다.
 - **`#295` Non-finite threshold guard:** [`DetectionThresholds`](../../src/hmda_reliability/reliability/assessment/detection/thresholds.py#L14-L16)의 `freshness_max_age_minutes`가 `ge=0.0`만 검사해 `float("inf")`를 통과시키고 [`_detect_freshness_delay`](../../src/hmda_reliability/reliability/assessment/detection/detector.py#L130)의 `timedelta(minutes=...)`에서 `OverflowError`를 유발한다. `volume_drop_ratio`, `null_spike_delta`를 포함한 모든 numeric threshold에 유한수(`allow_inf_nan=False` / `math.isfinite`) 검증을 적용한다.
-- **`#294` `source_year` mismatch decision (Decision needed):** [`table_state_builder.py`](../../src/hmda_reliability/reliability/assessment/profiling/table_state_builder.py#L43-L47)는 `source_year IS NULL`을 거부하지만 `full_load.py`는 `source_year` 유효성을 검사하지 않는다. `source_year=NULL` 차단과 별개로, **원천 `activity_year`와 파일명 기반 `source_year`가 불일치할 때 거부할지 허용·관측할지**를 독립 결정해야 하며 `#294` constraint에 따라 기존 *validation-after-replacement* 계약은 검토 없이 바꾸지 않는다.
+- **`#294` `source_year` mismatch decision (Scoped to I3):** [`table_state_builder.py`](../../src/hmda_reliability/reliability/assessment/profiling/table_state_builder.py#L43-L47)는 `source_year IS NULL`을 거부하지만 `full_load.py`는 `source_year` 유효성을 검사하지 않는다. `source_year=NULL` 차단과 별개로, **원천 `activity_year`와 파일명 기반 `source_year`가 불일치할 때 거부할지 허용·관측할지**는 I3(`#294`) 범위에서 독립 결정하며 `#305` 착수의 선행 조건으로 두지 않는다. `#294` constraint에 따라 기존 *validation-after-replacement* 계약은 검토 없이 바꾸지 않는다.
 - **`#283` `HMDA_RELIABILITY_SOURCE_YEAR` removal:** [`request.py`](../../src/hmda_reliability/data_operations/request.py#L95), [`orchestration/config.py`](../../src/hmda_reliability/orchestration/config.py#L16), [`.env.example`](../../.env.example#L29), [`docs/development/environment-variables.md`](../../docs/development/environment-variables.md), [`openspec/specs/data-operations-stage-execution/spec.md`](../../openspec/specs/data-operations-stage-execution/spec.md#L37)와 테스트에서 `HMDA_RELIABILITY_SOURCE_YEAR`를 제거하고 명시적 실행 인자(`DataOperationRequest.source_year`, Airflow `Param("source_year")`)로 일원화한다.
 
 ## First Safe Vertical Slice
@@ -77,9 +77,9 @@ Issue `#306` 추적 하의 데이터 레이크 정확성·복구 개선 과제(`
 
 | Stream | Exclusive Write Scope | Shared / Coordinated Contracts | Coordination Rule |
 | --- | --- | --- | --- |
-| **`#305` (Lock / Connection)** | `src/hmda_reliability/data_operations/runner.py` (`load_raw_data`), `src/hmda_reliability/reliability/remediation/recovery/executor.py`, process-level concurrency tests | `hmda_data/ingestion/*` connection contract, `reliability/evaluation/*`, `reliability_ai/execution/service.py`, `openspec/specs/data-operations-stage-execution/spec.md` | `runner.py`·`spec.md`·`ingestion/*` 변경 시 `#294`/`#283`과 순서 조율 |
-| **`#293` & `#295` (Detection)** | `src/hmda_reliability/reliability/assessment/detection/*`, `tests/reliability/test_basic_incident_detection.py` | `openspec/specs/reliability-incident-detection/spec.md`, `reliability/assessment/quality_gate.py` | **두 이슈가 동일 detector·테스트 파일을 공유하므로 병렬 편집 금지.** 순차 실행(`#295` 유한수 입력 검증 → `#293` baseline 미관측 vs 실측 0 처리) 또는 사전 케이스 분리 후 진행 |
-| **`#294` (Ingestion Provenance)** | `src/hmda_reliability/hmda_data/ingestion/full_load.py`, `_common.py`, `_source_query.py`, `tests/hmda_data/test_ingestion*.py` | `openspec/specs/hmda-data-ingestion/spec.md`, `table_state_builder.py` 계약 | `#305`의 ingestion connection 경계 확정 후 착수; 기존 validation-after-replacement 계약 임의 변경 금지 |
+| **`#305` (Lock / Connection)** | `src/hmda_reliability/data_operations/runner.py` (`load_raw_data`), `src/hmda_reliability/reliability/remediation/recovery/executor.py`, process-level concurrency tests | `hmda_data/ingestion/*` connection contract, `reliability/evaluation/*`, `reliability_ai/execution/service.py`, `openspec/specs/data-operations-stage-execution/spec.md` | 첫 vertical slice로 즉시 착수(`#293`/`#294` 결정 대기 불필요); lock/connection 경계 합의 후 `#294` 착수 |
+| **`#293` & `#295` (Detection)** | `src/hmda_reliability/reliability/assessment/detection/*`, `tests/reliability/test_basic_incident_detection.py` | `openspec/specs/reliability-incident-detection/spec.md`, `reliability/assessment/quality_gate.py` | **`#305`와 병렬 실행 가능.** 단 두 이슈가 동일 detector·테스트 파일을 공유하므로 레인 내부는 순차(`#295` → `#293`)로 진행 |
+| **`#294` (Ingestion Provenance)** | `src/hmda_reliability/hmda_data/ingestion/full_load.py`, `_common.py`, `_source_query.py`, `tests/hmda_data/test_ingestion*.py` | `openspec/specs/hmda-data-ingestion/spec.md`, `table_state_builder.py` 계약 | `#305`의 lock/connection 경계 합의 후 착수; `activity_year` 불일치 정책은 이 레인에서 확정하고 기존 validation-after-replacement 계약 임의 변경 금지 |
 | **`#283` (Env Unification)** | `src/hmda_reliability/data_operations/request.py`, `src/hmda_reliability/orchestration/config.py`, `.env.example`, `docs/development/environment-variables.md`, `tests/orchestration/test_config.py` | `openspec/specs/data-operations-stage-execution/spec.md`, `tests/data_operations/test_dbt_runner.py` | OpenSpec delta 필수; `#303`/`#306` 테스트·fixture의 env 의존 제거와 동기화 |
 
 ## Increments And Acceptance Criteria
@@ -113,11 +113,11 @@ Issue `#306` 추적 하의 데이터 레이크 정확성·복구 개선 과제(`
 
 ## Next Step For Resuming
 
-1. Lead와 세 미결 결정(`#305` caller-owned connection 경계, `#293` baseline 미관측 vs 실측 `0.0` 처리 방식, `#294` `activity_year` vs `source_year` 불일치 정책)을 확정한 뒤 구현용 OpenSpec Change를 생성한다.
-1. 첫 구현 착수는 `#305` vertical slice(`runner.py` `load_raw_data` 락 순서 + `ApprovalBackfillValidator` + `spawn`/`SIGKILL` 프로세스 테스트)로 시작한다.
-1. 구현 단계 검증은 저장소 표준 개발 환경에서 대상 unit/integration/process-level 테스트와 `openspec validate --all --strict`, `tach check`로 수행한다.
+1. **Start `#305` immediately:** `#293` 미관측 baseline 정책이나 `#294` 불일치 정책을 선행 조건으로 대기하지 않고 `#305` 전용 OpenSpec Change를 열어 `runner.py` `load_raw_data` 락 순서, `ApprovalBackfillValidator` 연결 소유권 경계, `spawn`/`SIGKILL` 프로세스 테스트부터 착수한다.
+1. **Parallel & sequenced lanes:** `#295` → `#293` detection 레인은 `#305`와 병렬로 진행(I2 내부에서 `#293` 정책 결정)하고, `#294`는 `#305`의 lock/connection 경계 합의 후 착수한다(I3 내부에서 `activity_year` 불일치 정책 결정).
+1. **Implementation verification:** 각 구현 단계 및 `#306` 통합 단계에서 `tests/reliability`, `tests/orchestration`, `test_system_recovery_e2e.py`, `openspec validate --all --strict`, `tach check`를 실행한다.
 
 ## Observation Limits
 
-- **Prep-session test scope:** 본 준비 세션의 오프라인 narrow pytest는 `tests/data_platform`, `tests/hmda_data`, `tests/data_operations/test_dbt_runner.py`까지만 실행했으며 `tests/reliability`, `tests/orchestration`, `test_system_recovery_e2e.py`, 정적 검사(`ruff`, `tach`, `openspec validate`)는 미실행 상태다.
-- **Sandbox `.git` isolation for EDA tests:** 표준 sandbox 실행에서는 worktree `.git` 대상이 격리되어 `test_eda_evidence.py::test_repository_revision_*` 4건만 실패로 관찰됐으며 이는 저장소 결함이 아니라 sandbox 관찰 한계다.
+- **Implementation-stage verification scope:** `tests/data_platform`, `tests/hmda_data`, `tests/data_operations/test_dbt_runner.py`의 **271 passed** baseline 외 `tests/reliability`, `tests/orchestration`, `test_system_recovery_e2e.py`와 정적 검사(`ruff`, `tach`, `openspec validate`)는 구현 검증 범위로 남아 있다.
+- **Superseded sandbox observation:** 초기 표준 sandbox 실행의 `test_eda_evidence.py::test_repository_revision_*` 4건 실패는 `.git` 격리에 따른 세션 관찰 한계였으며 Lead의 동일 코드 재실행(271 passed)으로 대체됐다.
