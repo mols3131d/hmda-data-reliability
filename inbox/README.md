@@ -1,6 +1,6 @@
 # Inbox
 
-`inbox/`는 보고서, 조사, 리뷰, 작업 상태, checkpoint, handoff처럼 **non-canonical working artifact**를 두는 공간이다.
+`inbox/`는 깊은 기술 조사, 다중 관점 리뷰 bundle, 세션 간 git-backed checkpoint처럼 저장소 파일이 필요한 **non-canonical working artifact**를 두는 공간이다. 작업 접수, 상태, 우선순위와 일반 인계는 GitHub Issue·PR 및 비공개 개인 Project에서 관리하며, 기존 `inbox/` 이력은 보존하되 새 작업 큐를 만들지 않는다.
 
 ## Choose A Container
 
