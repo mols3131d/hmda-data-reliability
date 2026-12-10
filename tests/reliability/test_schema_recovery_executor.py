@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -255,13 +255,13 @@ def test_schema_recovery_preserves_completed_state_on_cleanup_failure(
     @contextmanager
     def fail_target_close(
         database_path: Path,
-    ) -> Iterator[duckdb.DuckDBPyConnection]:
+    ) -> Generator[duckdb.DuckDBPyConnection]:
         with DuckDBConnectionManager(database_path) as connection:
             yield connection
         raise duckdb.IOException("injected target close failure")
 
     @contextmanager
-    def fail_staging_cleanup() -> Iterator[str]:
+    def fail_staging_cleanup() -> Generator[str]:
         with TemporaryDirectory(dir=tmp_path) as directory:
             yield directory
         raise OSError("injected staging cleanup failure")

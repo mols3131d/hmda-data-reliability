@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-import shlex
 import subprocess
 from pathlib import Path
 
@@ -48,7 +47,7 @@ def test_action_only_changes_prepare_isolated_zizmor(
     workflow_steps: dict[str, dict[str, object]],
 ) -> None:
     scope = run_classifier([".github/actions/deleted/action.yaml"])
-    setup = str(workflow_steps["Set up uv"]["if"])
+    setup = str(workflow_steps["Set up mise"]["if"])
     selectors = []
     for clause in setup.split(" || "):
         match = re.fullmatch(r"steps\.scope\.outputs\.(\w+) == 'true'", clause)
@@ -64,14 +63,13 @@ def test_action_only_changes_prepare_isolated_zizmor(
     )
     audit = workflow_steps["Audit GitHub Actions with zizmor"]
     assert audit["if"] == "steps.scope.outputs.zizmor == 'true'"
-    assert list(workflow_steps).index("Set up uv") < list(workflow_steps).index(
+    assert list(workflow_steps).index("Set up mise") < list(workflow_steps).index(
         "Audit GitHub Actions with zizmor"
     )
-    assert audit["env"] == {"ZIZMOR_VERSION": "1.30.1"}
     assert not audit.get("continue-on-error", False)
 
 
-@pytest.mark.parametrize("failure", ["", "uvx"])
+@pytest.mark.parametrize("failure", ["", "zizmor"])
 def test_zizmor_workflow_command_preserves_flags_and_failure(
     repo: Path,
     tool_env: dict[str, str],
@@ -80,16 +78,12 @@ def test_zizmor_workflow_command_preserves_flags_and_failure(
 ) -> None:
     commit_change(repo, {"action.yml": "fixture\n"})
     (repo / "scripts").symlink_to(REPO_ROOT / "scripts", target_is_directory=True)
-    binary_dir = Path(tool_env["PATH"].split(":", 1)[0])
-    (binary_dir / "uvx").symlink_to(binary_dir / "uv")
     step = workflow_steps["Audit GitHub Actions with zizmor"]
     assert step["run"] == "python3 scripts/ci/run_checks.py zizmor"
-    step_env = step["env"]
-    assert isinstance(step_env, dict)
     proc = subprocess.run(
         ["bash", "-e", "-c", str(step["run"])],
         cwd=repo,
-        env=tool_env | step_env | {"FAIL_COMMAND": failure},
+        env=tool_env | {"FAIL_COMMAND": failure},
         capture_output=True,
         text=True,
         check=False,
@@ -97,8 +91,7 @@ def test_zizmor_workflow_command_preserves_flags_and_failure(
     assert proc.returncode == (17 if failure else 0), proc.stderr
     assert tool_calls(tool_env) == [
         [
-            "uvx",
-            "zizmor@1.30.1",
+            "zizmor",
             "--offline",
             "--strict-collection",
             "--collect=workflows,actions",
@@ -110,47 +103,27 @@ def test_zizmor_workflow_command_preserves_flags_and_failure(
     ]
 
 
-def test_checkout_and_python_actions_are_sha_pinned(
+def test_checkout_and_uv_actions_are_sha_pinned(
     workflow_steps: dict[str, dict[str, object]],
 ) -> None:
-    assert workflow_steps["Checkout prospective merge"]["uses"] == (
-        "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd"
+    assert re.fullmatch(
+        r"actions/checkout@[0-9a-f]{40}",
+        str(workflow_steps["Checkout prospective merge"]["uses"]),
     )
     checkout_options = workflow_steps["Checkout prospective merge"]["with"]
     assert isinstance(checkout_options, dict)
     assert checkout_options["persist-credentials"] is False
-    assert workflow_steps["Set up Python"]["uses"] == (
-        "actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405"
+    assert re.fullmatch(
+        r"astral-sh/setup-uv@[0-9a-f]{40}",
+        str(workflow_steps["Set up uv"]["uses"]),
     )
 
 
-@pytest.mark.parametrize("path", ["rulesync.lock", ".rulesync/rules/markdown.md"])
-def test_route_changes_select_isolated_workflow_steps(
-    path: str, workflow_steps: dict[str, dict[str, object]]
-) -> None:
-    scope = run_classifier([path])
-    for name, expected in (
-        ("Set up uv", True),
-        ("Sync dependencies", False),
-        ("Validate Python", False),
-        ("Run selected tests", False),
-        ("Validate chatbot routes", True),
-    ):
-        condition = workflow_steps[name]["if"]
-        assert isinstance(condition, str), name
-        selectors = []
-        for clause in condition.split(" || "):
-            match = re.fullmatch(r"steps\.scope\.outputs\.(\w+) == 'true'", clause)
-            assert match is not None, clause
-            selectors.append(match.group(1))
-        assert any(scope[key] == "true" for key in selectors) is expected, name
-
-
 @pytest.mark.parametrize(
-    "script", ["scripts/biome.py", "scripts/tombi.py", "scripts/bootstrap.py"]
+    "script", ["scripts/biome.py", "scripts/tombi.py", "scripts/dev_tool.py"]
 )
 @pytest.mark.parametrize("changed_data", [None, "changed.json", "changed.toml"])
-def test_wrapper_changes_select_node_tooling_only_for_changed_data(
+def test_wrapper_changes_select_data_checks_only_for_changed_data(
     repo: Path,
     script: str,
     changed_data: str | None,
@@ -166,9 +139,6 @@ def test_wrapper_changes_select_node_tooling_only_for_changed_data(
     assert scope["python"] == scope["full_type"] == "true"
     assert scope["json"] == str(changed_data == "changed.json").lower()
     assert scope["toml"] == str(changed_data == "changed.toml").lower()
-    assert workflow_steps["Install structured-data tooling"]["if"] == (
-        "steps.scope.outputs.json == 'true' || steps.scope.outputs.toml == 'true'"
-    )
     for name, selector in (
         ("Validate changed JSON", "json"),
         ("Validate changed TOML", "toml"),
@@ -206,65 +176,33 @@ def test_package_and_lock_selection(
     assert workflow_steps["Verify dependency lock"]["if"] == (
         "steps.scope.outputs.lock == 'true'"
     )
-    if build:
-        setup_condition = workflow_steps["Set up uv"]["if"]
-        assert isinstance(setup_condition, str)
-        assert "steps.scope.outputs.build == 'true'" in setup_condition
+    assert "if" not in workflow_steps["Set up uv"]
 
 
 @pytest.mark.parametrize(
-    ("json_selected", "toml_selected", "packages"),
+    ("path", "validate_openspec"),
     [
-        ("true", "false", ["@biomejs/biome@2"]),
-        ("false", "true", ["tombi@1"]),
-        ("true", "true", ["@biomejs/biome@2", "tombi@1"]),
-        ("false", "false", []),
+        ("mise.toml", "true"),
+        ("mise.lock", "true"),
+        (".mise/locks/npm-fission-ai-openspec/2.3.0/aube-lock.yaml", "true"),
+        (".mise/locks/npm-test/1/package.json", "false"),
     ],
 )
-@pytest.mark.parametrize("failure", ["", "npm install"])
-def test_workflow_installs_only_selected_tools(
-    repo: Path,
-    tool_env: dict[str, str],
-    workflow_steps: dict[str, dict[str, object]],
-    json_selected: str,
-    toml_selected: str,
-    packages: list[str],
-    failure: str,
+def test_mise_config_and_lock_select_locked_tool_restore(
+    path: str, validate_openspec: str, workflow_steps: dict[str, dict[str, object]]
 ) -> None:
-    (repo / "scripts").symlink_to(REPO_ROOT / "scripts", target_is_directory=True)
-    step = workflow_steps["Install structured-data tooling"]
-    assert step["env"] == {
-        "JSON": "${{ steps.scope.outputs.json }}",
-        "TOML": "${{ steps.scope.outputs.toml }}",
-    }
-    assert step["if"] == (
-        "steps.scope.outputs.json == 'true' || steps.scope.outputs.toml == 'true'"
-    )
-    proc = subprocess.run(
-        ["bash", "-c", str(step["run"])],
-        cwd=repo,
-        env=tool_env
-        | {"JSON": json_selected, "TOML": toml_selected, "FAIL_COMMAND": failure},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == (17 if failure and packages else 0), proc.stderr
-    assert tool_calls(tool_env) == (
-        [
-            [
-                "npm",
-                "install",
-                "--prefix",
-                ".local/tooling",
-                "--no-save",
-                "--package-lock=false",
-                *packages,
-            ]
-        ]
-        if packages
-        else []
-    )
+    scope = run_classifier([path])
+    assert scope["mise"] == "true"
+    assert scope["json"] == "false"
+    assert scope["openspec"] == scope["openspec_bulk"] == validate_openspec
+    assert scope["tests"] == "false"
+    step = workflow_steps["Set up mise"]
+    assert "steps.scope.outputs.mise == 'true'" in str(step["if"])
+    assert re.fullmatch(r"jdx/mise-action@[0-9a-f]{40}", str(step["uses"]))
+    options = step["with"]
+    assert isinstance(options, dict)
+    assert re.fullmatch(r"\d{4}\.\d+\.\d+", str(options["version"]))
+    assert options["install_args"] == "--locked"
 
 
 def test_workflow_classifier_writes_scope_outputs(
@@ -279,10 +217,13 @@ def test_workflow_classifier_writes_scope_outputs(
 
     assert step["id"] == "scope"
     assert step["run"] == 'python3 scripts/ci/classify_changes.py "$GITHUB_OUTPUT"'
-    assert "if" not in workflow_steps["Set up Python"]
-    assert list(workflow_steps).index("Set up Python") < list(workflow_steps).index(
-        "Classify changes"
+    assert "if" not in workflow_steps["Set up Python with uv"]
+    assert "uv python install --no-bin" in str(
+        workflow_steps["Set up Python with uv"]["run"]
     )
+    assert list(workflow_steps).index("Set up Python with uv") < list(
+        workflow_steps
+    ).index("Classify changes")
     proc = subprocess.run(
         ["bash", "-c", str(step["run"])],
         cwd=repo,
@@ -521,38 +462,27 @@ def test_workflow_validates_actions_with_pinned_actionlint(
     step = workflow_steps["Validate GitHub Actions with actionlint"]
     assert step["if"] == "steps.scope.outputs.actionlint == 'true'"
     assert step.get("continue-on-error", False) is False
-    arguments = shlex.split(str(step["run"]))
-    assert arguments[:2] == ["docker", "run"]
-    assert "--rm" in arguments
-    assert arguments[arguments.index("-v") + 1] == "$GITHUB_WORKSPACE:/repo:ro"
-    assert arguments[arguments.index("-w") + 1] == "/repo"
-    images = [
-        argument for argument in arguments if argument.startswith("rhysd/actionlint:")
-    ]
-    assert len(images) == 1
-    assert re.fullmatch(
-        r"rhysd/actionlint:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", images[0]
+    assert step["run"] == "actionlint -color"
+    assert list(workflow_steps).index("Set up mise") < list(workflow_steps).index(
+        "Validate GitHub Actions with actionlint"
     )
-    assert arguments[arguments.index(images[0]) + 1 :] in ([], ["-color"])
     assert list(workflow_steps).index("Classify changes") < list(workflow_steps).index(
         "Validate GitHub Actions with actionlint"
     )
 
 
-@pytest.mark.parametrize("failure", ["", "docker"])
-def test_actionlint_workflow_command_propagates_docker_failure(
+@pytest.mark.parametrize("failure", ["", "actionlint"])
+def test_actionlint_workflow_command_propagates_failure(
     repo: Path,
     tool_env: dict[str, str],
     workflow_steps: dict[str, dict[str, object]],
     failure: str,
 ) -> None:
-    binary_dir = Path(tool_env["PATH"].split(":", 1)[0])
-    (binary_dir / "docker").symlink_to(binary_dir / "uv")
     step = workflow_steps["Validate GitHub Actions with actionlint"]
     proc = subprocess.run(
         ["bash", "-e", "-c", str(step["run"])],
         cwd=repo,
-        env=tool_env | {"GITHUB_WORKSPACE": str(repo), "FAIL_COMMAND": failure},
+        env=tool_env | {"FAIL_COMMAND": failure},
         capture_output=True,
         text=True,
         check=False,
@@ -561,5 +491,4 @@ def test_actionlint_workflow_command_propagates_docker_failure(
     assert proc.returncode == (17 if failure else 0), proc.stderr
     calls = tool_calls(tool_env)
     assert len(calls) == 1
-    assert calls[0][:2] == ["docker", "run"]
-    assert f"{repo}:/repo:ro" in calls[0]
+    assert calls == [["actionlint", "-color"]]

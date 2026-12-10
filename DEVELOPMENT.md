@@ -20,26 +20,22 @@
 | --- | --- |
 | Docs index | `uv run python scripts/generate_docs_indexes.py` |
 | Tach dependency check | `uv run --no-sync tach check` |
-| Repository setup | `uv run --no-sync python scripts/bootstrap.py setup` |
-| Session bootstrap | `uv run --no-sync python scripts/bootstrap.py session` |
-| Tooling update | `uv run --no-sync python scripts/bootstrap.py update` |
-| External Skill 실행 | `uv run python scripts/agent_assets.py run <source> --skill <name> --agent <id>` |
-| Python format | `uv run ruff format .` |
-| Python lint | `uv run ruff check src tests` |
-| Markdown format | `uv run rumdl fmt .` |
-| JSON / JSONC format | `uv run python scripts/biome.py format --write --files-ignore-unknown=true .` |
-| TOML format | `uv run python scripts/tombi.py format .` |
-| TOML lint | `uv run python scripts/tombi.py lint .` |
+| Repository setup | `mise run setup` |
+| Restore locked environment | `mise run sync` |
+| Upgrade development tools | `mise run upgrade` |
+| Format maintained files | `mise run format` |
+| Lint | `mise run lint` |
+| Test | `mise run test` |
 
-`setup`, `session`, `update`의 선택 기준과 external tooling refresh 경계는 [Bootstrap](docs/development/tooling/bootstrap.md)이 소유한다. 개별 tool의 repository-specific configuration, wrapper와 검증 경로는 [Tooling](docs/development/tooling/README.md)에서 해당 guide를 확인한다.
+태스크의 범위와 첫 설정 절차는 [Bootstrap](docs/development/tooling/bootstrap.md)을 따른다. 개별 도구의 실행 방법은 [Tooling](docs/development/tooling/README.md)에서 확인한다.
 
 ## Development Environment
 
 | Field | Tools |
 | --- | --- |
 | Runtime | `Python>=3.13`, `Node.js` |
-| Package manager | `uv`, `npm` |
-| Repository tooling | `OpenSpec`, `Rulesync`, `Skills CLI`, `Lefthook`, `Ruff`, `rumdl`, `Biome`, `Tombi`, `Tach`, `zizmor`, `actionlint` |
+| Tool managers | `uv`로 Python과 Python 도구, `mise`로 나머지 개발 도구 |
+| Repository tooling | `OpenSpec`, `Rulesync`, `Lefthook`, `Ruff`, `rumdl`, `Biome`, `Tombi`, `Tach`, `zizmor`, `actionlint` |
 | Data platform | `DuckDB`, `dbt` |
 | Orchestration | `Apache Airflow 3.3.0` |
 | Analysis | `Polars` |

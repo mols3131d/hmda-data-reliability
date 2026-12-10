@@ -39,32 +39,7 @@ For code-facing implementation, test, runtime, or code-facing configuration chan
 
 The agent or workflow that owns the **final implementation completion decision** performs this gate. A bounded implementation specialist may return its handoff to that owner without starting another review workflow itself.
 
-Before declaring the implementation complete, when the runtime supports the repository's review subagents:
-
-1. load `prj-load-context-review` for caller-owned finding admission and assessment policy, then delegate one bounded review to `mols-review-dualvantage` in a separate subagent context;
-1. pass only the target/revision or observable state, intended behavior, active scope, applicable contract, and validation already performed;
-1. let `mols-review-dualvantage` coordinate its own Verifier and Challenger and adjudicate technical candidate claims, then apply `prj-load-context-review` to classify findings and produce the caller-owned `Assessment`;
-1. admit review output against the current task authority before any remediation:
-   - `current_required` — remediate only when the action stays inside the current user boundary and governing plan/contract;
-   - `scope_decision` — do not mutate. Route to the workflow that owns Scope Control when one exists; otherwise require the authority that owns the affected Goal, scope or contract;
-   - `follow_up` or `unrelated` — do not absorb into the current implementation;
-   - `unknown` — gather only evidence needed to decide the current Goal when that uncertainty blocks completion; otherwise preserve it as a limitation;
-1. handle the assessment after admission:
-   - `clear` — the independent review gate is satisfied for the exact reviewed state, subject to reported limitations;
-   - `changes_required` — remediate admitted `current_required` findings, then obtain a fresh DualVantage handoff and caller assessment only if the reviewed state materially changed;
-   - `blocked` — this assessment takes precedence for completion, so the independent review gate remains unsatisfied. Resolve or route the identified evidence, coverage or scope-authority blocker. A confirmed `current_required` item may still receive bounded remediation before blocker resolution only when its validity does not depend on that blocker and the action stays fully inside current authority; otherwise preserve it for the next admissible implementation step.
-
-If bounded remediation occurs while the same blocker still prevents gate closure, do not re-run independent review solely because that state changed. Resolve the blocker first, then review the resulting state once when a current independent assessment can materially change the completion decision.
-
-If a review output lacks an explicit disposition, the completion owner must classify each finding against the active scope and authority before mutation. `changes_required` alone is not permission to implement every returned item.
-
-A user-defined `Out of scope`, explicit no-expansion instruction, Goal or Acceptance boundary cannot be widened by reviewer discovery. Review may expose a necessary scope decision, but only the owning authority or workflow may admit that expansion.
-
-Any post-review change that can affect reviewed behavior, contract, validation evidence or finding disposition invalidates the prior assessment for completion purposes. Conversely, do not re-run independent review merely for additional confidence when no such material state change occurred.
-
-A repeated or rephrased candidate that adds no new material evidence, creates no admitted `current_required` finding and does not change the current blocker is not a reason for another remediation/re-review cycle. Preserve non-blocking follow-ups separately and stop the automatic review loop at the current gate state.
-
-Do not call `mols-review-dualvantage-verifier` or `mols-review-dualvantage-challenger` directly. They belong to the DualVantage Root; runtime capability restrictions may differ. If `mols-review-dualvantage`, its specialist delegation, or required nested subagent invocation is unavailable, report the independent-review coverage gap instead of presenting self-review as independent Review.
+For material changes, delegate a bounded review to an independent reviewer when the runtime supports it. Use `prj-load-context-review` for scope, finding admission, and the final assessment. Pass the exact reviewed state, intent, constraints, and validation. Report any gap in independent review coverage.
 
 ## Boundary
 

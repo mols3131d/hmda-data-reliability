@@ -1,6 +1,12 @@
 {
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    "includes": ["**/*.json", "**/*.jsonc"]
+    "includes": [
+      "**/*.json",
+      "**/*.jsonc",
+      "!!**/.mise/locks",
+      "!**/docs/references/hmda_eda_reference.json"
+    ]
   },
   "formatter": {
     "enabled": true,

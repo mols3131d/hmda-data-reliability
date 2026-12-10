@@ -57,7 +57,7 @@ Lefthook은 local Git hook을 실행할 수 있는 환경에서 빠른 feedback�
 | `pre-push` | pushed Python | 존재하는 changed file Ruff check + format check, testmon affected tests |
 | `pre-push` | pushed dbt SQL/YAML | `tests/dbt` |
 
-`pre-commit`과 `pre-push`에는 project-wide type check나 full unit suite를 넣지 않는다. Project tool은 이미 준비된 `.venv`에서 `uv run --no-sync`로 실행해 매 hook마다 dependency sync를 확인하거나 별도 tool environment를 만드는 비용을 피한다. 삭제된 file은 fixer와 linter 대상에서 제외한다.
+`pre-commit`과 `pre-push`에는 project-wide type check나 full unit suite를 넣지 않는다. Python 전용 도구는 준비된 `.venv`에서 `uv run --no-sync`로 실행하고, 그 밖의 도구는 잠긴 mise 설치를 사용한다. 삭제된 file은 fixer와 linter 대상에서 제외한다.
 
 Python push에서는 `--testmon --testmon-forceselect`로 local `.testmondata`가 알고 있는 실제 dependency를 기준으로 affected tests를 선택한다. `.testmondata`는 Git에서 제외된 local selection cache이며 validation evidence가 아니다. Cache가 없으면 첫 testmon 실행의 선택 이점이 작고, 실행하면서 dependency data가 생성·갱신된다.
 
@@ -74,7 +74,7 @@ Git에는 모든 `git pull`을 실행 전에 차단하는 `pre-pull` hook이 없
 - `inbox/**`는 확장자와 무관하게 CI 분류와 파일 수집에서 제외한다. Inbox-only 변경에도 workflow는 생성되지만 검증 단계는 선택하지 않는다. Markdown은 그 밖의 prospective change set에 포함된 현재 존재하는 changed file만 formatting한다. `docs/**`의 changed Markdown만 formatter 이후 `rumdl check`까지 수행하며, `docs/**` 밖의 선택된 Markdown은 lint를 merge admission 조건으로 사용하지 않는다.
 - Python, `.python-version`, `pyproject.toml`, `uv.lock` 변경은 locked environment를 준비하고 changed Python file의 Ruff check + format check를 실행한다. 소스·의존성·일반 script와 영향이 불명확한 Python 변경은 project-wide `ty check`를 선택하고, CI 및 test directory 변경은 선택한 계약 범위와 changed Python file을 type-check한다.
 - 명시적 `uv lock --check`는 `.python-version`, `pyproject.toml`, `uv.lock` 변경에 실행한다. Wheel 빌드는 해당 입력과 패키지 소스·리소스, root README·license 변경에 실행한다. 테스트나 CI script만 변경하면 두 검사를 선택하지 않으며 필요한 검증 환경의 `uv sync --locked`는 유지한다.
-- JSON/JSONC와 TOML은 각각 Biome과 Tombi로 검증한다. 선택된 도구만 한 번의 npm 설치로 준비하며 TOML 대상이 없으면 버전 출력만을 위한 명령은 실행하지 않는다.
+- JSON/JSONC와 TOML은 각각 Biome과 Tombi로 검증한다. 필요한 검증에 앞서 mise 잠금 파일에서 도구를 복원한다. mise 설정과 잠금 파일, OpenSpec 의존성 잠금 그래프가 바뀌면 전체 active OpenSpec strict 검증도 실행한다.
 - CI 밖 repository Python script는 이름과 역할별 매핑 없이 전체 non-resource suite와 project-wide type 검사를 선택한다. 새 script나 rename된 entrypoint도 같은 기준을 사용한다.
 - Canonical OpenSpec 변경은 capability별 테스트 매핑 없이 전체 non-resource suite와 project-wide type 검사를 선택한다. OpenSpec 구조 검증은 대상 Spec과 연결된 active Change를 선택하고, 유효한 신규 capability도 이름 등록 없이 같은 기준을 사용한다. Active Change와 archive만의 문서 변경은 기존 구조 검증 범위를 유지한다.
 - CI workflow와 [`scripts/ci/`](../../scripts/ci/) helper, CI test 변경은 `tests/scripts/ci` 계약 suite를 선택한다. CI 파일이라는 이유만으로 Tach나 domain runtime suite를 선택하지 않으며 source·dependency 변경이 함께 있으면 해당 검증은 독립적으로 유지한다.
@@ -94,7 +94,7 @@ CI는 formatting 결과를 branch에 write-back하지 않으며 별도의 post-m
 
 ### Local CI Steps
 
-변경 경로 분류와 step 분기는 [`scripts/ci/`](../../scripts/ci/)에서 표준 라이브러리만 사용하는 Python script로 실행한다. [`classify_changes.py`](../../scripts/ci/classify_changes.py)는 선택 상태를 명시적으로 관리하고 [`classify_openspec.py`](../../scripts/ci/classify_openspec.py)에 전달한다. [`changed_files.py`](../../scripts/ci/changed_files.py)는 Git의 NUL 구분 출력을 사용해 파일 수집과 실패 전파를 담당한다. 두 helper는 직접 실행하지 않는다. 검사 실행은 [`run_checks.py`](../../scripts/ci/run_checks.py)의 `markdown`, `python`, `openspec`, `pytest`, `json`, `toml`, `tooling` 중 하나를 지정한다. Actions setup과 step 조건은 workflow에 유지한다. Python interpreter는 분류 전에 준비하며 프로젝트 의존성은 선택된 검증에 필요한 경우에만 설치한다. Local 실행도 필요한 도구와 locked 환경을 준비한 뒤 repository root에서 호출한다.
+변경 경로 분류와 step 분기는 [`scripts/ci/`](../../scripts/ci/)에서 표준 라이브러리만 사용하는 Python script로 실행한다. [`classify_changes.py`](../../scripts/ci/classify_changes.py)는 선택 상태를 명시적으로 관리하고 [`classify_openspec.py`](../../scripts/ci/classify_openspec.py)에 전달한다. [`changed_files.py`](../../scripts/ci/changed_files.py)는 Git의 NUL 구분 출력을 사용해 파일 수집과 실패 전파를 담당한다. 두 helper는 직접 실행하지 않는다. 검사 실행은 [`run_checks.py`](../../scripts/ci/run_checks.py)의 `markdown`, `python`, `openspec`, `pytest`, `json`, `toml`, `zizmor` 중 하나를 지정한다. Actions setup과 step 조건은 workflow에 유지한다. CI는 uv가 관리하는 Python interpreter를 분류 전에 준비하며 프로젝트 의존성은 선택된 검증에 필요한 경우에만 설치한다. Local 실행도 필요한 도구와 locked 환경을 준비한 뒤 repository root에서 호출한다.
 
 ```bash
 set -o pipefail
@@ -103,7 +103,7 @@ python3 scripts/ci/run_checks.py markdown
 FULL_TYPE=false TYPE_TARGETS="src/hmda_reliability/reliability_ai tests/reliability_ai" python3 scripts/ci/run_checks.py python
 BULK=false SPEC_TARGETS="reliability-agentic-review" python3 scripts/ci/run_checks.py openspec
 FULL_TESTS=false TARGETS="tests/scripts/ci" python3 scripts/ci/run_checks.py pytest
-JSON=true TOML=false python3 scripts/ci/run_checks.py tooling
+uv run --no-sync python scripts/ci/run_checks.py json
 ```
 
 파일을 수집하는 검사는 CI prospective merge의 `HEAD^1`과 `HEAD`를 비교하며 외부 revision 인자를 받지 않는다. 일반 local branch에서는 마지막 commit 변경만 비교하므로 전체 PR 검증으로 해석하지 않는다. 임의 범위의 분류는 위 `--stdin` 명령으로 확인하고, 해당 파일·도메인 검증은 도구나 pytest를 직접 호출한다. Git 비교 실패와 필수 도구 실패는 nonzero이며, Markdown formatter의 정보성 진단과 non-blocking diff는 docs lint 실패와 별도로 표시한다.

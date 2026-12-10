@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1253,7 +1253,7 @@ def test_backfill_preserves_committed_state_on_staging_cleanup_failure(
     database_path = tmp_path / "target.duckdb"
 
     @contextmanager
-    def fail_staging_cleanup() -> Iterator[str]:
+    def fail_staging_cleanup() -> Generator[str]:
         try:
             with TemporaryDirectory(dir=tmp_path) as directory:
                 yield directory

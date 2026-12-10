@@ -11,8 +11,6 @@ tempCodeRunnerFile.py
 # Agent runtime and generated projections
 **/CLAUDE.md
 /.agents/*
-!/.agents/route/
-!/.agents/route/**
 /.claude/
 /.codex/
 /.gemini/
@@ -26,9 +24,6 @@ tempCodeRunnerFile.py
 **/AGENTS.local.md
 **/CLAUDE.local.md
 /.caveman-compress/
-
-# Editor-local databases
-.frontmatter/database/pinnedItemsDb.json
 
 # Local environment and secrets
 .env
