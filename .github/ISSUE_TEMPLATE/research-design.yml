@@ -1,0 +1,49 @@
+name: Research / Design
+description: 기술 조사, 아키텍처·계약 설계, 대안 비교와 의사결정을 요청한다.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        관련 정본 문서(`AGENTS.md`, `docs/ARCHITECTURE.md`, `openspec/README.md`)를 확인한다. 상태·우선순위 및 비공개 Project 내부 정보는 공개 본문에 적지 않는다.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: 해결하려는 핵심 질문이나 설계 목적과 배경을 간결하게 적는다.
+      placeholder: 조사 질문 또는 설계 목표
+    validations:
+      required: true
+  - type: textarea
+    id: questions
+    attributes:
+      label: Questions and Scope
+      description: 답해야 할 구체적 질문, 비교할 대안, 조사·설계 대상 경계를 적는다.
+      placeholder: |
+        - 확인 질문:
+        - 비교 대상 / 검토 범위:
+    validations:
+      required: true
+  - type: textarea
+    id: expected_outputs
+    attributes:
+      label: Expected Outputs
+      description: 완료를 판단할 산출물(결정 기록, OpenSpec Change, 정본 문서 반영, 후속 구현 이슈 등)을 적는다.
+      placeholder: |
+        - [ ] 조사 결과 또는 설계안 확정
+        - [ ] 후속 구현·계약 반영 대상 도출
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Boundaries
+      description: 이번 조사·설계에서 제외하는 구현·운영 변경과 제약을 적는다. 없으면 `N/A`와 이유를 적는다.
+    validations:
+      required: true
+  - type: textarea
+    id: caveats
+    attributes:
+      label: Caveats
+      description: 현재 근거의 한계, 확인되지 않은 전제, 외부 의존성 또는 미확정 조건을 적는다. 없으면 `N/A`와 이유를 적는다.
+    validations:
+      required: true
