@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -49,6 +50,16 @@ _WARMUP_ROUNDS = 1
 _MEASURED_ROUNDS = 5
 _CONTROLLED_HOLD_SECONDS = 0.050
 _BARRIER_TIMEOUT_SECONDS = 5
+
+
+@pytest.fixture(scope="module")
+def w0_dirty_workload(
+    w0_benchmark_workload: PreparedWorkload, tmp_path_factory: pytest.TempPathFactory
+) -> PreparedWorkload:
+    return build_synthetic_workload(
+        replace(w0_benchmark_workload.spec, mutate_first_row=True),
+        tmp_path_factory.mktemp("w0_dirty_source"),
+    )
 
 
 def _load_verified(
@@ -111,6 +122,8 @@ def _approved_request(
 
 def _verify_recovery(
     database_path: Path,
+    request: ApprovedBackfillRequest,
+    before: PartitionContentIdentity,
     expected: PartitionContentIdentity,
     result: BackfillValidationResult,
 ) -> None:
@@ -123,11 +136,36 @@ def _verify_recovery(
 
     assert actual == expected
     assert total_rows == (expected.row_count,)
+    assert result.approval_id == request.approval.approval_id
+    assert (
+        result.incident_id
+        == request.approval.incident_id
+        == request.proposal.incident_id
+    )
+    assert result.partition == str(request.source_year)
+    assert (
+        result.approved_before_identity
+        == before
+        == request.proposal.approved_before_identity
+    )
+    assert (
+        result.expected_after_identity
+        == expected
+        == request.proposal.expected_after_identity
+    )
     assert result.mutation_state == "partition_changed"
+    assert result.reconciliation_action == "overwrite_partition"
     assert result.validation_passed
     assert result.actual_identity == expected
     assert result.row_count == expected.row_count
     assert result.executed_actions == ["overwrite_partition", "rerun_profile_snapshot"]
+
+    profile = result.profile_snapshot
+    assert profile.asset_name == request.profile_request.asset_name
+    assert profile.partition == str(request.profile_request.partition)
+    assert profile.observed_at == request.profile_request.observed_at
+    assert profile.row_count == expected.row_count
+    assert profile.null_rates == {"loan_amount": 0.0, "income": 0.0}
 
 
 @contextmanager
@@ -174,16 +212,21 @@ def _hold_lock_until_contention(
 def test_benchmark_approved_backfill_w0(
     benchmark: BenchmarkFixture,
     w0_benchmark_workload: PreparedWorkload,
+    w0_dirty_workload: PreparedWorkload,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     contended: bool,
 ) -> None:
     clean = w0_benchmark_workload
-    dirty = build_synthetic_workload(
-        replace(clean.spec, mutate_first_row=True), tmp_path / "dirty-source"
-    )
+    dirty = w0_dirty_workload
     scenario = "approved-backfill-lock-wait" if contended else "approved-backfill"
     record_workload(benchmark, clean, scenario)
+    benchmark.extra_info["candidate_parquet_sha256"] = sha256(
+        clean.source_path.read_bytes()
+    ).hexdigest()
+    benchmark.extra_info["initial_parquet_sha256"] = sha256(
+        dirty.source_path.read_bytes()
+    ).hexdigest()
     waits: list[float] = []
     if contended:
         benchmark.extra_info["controlled_hold_seconds"] = _CONTROLLED_HOLD_SECONDS
@@ -194,12 +237,13 @@ def test_benchmark_approved_backfill_w0(
 
     with ExitStack() as round_resources:
         database_path: Path
+        before: PartitionContentIdentity
         request: ApprovedBackfillRequest
         result: BackfillValidationResult
         waits_before_round: int
 
         def setup() -> None:
-            nonlocal database_path, request, waits_before_round
+            nonlocal database_path, before, request, waits_before_round
             round_dir = round_resources.enter_context(TemporaryDirectory(dir=tmp_path))
             database_path = Path(round_dir) / "recovery.duckdb"
             before = _load_verified(dirty, database_path)
@@ -223,7 +267,7 @@ def test_benchmark_approved_backfill_w0(
             try:
                 if contended:
                     assert len(waits) == waits_before_round + 1
-                _verify_recovery(database_path, expected, result)
+                _verify_recovery(database_path, request, before, expected, result)
             finally:
                 round_resources.close()
 

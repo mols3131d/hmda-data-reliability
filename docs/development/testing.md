@@ -169,7 +169,9 @@ Parquet 생성, DB 초기화, 결과 검증과 임시 파일 삭제는 측정 �
 
 dbt 프로젝트·프로필 사본과 로그는 테스트별 임시 디렉터리를 사용한다. 각 라운드에 새 candidate target을 만들며 partial parse와 current projection 승격은 끈다. 매 라운드 종료 시 모델과 dbt 테스트의 상태, candidate artifact 쌍, staging 집계와 mart 그룹별 지표를 검증한다. Mart 기대값은 W0 Parquet에서 Python으로 계산한다. 라운드별 DB와 candidate, 테스트별 프로젝트 사본과 로그는 측정 밖에서 삭제한다.
 
-백필은 합성 승인과 원본 W0 Parquet을 사용한다. 별도로 적재하고 집계를 검증한 원본 W0 DB의 content identity를 기대값으로 삼는다. 라운드 준비에서 변형 W0 적재와 승인을 구성하고, 실행 후 새 읽기 전용 연결에서 identity와 전체 행 수를 확인한다. 반환 결과에서도 파티션 교체와 프로파일 재실행 상태를 확인한다.
+백필은 합성 승인과 원본 W0 Parquet을 사용한다. 별도로 적재하고 집계를 검증한 원본 W0 DB의 content identity를 기대값으로 삼는다. 라운드 준비에서 변형 W0 적재와 승인을 구성하고, 실행 후 새 읽기 전용 연결에서 identity와 전체 행 수를 확인한다. 반환 결과의 승인·사건 식별자, 복구 전후 identity와 교체 상태를 확인한다. 반환된 프로파일의 자산, 파티션, 관측 시각, 행 수와 `loan_amount`·`income`의 NULL 비율도 W0 기대값에 대조한다.
+
+두 백필 시나리오는 같은 Parquet 파일 쌍을 사용한다. Bronze identity는 원천 파일 경로를 포함하므로 임시 디렉터리 위치에 따라 달라진다. JSON에 기록된 Parquet SHA-256으로 실행 간 입력 파일을 비교할 수 있다.
 
 Lock 대기에서는 OS가 비차단 lock 시도를 거부한 뒤 보유 스레드에 50 ms의 지연을 준다. JSON의 `controlled_hold_seconds`는 주입한 지연이다. `observed_lock_wait_seconds_by_round`는 경합 확인 시점부터 blocking lock 획득까지 측정한 값으로, 주입 지연과 스레드 스케줄링 및 lock 해제 비용을 포함한다. 전체 API 시간에도 이 대기가 포함된다.
 
