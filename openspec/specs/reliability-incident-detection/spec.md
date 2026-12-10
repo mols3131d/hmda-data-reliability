@@ -91,7 +91,7 @@ baseline과 current profile의 차이를 rule 기반 Data Reliability Incident�
 
 ### Requirement: Freshness delay detection
 
-시스템은 current profile의 freshness measurement가 `measured`이면 `freshness_age = current.observed_at - current.freshness_at`을 계산하고 configured `freshness_max_age_minutes` 이상일 때 `freshness_delay` incident를 생성해야 한다(SHALL). 판정은 baseline freshness 차이가 아니라 current age를 사용해야 한다(MUST). Current measurement가 `unavailable`이면 freshness incident를 생성해서는 안 되지만 다른 detection rule의 실행을 막아서도 안 된다(MUST NOT). Evidence는 `observed_at`, `freshness_at`, `freshness_status`, `freshness_age_minutes`와 `max_age_minutes`를 포함해야 한다(SHALL).
+시스템은 current profile이 `measured`일 때 `freshness_age = current.observed_at - current.freshness_at`을 계산하고 `freshness_max_age_minutes` 이상이면 `freshness_delay`를 생성해야 한다(SHALL). 판정 기준은 current age다(MUST). `unavailable` 상태는 freshness incident를 만들거나 다른 탐지 규칙을 막아서는 안 된다(MUST NOT). Evidence는 `observed_at`, `freshness_at`, `freshness_status`, `freshness_age_minutes`, `max_age_minutes`를 포함해야 한다(SHALL).
 
 #### Scenario: Age at exact max-age boundary
 

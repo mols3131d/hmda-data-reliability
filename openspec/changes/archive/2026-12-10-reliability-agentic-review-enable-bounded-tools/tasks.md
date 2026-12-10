@@ -11,7 +11,7 @@ tasks_total: 7
 
 [Proposal](proposal.md)의 두 목표와 [Investigation Delta](specs/reliability-agentic-review/spec.md), [Prompt Delta](specs/review-ai-prompt-engineering/spec.md), [Design](design.md)을 적용 기준으로 사용한다. 이 Change 작성 이전의 구현은 완료로 소급 집계하지 않는다. 행동 변경은 미충족 Scenario의 실패를 먼저 확인하고 구현 후 같은 focused 검사를 다시 실행한다. 기존 통과 Scenario는 assertion을 약화하지 않고 회귀 근거로 사용한다.
 
-실제 구현·실험·독립 확인과 사람 인계 근거는 [Continuation Evidence](../../../inbox/github-284-evolve-reliability-agentic-architecture/05-report-reliability-agentic-progress-and-remaining-work.md)에 있다. 사람의 품질 평가는 미평가이며 후보 Prompt를 채택하지 않았다. Task 완료는 그 평가나 commit·push·Ready·merge·archive를 대신하지 않는다.
+실제 구현·실험·독립 확인과 사람 인계 근거는 [Continuation Evidence](../../../../inbox/github-284-evolve-reliability-agentic-architecture/05-report-reliability-agentic-progress-and-remaining-work.md)에 있다. 사람의 품질 평가는 미평가이며 후보 Prompt를 채택하지 않았다. Task 완료는 그 평가나 commit·push·Ready·merge·archive를 대신하지 않는다.
 
 ## Dependencies and Ownership
 

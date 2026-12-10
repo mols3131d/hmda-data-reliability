@@ -15,7 +15,7 @@ tags:
 
 **요청된 구현을 완료하고 서명 커밋을 원격 작업 브랜치에 푸시했다.** OpenSpec Change의 구현 과제는 7/7 완료다. 사람의 모델 품질 평가와 PR 채택 판단은 별도이며 완료로 주장하지 않는다.
 
-이 문서는 2026-11-08 Asia/Seoul에 원격 전달을 확인한 뒤 작성한 비정본 완료 보고서다. 이전 [05 Progress Report](05-report-reliability-agentic-progress-and-remaining-work.md)의 미커밋·미푸시 상태를 이 전달 기록으로 후속한다. 요구사항과 완료 집계는 [Canonical Spec](../../openspec/specs/reliability-agentic-review/spec.md)과 [Migration Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md)가 소유한다.
+이 문서는 2026-11-08 Asia/Seoul에 원격 전달을 확인한 뒤 작성한 비정본 완료 보고서다. 이전 [05 Progress Report](05-report-reliability-agentic-progress-and-remaining-work.md)의 미커밋·미푸시 상태를 이 전달 기록으로 후속한다. 요구사항과 완료 집계는 [Canonical Spec](../../openspec/specs/reliability-agentic-review/spec.md)과 [Migration Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md)가 소유한다.
 
 ## Delivered Work
 
@@ -58,7 +58,7 @@ Owning branch는 `agent/refactor/evolve-reliability-agentic-architecture`, 원�
 
 두 커밋의 작성자는 `mols3131d`이며 기존 ED25519 키의 SSH 서명을 검증했다. 서명 비활성화·훅 생략·history rewrite·force-push는 하지 않았다.
 
-첫 push는 기존 [Evaluation Delta](../../openspec/changes/review-ai-native-langfuse-evaluation/specs/reliability-agentic-review/spec.md)가 정본의 `Omitted task exceptions cannot produce success` 시나리오를 보존하지 않아 차단됐다. 자율 진행 지시에 따라 같은 시나리오 하나만 추가하고 focused strict 검사와 전체 pre-push를 재통과했다. 과거 Change의 archive 비호환성 정보 메시지는 남아 있으나 최종 strict 검증 오류는 없다. 이를 해소하기 위한 과거 Change 일괄 수정·archive는 하지 않았다.
+첫 push는 기존 [Evaluation Delta](../../openspec/changes/archive/2026-12-10-review-ai-native-langfuse-evaluation/specs/reliability-agentic-review/spec.md)가 정본의 `Omitted task exceptions cannot produce success` 시나리오를 보존하지 않아 차단됐다. 자율 진행 지시에 따라 같은 시나리오 하나만 추가하고 focused strict 검사와 전체 pre-push를 재통과했다. 과거 Change의 archive 비호환성 정보 메시지는 남아 있으나 최종 strict 검증 오류는 없다. 이를 해소하기 위한 과거 Change 일괄 수정·archive는 하지 않았다.
 
 이 보고서와 [06 Review](06-review-reliability-multi-agent-development-architecture.md)의 Markdown 링크 4개 보정은 후속 문서 커밋으로 전달한다. 링크는 리뷰 당시 `1b0bd473`의 고정 참조로 바꾸고 리뷰 판단은 수정하지 않았다. 보고서 자체의 커밋은 이 문서를 추가한 Git 이력으로 식별한다.
 

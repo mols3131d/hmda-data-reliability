@@ -26,14 +26,14 @@ uv run --env-file .env python scripts/run_agentic_review_live.py
 | Context | 같은 canonical input과 완료된 assistant 답변을 매 호출에 유지 |
 | Bounds | 누적 입력 byte, per-call timeout·retry·출력 cap, 고정 세 단계 |
 
-기존 JSON 응답과 validator를 비교·재현할 때는 `HMDA_AGENTIC_REVIEW_MODE=structured`를 명시한다. 기존 prompt version 설정은 이 모드에 적용된다. Staged Langfuse 전송은 `skipped_staged_mode`로 표시한다. 자세한 실행·출처 구분은 [평가 가이드](../../docs/development/review-ai-evaluation.md#staged-text-review), 모듈 구성은 [Prompt Composition](../../docs/development/review-ai-prompts.md#staged-text-workflow)을 따른다.
+기존 JSON 응답과 validator를 비교·재현할 때는 `HMDA_AGENTIC_REVIEW_MODE=structured`를 명시한다. 기존 prompt version 설정은 이 모드에 적용된다. Staged Langfuse 전송은 `skipped_staged_mode`로 표시한다. 자세한 실행·출처 구분은 [평가 가이드](https://github.com/mols3131d/hmda-data-reliability/blob/fa0645055db03d5f5a416e19f992400ad2b4a65f/docs/development/review-ai-evaluation.md#staged-text-review), 모듈 구성은 [Prompt Composition](https://github.com/mols3131d/hmda-data-reliability/blob/fa0645055db03d5f5a416e19f992400ad2b4a65f/docs/development/review-ai-prompts.md#staged-text-workflow)을 따른다.
 
 ## Verification
 
 - Review AI/Runtime AI: **346 passed, 1 skipped**. Optional Langfuse SDK media smoke가 생략됐다.
 - 실제 SDK와 fake HTTP를 연결해 JSON forcing 생략·assistant 이력·세 단계 원문과 코드 JSON을 검증했다. 중간 length·빈 답변·provider/storage 실패·누적 입력 상한에서 후속 중단과 기록 보존도 확인했다.
 - 기존 v1/v2/v3 golden digest를 보존했다. Wheel/sdist와 checkout 밖의 단계 리소스 로딩을 확인했다.
-- Ruff·format·ty·Tach·Markdown·Inbox·diff 및 OpenSpec strict 검증을 수행했다. 정확한 실행 항목은 [Change Tasks](../../openspec/changes/review-ai-stage-text-reviews/tasks.md#validation)에 기록했다.
+- Ruff·format·ty·Tach·Markdown·Inbox·diff 및 OpenSpec strict 검증을 수행했다. 정확한 실행 항목은 [Change Tasks](../../openspec/changes/archive/2026-12-10-review-ai-stage-text-reviews/tasks.md#validation)에 기록했다.
 
 ## Live Attempt
 
