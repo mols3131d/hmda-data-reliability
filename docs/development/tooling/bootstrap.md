@@ -32,4 +32,4 @@ Rulesync가 GitHub API 요청 한도에 걸리면 `gh auth login`으로 인증�
 
 `upgrade`는 기존 버전 범위 안에서 도구 잠금을 갱신한다. 고정 버전 교체는 먼저 해당 선언을 수정한다. 갱신 결과는 잠금 파일과 생성물의 diff를 검토한다. 도구별 버전 범위는 [Tooling](README.md)이 소유한다.
 
-프로젝트 도구를 복원할 때는 개인 mise 설정과 분리된 환경에서 프로젝트 잠금을 읽는다. 설치 캐시는 공유한다. `setup`과 `upgrade`에서 OpenSpec이 참조하는 Codex 디렉터리도 저장소의 비추적 경로로 격리한다.
+mise는 이 저장소에 선언된 도구에 프로젝트 잠금 파일을 적용한다. 전역 도구는 각 사용자의 mise 설정을 따른다. `setup`과 `upgrade`에서 OpenSpec이 참조하는 Codex 디렉터리는 저장소의 비추적 경로를 사용한다.
