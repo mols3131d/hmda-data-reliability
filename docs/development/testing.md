@@ -163,12 +163,15 @@ uv run --locked pytest -m benchmark -n 0 tests/data_operations/benchmark \
 | 품질 게이트 | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | 전체 Bronze 파티션을 검사하는 `evaluate_quality_gate` 정상 경로 |
 | dbt build | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | `run_dbt_build`의 lock, dbt 서브프로세스 기동·파싱·모델 실행·테스트, candidate artifact 생성과 검증 |
 | 승인된 파티션 백필 | 매번 새 DuckDB에 첫 행의 `loan_amount`가 1,000 큰 합성 W0 변형을 적재 | `execute_approved_backfill`의 승인 확인, lock, 후보 스테이징, 파티션 교체와 프로파일 재검증 |
+| 승인된 파티션 백필과 lock 대기 | 같은 초기 상태에서 별도 스레드가 대상 DB의 mutation lock을 보유 | 같은 백필 API 전체와 제어된 lock 대기 |
 
 Parquet 생성, DB 초기화, 결과 검증과 임시 파일 삭제는 측정 밖에서 수행한다. 프로파일과 품질 게이트는 고정 관측 시각을 사용하고 종료 시 Bronze 집계와 content identity를 확인한다. 프로파일 오라클은 임시 DB에 컬럼을 추가해 스키마 해시가 바뀌는지 확인한다. 게이트 오라클은 별도의 미측정 호출에서 같은 임시 DB의 `loan_amount`를 NULL로 바꿔 `null_spike(loan_amount)` 차단도 확인한다.
 
 dbt 프로젝트·프로필 사본과 로그는 테스트별 임시 디렉터리를 사용한다. 각 라운드에 새 candidate target을 만들며 partial parse와 current projection 승격은 끈다. 매 라운드 종료 시 모델과 dbt 테스트의 상태, candidate artifact 쌍, staging 집계와 mart 그룹별 지표를 검증한다. Mart 기대값은 W0 Parquet에서 Python으로 계산한다. 라운드별 DB와 candidate, 테스트별 프로젝트 사본과 로그는 측정 밖에서 삭제한다.
 
 백필은 합성 승인과 원본 W0 Parquet을 사용한다. 별도로 적재하고 집계를 검증한 원본 W0 DB의 content identity를 기대값으로 삼는다. 라운드 준비에서 변형 W0 적재와 승인을 구성하고, 실행 후 새 읽기 전용 연결에서 identity와 전체 행 수를 확인한다. 반환 결과에서도 파티션 교체와 프로파일 재실행 상태를 확인한다.
+
+Lock 대기에서는 OS가 비차단 lock 시도를 거부한 뒤 보유 스레드에 50 ms의 지연을 준다. JSON의 `controlled_hold_seconds`는 주입한 지연이다. `observed_lock_wait_seconds_by_round`는 경합 확인 시점부터 blocking lock 획득까지 측정한 값으로, 주입 지연과 스레드 스케줄링 및 lock 해제 비용을 포함한다. 전체 API 시간에도 이 대기가 포함된다.
 
 백필 보고서는 API 실행 시간과 초당 실행 수를 기록한다. Peak RSS는 별도 프로세스 경계를 정의할 때 측정한다. 현재 관찰값으로 회귀 임계값을 설정하지 않는다.
 

@@ -1,16 +1,25 @@
 """Opt-in timing of approved W0 content recovery on fresh DuckDB files."""
 
-from contextlib import ExitStack
+import fcntl
+from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
+from time import perf_counter
+from typing import TextIO
 
 import pytest
 from pytest_benchmark.fixture import BenchmarkFixture
 
 from hmda_reliability.data_operations import DataOperationRequest
-from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
+from hmda_reliability.data_platform.duckdb import (
+    DuckDBConnectionManager,
+    database_mutation_lock,
+)
 from hmda_reliability.data_platform.sql import qualify_table_name
 from hmda_reliability.hmda_data import (
     PartitionContentIdentity,
@@ -36,6 +45,10 @@ from tests.data_operations.benchmark.workload import (
 pytestmark = [pytest.mark.integration, pytest.mark.benchmark]
 
 _OBSERVED_AT = datetime(2026, 1, 1, tzinfo=UTC)
+_WARMUP_ROUNDS = 1
+_MEASURED_ROUNDS = 5
+_CONTROLLED_HOLD_SECONDS = 0.050
+_BARRIER_TIMEOUT_SECONDS = 5
 
 
 def _load_verified(
@@ -117,16 +130,63 @@ def _verify_recovery(
     assert result.executed_actions == ["overwrite_partition", "rerun_profile_snapshot"]
 
 
+@contextmanager
+def _hold_lock_until_contention(
+    database_path: Path, monkeypatch: pytest.MonkeyPatch, waits: list[float]
+) -> Generator[None]:
+    lock_path = database_path.with_name(f".{database_path.name}.mutation.lock")
+    original_flock = fcntl.flock
+    acquired, contended, cancel = Event(), Event(), Event()
+
+    def hold() -> None:
+        with database_mutation_lock(database_path):
+            acquired.set()
+            assert contended.wait(_BARRIER_TIMEOUT_SECONDS), "backfill missed lock"
+            # Delay starts only after the OS rejects the contender's lock probe.
+            cancel.wait(_CONTROLLED_HOLD_SECONDS)
+
+    def observe_wait(file: TextIO, operation: int) -> None:
+        if operation == fcntl.LOCK_EX and Path(file.name) == lock_path:
+            try:
+                original_flock(file, operation | fcntl.LOCK_NB)
+            except BlockingIOError:
+                started_at = perf_counter()
+                contended.set()
+                original_flock(file, operation)
+                waits.append(perf_counter() - started_at)
+            return
+        original_flock(file, operation)
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        holder = executor.submit(hold)
+        try:
+            assert acquired.wait(_BARRIER_TIMEOUT_SECONDS), "holder missed lock"
+            with monkeypatch.context() as patch:
+                patch.setattr(fcntl, "flock", observe_wait)
+                yield
+        finally:
+            cancel.set()
+            contended.set()
+            holder.result()
+
+
+@pytest.mark.parametrize("contended", [False, True], ids=["uncontended", "lock-wait"])
 def test_benchmark_approved_backfill_w0(
     benchmark: BenchmarkFixture,
     w0_benchmark_workload: PreparedWorkload,
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    contended: bool,
 ) -> None:
     clean = w0_benchmark_workload
     dirty = build_synthetic_workload(
         replace(clean.spec, mutate_first_row=True), tmp_path / "dirty-source"
     )
-    record_workload(benchmark, clean, "approved-backfill")
+    scenario = "approved-backfill-lock-wait" if contended else "approved-backfill"
+    record_workload(benchmark, clean, scenario)
+    waits: list[float] = []
+    if contended:
+        benchmark.extra_info["controlled_hold_seconds"] = _CONTROLLED_HOLD_SECONDS
 
     with TemporaryDirectory(dir=tmp_path) as reference:
         expected = _load_verified(clean, Path(reference) / "reference.duckdb")
@@ -136,15 +196,24 @@ def test_benchmark_approved_backfill_w0(
         database_path: Path
         request: ApprovedBackfillRequest
         result: BackfillValidationResult
+        waits_before_round: int
 
         def setup() -> None:
-            nonlocal database_path, request
+            nonlocal database_path, request, waits_before_round
             round_dir = round_resources.enter_context(TemporaryDirectory(dir=tmp_path))
             database_path = Path(round_dir) / "recovery.duckdb"
             before = _load_verified(dirty, database_path)
             assert before != expected
-            benchmark.extra_info["approved_before_digest"] = before.digest
+            recorded_before_digest = benchmark.extra_info.setdefault(
+                "approved_before_digest", before.digest
+            )
+            assert recorded_before_digest == before.digest
             request = _approved_request(clean, before, expected)
+            waits_before_round = len(waits)
+            if contended:
+                round_resources.enter_context(
+                    _hold_lock_until_contention(database_path, monkeypatch, waits)
+                )
 
         def target() -> None:
             nonlocal result
@@ -152,12 +221,22 @@ def test_benchmark_approved_backfill_w0(
 
         def teardown() -> None:
             try:
+                if contended:
+                    assert len(waits) == waits_before_round + 1
                 _verify_recovery(database_path, expected, result)
             finally:
                 round_resources.close()
 
         benchmark.pedantic(
-            target, setup=setup, teardown=teardown, rounds=5, warmup_rounds=1
+            target,
+            setup=setup,
+            teardown=teardown,
+            rounds=_MEASURED_ROUNDS,
+            warmup_rounds=_WARMUP_ROUNDS,
         )
         if benchmark.disabled:
             teardown()
+        elif contended:
+            benchmark.extra_info["observed_lock_wait_seconds_by_round"] = waits[
+                _WARMUP_ROUNDS : _WARMUP_ROUNDS + _MEASURED_ROUNDS
+            ]
