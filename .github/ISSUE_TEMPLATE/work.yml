@@ -1,0 +1,47 @@
+name: Work / Improvement
+description: 기능 구현, 개선, 리팩터링, 문서·도구 정비를 요청한다.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        관련 정본 문서(`AGENTS.md`, `docs/development/vcs-git/README.md`)를 확인한다. 상태(`Inbox`/`Ready` 등)와 우선순위(`P0`~`P2`)는 비공개 개인 Project에서 관리하므로 공개 본문에 중복 기재하지 않는다.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: 무엇을 바꾸고 왜 필요한지 핵심 목적과 기대 결과를 간결하게 적는다.
+      placeholder: 해결할 문제 또는 구현·개선 목표
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: 완료를 판단할 결과·조건·산출물을 체크리스트 또는 목록으로 적는다.
+      placeholder: |
+        - [ ] 완료 조건 또는 기대 산출물
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Optional — 관련 문서, 선행/후속 이슈, OpenSpec/코드 경로 등 참고 링크를 적는다.
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Boundaries
+      description: 해결 범위, 의도적으로 제외하는 범위(Out of Scope), 제약 및 권한 경계를 명시한다. 없으면 `N/A`와 이유를 적는다.
+      placeholder: |
+        - Out of Scope:
+        - Constraints:
+    validations:
+      required: true
+  - type: textarea
+    id: caveats
+    attributes:
+      label: Caveats
+      description: 오해 가능성, 확인되지 않은 가정, 검증·증거의 한계 또는 미확정 사항을 밝힌다. 없으면 `N/A`와 이유를 적는다.
+      placeholder: N/A — 확인된 전제 외 미확정 사항 없음
+    validations:
+      required: true
