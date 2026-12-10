@@ -20,27 +20,15 @@ from pytest_benchmark.fixture import BenchmarkFixture
 
 from hmda_reliability.data_operations import DataOperationRequest, RawLoadResult
 from hmda_reliability.hmda_data import PartitionContentIdentity
+from tests.data_operations.benchmark.rounds import record_workload
 from tests.data_operations.benchmark.workload import (
-    W0_BENCHMARK_ROWS,
     PreparedWorkload,
-    WorkloadSpec,
-    build_synthetic_workload,
     cleanup_database_files,
-    duckdb_runtime_settings,
     run_raw_load,
     verify_loaded_bronze,
 )
 
 pytestmark = [pytest.mark.component, pytest.mark.benchmark]
-
-
-@pytest.fixture(scope="module")
-def w0_benchmark_workload(tmp_path_factory: pytest.TempPathFactory) -> PreparedWorkload:
-    """Create the read-only W0 Parquet source once before timing begins."""
-
-    source_root = tmp_path_factory.mktemp("w0_source")
-    spec = WorkloadSpec(row_count=W0_BENCHMARK_ROWS)
-    return build_synthetic_workload(spec, source_root)
 
 
 _ResultT = TypeVar("_ResultT")
@@ -58,29 +46,6 @@ class _TypedPedantic(Protocol):
     ) -> _ResultT: ...
 
 
-def _record_extra_info(
-    benchmark: BenchmarkFixture,
-    workload: PreparedWorkload,
-    scenario: str,
-) -> None:
-    runtime = duckdb_runtime_settings()
-    benchmark.extra_info.update(
-        {
-            "workload_id": workload.spec.workload_id,
-            "scenario": scenario,
-            "row_count": workload.spec.row_count,
-            "seed": workload.spec.seed,
-            "source_year": workload.spec.source_year,
-            "source_bytes": workload.source_bytes,
-            "expected_sum_loan_amount": workload.expected.sum_loan_amount,
-            "expected_sum_income": workload.expected.sum_income,
-            "cache_condition": "warm_os_page_cache",
-            "duckdb_threads": runtime["duckdb_threads"],
-            "duckdb_memory_limit": runtime["duckdb_memory_limit"],
-        }
-    )
-
-
 def _run_raw_load_benchmark(
     benchmark: BenchmarkFixture,
     workload: PreparedWorkload,
@@ -89,7 +54,7 @@ def _run_raw_load_benchmark(
     replace: bool,
 ) -> None:
     scenario = "replace" if replace else "cold-db"
-    _record_extra_info(benchmark, workload, scenario)
+    record_workload(benchmark, workload, scenario)
     round_seq = count(1)
     pre_identities: dict[Path, PartitionContentIdentity] = {}
     results_by_db: dict[Path, RawLoadResult] = {}
