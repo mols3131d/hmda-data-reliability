@@ -146,14 +146,13 @@ def evaluate_null_spike_vertical_slice(
         )
 
     target_request = request.model_copy(update={"database_path": request.database_path})
-    with DuckDBConnectionManager(target_request.database_path) as connection:
-        load_hmda_loans_partition(
-            connection,
-            [defect_path],
-            target_request.source_year,
-            source_file=target_request.source_file,
-            table_name=target_request.raw_table_name,
-        )
+    load_hmda_loans_partition(
+        target_request.database_path,
+        [defect_path],
+        target_request.source_year,
+        source_file=target_request.source_file,
+        table_name=target_request.raw_table_name,
+    )
     null_spike_lifecycle = run_incident_lifecycle(target_request, baseline)
     with DuckDBConnectionManager(
         target_request.database_path,
@@ -307,93 +306,96 @@ def evaluate_null_spike_vertical_slice(
         table_name=target_request.raw_table_name,
         profile_request=_profile_request(target_request),
     )
-    with DuckDBConnectionManager(target_request.database_path) as connection:
-        try:
-            recovery = execute_approved_backfill(connection, recovery_request)
-        except (ApprovalGateError, BackfillValidationError) as exc:
-            case_name = _recovery_failure_case_name(exc)
-            failure_stage = _failure_stage(exc)
-            return _failure_result(
-                clean_lifecycle=clean_lifecycle,
-                null_spike_lifecycle=null_spike_lifecycle,
-                fixture_identity=fixture_identity,
+    try:
+        recovery = execute_approved_backfill(
+            target_request.database_path, recovery_request
+        )
+    except (ApprovalGateError, BackfillValidationError) as exc:
+        case_name = _recovery_failure_case_name(exc)
+        failure_stage = _failure_stage(exc)
+        return _failure_result(
+            clean_lifecycle=clean_lifecycle,
+            null_spike_lifecycle=null_spike_lifecycle,
+            fixture_identity=fixture_identity,
+            case_name=case_name,
+            target_request=target_request,
+            exc=exc,
+            failure_stage=failure_stage,
+            reconciliation_action=_reconciliation_action(
                 case_name=case_name,
-                target_request=target_request,
                 exc=exc,
                 failure_stage=failure_stage,
-                reconciliation_action=_reconciliation_action(
-                    case_name=case_name,
-                    exc=exc,
-                    failure_stage=failure_stage,
-                ),
-                candidate_projection_id=candidate_projection_id,
-            )
-        recovery_null_rate = recovery.profile_snapshot.null_rates[target_column]
-        if not recovery.validation_passed or recovery_null_rate != baseline_null_rate:
-            return _failure_result(
-                clean_lifecycle=clean_lifecycle,
-                null_spike_lifecycle=null_spike_lifecycle,
-                fixture_identity=fixture_identity,
-                case_name="failed_recovery_quality",
-                target_request=target_request,
-                failure_stage="after_partition_mutation",
-                reconciliation_action=(
-                    "request_new_validation_and_approval"
-                    if not recovery.validation_passed
-                    else "resume_verification"
-                ),
-                recovery=recovery,
-                candidate_projection_id=candidate_projection_id,
-                evidence_refs=[
-                    f"content-validation:{recovery.validation_passed}",
-                    f"baseline-null-rate:{target_column}:{baseline_null_rate}",
-                    f"recovery-null-rate:{target_column}:{recovery_null_rate}",
-                ],
-            )
-        try:
-            replay = execute_approved_backfill(connection, recovery_request)
-        except (ApprovalGateError, BackfillValidationError) as exc:
-            replay_case = _recovery_failure_case_name(exc)
-            return _failure_result(
-                clean_lifecycle=clean_lifecycle,
-                null_spike_lifecycle=null_spike_lifecycle,
-                fixture_identity=fixture_identity,
-                case_name="replay_failure",
-                target_request=target_request,
+            ),
+            candidate_projection_id=candidate_projection_id,
+        )
+    recovery_null_rate = recovery.profile_snapshot.null_rates[target_column]
+    if not recovery.validation_passed or recovery_null_rate != baseline_null_rate:
+        return _failure_result(
+            clean_lifecycle=clean_lifecycle,
+            null_spike_lifecycle=null_spike_lifecycle,
+            fixture_identity=fixture_identity,
+            case_name="failed_recovery_quality",
+            target_request=target_request,
+            failure_stage="after_partition_mutation",
+            reconciliation_action=(
+                "request_new_validation_and_approval"
+                if not recovery.validation_passed
+                else "resume_verification"
+            ),
+            recovery=recovery,
+            candidate_projection_id=candidate_projection_id,
+            evidence_refs=[
+                f"content-validation:{recovery.validation_passed}",
+                f"baseline-null-rate:{target_column}:{baseline_null_rate}",
+                f"recovery-null-rate:{target_column}:{recovery_null_rate}",
+            ],
+        )
+    try:
+        replay = execute_approved_backfill(
+            target_request.database_path, recovery_request
+        )
+    except (ApprovalGateError, BackfillValidationError) as exc:
+        replay_case = _recovery_failure_case_name(exc)
+        return _failure_result(
+            clean_lifecycle=clean_lifecycle,
+            null_spike_lifecycle=null_spike_lifecycle,
+            fixture_identity=fixture_identity,
+            case_name="replay_failure",
+            target_request=target_request,
+            exc=exc,
+            failure_stage="after_partition_mutation",
+            reconciliation_action=_reconciliation_action(
+                case_name=replay_case,
                 exc=exc,
                 failure_stage="after_partition_mutation",
-                reconciliation_action=_reconciliation_action(
-                    case_name=replay_case,
-                    exc=exc,
-                    failure_stage="after_partition_mutation",
-                ),
-                recovery=recovery,
-                candidate_projection_id=candidate_projection_id,
-            )
-        replay_null_rate = replay.profile_snapshot.null_rates[target_column]
-        if not replay.validation_passed or replay_null_rate != baseline_null_rate:
-            return _failure_result(
-                clean_lifecycle=clean_lifecycle,
-                null_spike_lifecycle=null_spike_lifecycle,
-                fixture_identity=fixture_identity,
-                case_name="failed_replay_quality",
-                target_request=target_request,
-                failure_stage="after_partition_mutation",
-                reconciliation_action=(
-                    "request_new_validation_and_approval"
-                    if not replay.validation_passed
-                    else "resume_verification"
-                ),
-                recovery=recovery,
-                replay=replay,
-                candidate_projection_id=candidate_projection_id,
-                evidence_refs=[
-                    f"content-validation:{replay.validation_passed}",
-                    f"baseline-null-rate:{target_column}:{baseline_null_rate}",
-                    f"recovery-null-rate:{target_column}:{recovery_null_rate}",
-                    f"replay-null-rate:{target_column}:{replay_null_rate}",
-                ],
-            )
+            ),
+            recovery=recovery,
+            candidate_projection_id=candidate_projection_id,
+        )
+    replay_null_rate = replay.profile_snapshot.null_rates[target_column]
+    if not replay.validation_passed or replay_null_rate != baseline_null_rate:
+        return _failure_result(
+            clean_lifecycle=clean_lifecycle,
+            null_spike_lifecycle=null_spike_lifecycle,
+            fixture_identity=fixture_identity,
+            case_name="failed_replay_quality",
+            target_request=target_request,
+            failure_stage="after_partition_mutation",
+            reconciliation_action=(
+                "request_new_validation_and_approval"
+                if not replay.validation_passed
+                else "resume_verification"
+            ),
+            recovery=recovery,
+            replay=replay,
+            candidate_projection_id=candidate_projection_id,
+            evidence_refs=[
+                f"content-validation:{replay.validation_passed}",
+                f"baseline-null-rate:{target_column}:{baseline_null_rate}",
+                f"recovery-null-rate:{target_column}:{recovery_null_rate}",
+                f"replay-null-rate:{target_column}:{replay_null_rate}",
+            ],
+        )
 
     try:
         post_recovery_lifecycle = run_incident_lifecycle(target_request, baseline)
