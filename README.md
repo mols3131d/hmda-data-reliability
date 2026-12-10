@@ -69,7 +69,7 @@ flowchart TB
 
 ```bash
 uv sync --locked
-uv run pytest -m "unit and not memory and not stress"
+uv run pytest -m "unit and not memory and not stress and not benchmark"
 ```
 
 더 좁거나 넓은 test 선택법은 [Testing Guide](docs/development/testing.md)를 참고한다.

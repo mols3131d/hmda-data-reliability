@@ -30,7 +30,7 @@ tags:
 | domain directory | `uv run pytest tests/data_platform` |
 | 현재 suite 전체 | `uv run pytest` |
 | 이름으로 선택 | `uv run pytest -k "keyword"` |
-| marker로 선택 | `uv run pytest -m unit` |
+| marker로 선택 | `uv run pytest -m "unit and not memory and not stress and not benchmark"` |
 
 실패하면 먼저 원인을 조사한 뒤 같은 범위에서 다시 확인한다.
 
@@ -133,15 +133,15 @@ uv run --no-sync python scripts/ci/run_checks.py json
 | `benchmark` | `pytest-benchmark` 기반 opt-in 성능 측정을 실행할 때 |
 
 ```bash
-uv run pytest -m unit
-uv run pytest -m integration
+uv run pytest -m "unit and not memory and not stress and not benchmark"
+uv run pytest -m "integration and not memory and not stress and not benchmark"
 uv run pytest -m memory
 uv run pytest -m stress
 uv run pytest -m benchmark -n 0
-uv run pytest -m "not integration"
+uv run pytest -m "not integration and not memory and not stress and not benchmark"
 ```
 
-`memory`, `stress`, `benchmark`는 기본 filter에서 제외되므로 의도적으로 marker를 지정해야 한다. Timing 측정 시에는 `xdist`를 끄고(`-n 0`) `--benchmark-disable`을 사용하지 않는다.
+CLI의 `-m`은 `addopts`의 기본 marker 식 전체를 대체한다. 일반 정확성 검사에서 `-m`을 지정할 때는 `not memory and not stress and not benchmark`를 같은 식에 포함한다. Timing 측정 시에는 `xdist`를 끄고(`-n 0`) `--benchmark-disable`을 사용하지 않는다.
 
 ### Rerun And Debug
 
