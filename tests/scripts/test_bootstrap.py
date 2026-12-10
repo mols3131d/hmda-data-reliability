@@ -19,8 +19,6 @@ Step = tuple[str, Callable[[], int]]
 def _load_bootstrap(
     monkeypatch: pytest.MonkeyPatch,
     calls: list[tuple[object, ...]],
-    *,
-    node_tool_prefix: Path | None = None,
 ) -> dict[str, object]:
     commands = ModuleType("_commands")
 
@@ -28,33 +26,17 @@ def _load_bootstrap(
         calls.append(("run", tuple(command), cwd))
         return 0
 
-    def fake_run_npm(args: Sequence[str], *, cwd: Path) -> int:
-        calls.append(("run_npm", tuple(args), cwd))
+    def fake_run_mise(binary: str, args: Sequence[str], *, cwd: Path) -> int:
+        calls.append(("run_mise", binary, tuple(args), cwd))
         return 0
-
-    def fake_run_npm_exec(
-        package: str,
-        binary: str,
-        args: Sequence[str],
-        *,
-        cwd: Path,
-    ) -> int:
-        calls.append(("run_npm_exec", package, binary, tuple(args), cwd))
-        return 0
-
-    def fake_local_node_tool_path(tool: str, *, cwd: Path) -> Path:
-        return cwd / ".ci-test-missing-tools" / tool
 
     commands.__dict__["run"] = fake_run
-    commands.__dict__["run_npm"] = fake_run_npm
-    commands.__dict__["run_npm_exec"] = fake_run_npm_exec
-    commands.__dict__["local_node_tool_path"] = fake_local_node_tool_path
+    commands.__dict__["run_mise"] = fake_run_mise
+    commands.__dict__["run_mise_command"] = lambda args, *, cwd: fake_run(
+        ("mise", *args), cwd=cwd
+    )
     monkeypatch.setitem(sys.modules, "_commands", commands)
-    namespace = runpy.run_path(str(BOOTSTRAP_SCRIPT), run_name="test_bootstrap")
-    if node_tool_prefix is not None:
-        install_node_tools = cast(FunctionType, namespace["_install_node_tools"])
-        install_node_tools.__globals__["NODE_TOOL_PREFIX"] = node_tool_prefix
-    return namespace
+    return runpy.run_path(str(BOOTSTRAP_SCRIPT), run_name="test_bootstrap")
 
 
 @pytest.mark.unit
@@ -63,10 +45,10 @@ def _load_bootstrap(
     [
         (
             "setup",
-            ("dependencies", "git hooks", "agent assets", "node tools", "openspec"),
+            ("dependencies", "mise tools", "git hooks", "agent assets", "openspec"),
         ),
-        ("session", ("dependencies", "agent assets", "node tools")),
-        ("update", ("agent assets", "openspec", "node tools")),
+        ("session", ("dependencies", "mise tools", "agent assets")),
+        ("update", ("mise tools", "agent assets", "openspec")),
     ],
 )
 def test_bootstrap_action_selects_expected_steps(
@@ -90,14 +72,8 @@ def test_bootstrap_action_executes_expected_commands(
 ) -> None:
     """Step labels remain bound to the expected external command sequence."""
     calls: list[tuple[object, ...]] = []
-    node_prefix = tmp_path / "tooling"
-    namespace = _load_bootstrap(
-        monkeypatch,
-        calls,
-        node_tool_prefix=node_prefix,
-    )
-    shutil_module = namespace["shutil"]
-    monkeypatch.setattr(shutil_module, "which", lambda name: "/usr/bin/uv")
+    namespace = _load_bootstrap(monkeypatch, calls)
+    monkeypatch.setattr(namespace["shutil"], "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.delenv("CODEX_HOME", raising=False)
     custom_prompt = tmp_path / ".codex" / "prompts" / "opsx-personal.md"
@@ -105,56 +81,30 @@ def test_bootstrap_action_executes_expected_commands(
     custom_prompt.write_text("custom prompt", encoding="utf-8")
 
     agent_assets = REPO_ROOT / "scripts" / "rulesync.py"
-    install_node_tools = (
-        "run_npm",
-        (
-            "install",
-            "--prefix",
-            str(node_prefix),
-            "--no-save",
-            "--package-lock=false",
-            "@biomejs/biome@2.6.10",
-            "tombi@1.12.0",
-        ),
-        REPO_ROOT,
-    )
-    sync_openspec = (
-        "run_npm_exec",
-        "@fission-ai/openspec@2.3.0",
-        "openspec",
-        ("update",),
-        REPO_ROOT,
-    )
+    install_mise_tools = ("run", ("mise", "install", "--locked"), REPO_ROOT)
+    sync_openspec = ("run_mise", "openspec", ("update",), REPO_ROOT)
     setup_openspec = (
-        "run_npm_exec",
-        "@fission-ai/openspec@2.3.0",
+        "run_mise",
         "openspec",
         ("init", "--tools", "agents", "--scope", "project", "--no-animation"),
         REPO_ROOT,
     )
     sync_dependencies = ("run", ("uv", "sync", "--locked"), REPO_ROOT)
-    install_hooks = (
-        "run",
-        ("uv", "run", "--no-sync", "lefthook", "install"),
-        REPO_ROOT,
-    )
+    install_hooks = ("run_mise", "lefthook", ("install",), REPO_ROOT)
+    restore_assets = ("run", (sys.executable, str(agent_assets), "install"), REPO_ROOT)
     expected_calls = {
         "setup": [
             sync_dependencies,
+            install_mise_tools,
             install_hooks,
-            ("run", (sys.executable, str(agent_assets), "install"), REPO_ROOT),
-            install_node_tools,
+            restore_assets,
             setup_openspec,
         ],
-        "session": [
-            sync_dependencies,
-            ("run", (sys.executable, str(agent_assets), "install"), REPO_ROOT),
-            install_node_tools,
-        ],
+        "session": [sync_dependencies, install_mise_tools, restore_assets],
         "update": [
+            install_mise_tools,
             ("run", (sys.executable, str(agent_assets), "update"), REPO_ROOT),
             sync_openspec,
-            install_node_tools,
         ],
     }
 
@@ -215,7 +165,7 @@ def test_bootstrap_main_stops_on_the_first_failed_command(
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("failure", [17, FileNotFoundError("missing npm")])
+@pytest.mark.parametrize("failure", [17, FileNotFoundError("missing mise")])
 def test_bootstrap_reports_partial_failure_without_running_later_steps(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -251,7 +201,7 @@ def test_bootstrap_reports_partial_failure_without_running_later_steps(
     error = capsys.readouterr().err
     assert "update: second" in error
     if isinstance(failure, OSError):
-        assert "missing npm" in error
+        assert "missing mise" in error
         assert "Traceback" not in error
     else:
         assert "Earlier changes are preserved" in error

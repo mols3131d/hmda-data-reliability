@@ -30,17 +30,19 @@ Application 또는 runtime을 구성하는 기술 스택은 이 directory의 소
 
 ## Version Policy
 
-버전 범위는 갱신 시 허용할 후보를 정한다. 일반 개발과 CI는 `uv.lock` 또는 도구 진입점의 고정 버전을 사용한다. 설치한 버전은 잠금 파일과 실행 설정에서 확인한다.
+uv는 Python 버전, 가상 환경, Python 의존성과 Ruff·ty·pytest 같은 Python 전용 도구를 관리한다. mise는 Node와 나머지 개발 도구를 관리한다. 일반 개발과 CI는 잠금 파일을 사용한다.
 
 | Tracking | Tools | Update rule |
 | --- | --- | --- |
-| Major | pytest와 일반 pytest 플러그인, mypy, python-dotenv | 현재 메이저 안에서 갱신한다. |
+| Major | Node LTS, Biome, pytest와 일반 pytest 플러그인, mypy, python-dotenv | 현재 메이저 안에서 갱신한다. |
 | Minor | Ruff, Tach, OpenTelemetry, pytest-opentelemetry, uv build backend | 현재 마이너의 패치만 받는다. OpenTelemetry API·SDK와 pytest 추적 검증은 함께 확인한다. |
-| Exact | ty, rumdl, Lefthook, CI의 uv·zizmor·actionlint, Rulesync·OpenSpec | 출력, 실행 계약 또는 CI 판정이 달라질 수 있으므로 새 릴리스를 명시적으로 선택한다. 중복 핀은 함께 갱신한다. |
+| Exact | ty, rumdl, Lefthook, CI의 uv·zizmor·actionlint, Rulesync·OpenSpec | 출력, 실행 계약 또는 CI 판정이 달라질 수 있으므로 새 릴리스를 명시적으로 선택한다. OpenSpec은 실행과 strict 검증 버전을 구분한다. |
 | Latest | Hypothesis | 갱신 시 최신 호환 안정 버전을 선택한다. CI와 일반 작업에서는 잠긴 버전을 사용한다. |
-| Major candidate | Biome 2, Tombi 1 | 현재 메이저의 릴리스를 후보로 삼고 호환 확인 뒤 bootstrap과 CI의 고정값을 함께 갱신한다. |
+| Major candidate | Tombi 1 | 같은 메이저의 npm 배포를 검토하고 확인한 버전을 고정한다. |
 
 Python 도구를 갱신할 때는 `uv lock --upgrade-package <tool>`을 사용하고 잠금 파일과 관련 검증을 함께 확인한다. 도구가 범위를 벗어나면 설정 변경을 별도로 검토한다.
+
+Python 이외 도구를 갱신할 때는 [mise.toml](../../../mise.toml)의 요청을 확인하고 `mise lock --bump --platform linux-x64,macos-arm64,windows-x64 <tool>`로 해당 도구를 갱신한다. `mise.lock`과 `.mise/locks/`의 npm 의존성 그래프를 함께 커밋한다. 일반 복원에는 `mise install --locked`를 사용한다.
 
 ## Guides
 
@@ -58,11 +60,12 @@ Python 도구를 갱신할 때는 `uv lock --upgrade-package <tool>`을 사용�
 | Concern | Surface | Role |
 | --- | --- | --- |
 | setup / session / tooling update | [`scripts/bootstrap.py`](../../../scripts/bootstrap.py) | repository bootstrap workflow owner |
+| Non-Python tools | [`mise.toml`](../../../mise.toml), [`mise.lock`](../../../mise.lock) | 도구 버전 요청과 잠긴 설치 상태 |
 | OpenSpec project configuration | [`openspec/config.yaml`](../../../openspec/config.yaml) | repository-specific schema와 context/rule owner |
 | Rulesync project projection | [`rulesync.jsonc`](../../../rulesync.jsonc) | HMDA 전용 자산의 생성 대상 |
 | Agent Asset operation | [`scripts/rulesync.py`](../../../scripts/rulesync.py) | 프로젝트 자산 복원, 갱신 및 생성 |
 | Git hooks | [`lefthook.yml`](../../../lefthook.yml) | hook behavior owner |
 | Python formatter/linter | [`pyproject.toml`](../../../pyproject.toml) | Ruff configuration owner |
 | Markdown formatter/linter | [`.rumdl.toml`](../../../.rumdl.toml) | rumdl configuration owner |
-| repository-local Biome / Tombi execution | [`scripts/biome.py`](../../../scripts/biome.py), [`scripts/tombi.py`](../../../scripts/tombi.py) | local Node tool wrapper |
+| repository-local Biome / Tombi execution | [`scripts/biome.py`](../../../scripts/biome.py), [`scripts/tombi.py`](../../../scripts/tombi.py) | 잠긴 mise 도구를 호출하는 wrapper |
 | docs index projection | [`scripts/generate_docs_indexes.py`](../../../scripts/generate_docs_indexes.py) | `docs/**/INDEX.tsv` generator; generated index는 직접 편집하지 않음 |

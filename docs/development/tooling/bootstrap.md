@@ -16,11 +16,14 @@ Repository bootstrap은 [`scripts/bootstrap.py`](../../../scripts/bootstrap.py)�
 
 | Action | Use when | Repository behavior |
 | --- | --- | --- |
-| `setup` | clone 후 최초 환경 준비 | locked dependency 복원, Git hook 설치, Agent Asset 복원, local Node tool 준비, OpenSpec 프로젝트 스킬 생성 |
-| `session` | 일반적인 작업 시작 | locked dependency와 Agent Asset 복원, local Node tool 존재 확인 |
-| `update` | external tooling source를 의도적으로 갱신할 때 | Agent Asset source와 OpenSpec integration refresh, 저장소에 선언된 버전으로 Node tool 재설치 |
+| `setup` | clone 후 최초 환경 준비 | locked dependency 복원, Git hook 설치, Agent Asset 복원, mise 도구 복원, OpenSpec 프로젝트 스킬 생성 |
+| `session` | 일반적인 작업 시작 | locked dependency와 Agent Asset 복원, mise 도구 복원 |
+| `update` | external tooling source를 의도적으로 갱신할 때 | Agent Asset source와 OpenSpec integration refresh, mise 도구 잠금 복원 |
+
+설치한 `uv`와 `mise`를 PATH에서 사용할 수 있어야 한다. 처음 사용할 때는 저장소의 mise 설정을 검토하고 신뢰한다.
 
 ```bash
+mise trust
 uv run --no-sync python scripts/bootstrap.py setup
 uv run --no-sync python scripts/bootstrap.py session
 uv run --no-sync python scripts/bootstrap.py update
@@ -32,8 +35,8 @@ uv run --no-sync python scripts/bootstrap.py update
 
 - Python dependency는 `uv sync --locked`로 현재 lock 상태를 복원한다.
 - HMDA 전용 Agent Asset은 [`scripts/rulesync.py`](../../../scripts/rulesync.py)를 통해 복원하거나 갱신한다. 공용 Agent Asset은 에이전트의 사용자 범위에서 로드한다. Rulesync 사용법은 [Rulesync](rulesync.md)가 설명한다.
-- Biome과 Tombi는 `.local/tooling` 아래 repository-local Node tool로 준비한다. 직접 binary path에 의존하지 않고 [Formatting](formatting.md)의 repository wrapper를 사용한다.
-- OpenSpec CLI는 bootstrap에 고정된 버전을 `npm exec`로 실행한다. `setup`은 공유 `.agents/skills`에 생성하고 `update`는 기존 OpenSpec integration을 갱신한다. 자세한 repository 경계는 [OpenSpec](openspec.md)을 따른다.
+- Node, Biome, Tombi, rumdl, Lefthook, actionlint, zizmor, Rulesync와 OpenSpec은 `mise install --locked`로 복원한다. 저장소 진입점은 개인 mise 설정과 별도로 프로젝트 잠금 파일을 읽으며 도구 설치 캐시는 재사용한다. 기존 checkout에서 전환할 때도 `setup`을 실행해 Git 훅이 mise의 Lefthook을 사용하도록 갱신한다.
+- OpenSpec CLI는 mise에서 고정한 실행 버전을 사용한다. `setup`은 공유 `.agents/skills`에 생성하고 `update`는 기존 OpenSpec integration을 갱신한다. 자세한 repository 경계는 [OpenSpec](openspec.md)을 따른다.
 - `update`는 Python dependency lock을 올리지 않는다. Python dependency 변경은 별도의 dependency change로 다룬다.
 
 ## Update Boundary
@@ -46,6 +49,6 @@ Routine 작업 시작에는 `session`을 사용하고, 단순히 환경을 복�
 
 ## Boundary
 
-이 문서는 bootstrap entrypoint의 repository contract만 설명한다. `uv`, npm, OpenSpec, Rulesync 같은 tool의 일반 설치법이나 전체 option reference는 각 공식 문서를 따른다.
+이 문서는 bootstrap entrypoint의 repository contract만 설명한다. `uv`, mise, OpenSpec, Rulesync 같은 tool의 일반 설치법이나 전체 option reference는 각 공식 문서를 따른다.
 
 Tool별 repository usage는 [Tooling](README.md)에서 해당 guide를 선택한다.

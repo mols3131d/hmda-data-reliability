@@ -55,11 +55,10 @@ def python() -> None:
 
 def openspec() -> None:
     validate = [
-        "npm",
+        "mise",
         "exec",
-        "--yes",
-        "--package",
-        "@fission-ai/openspec@1.12.0",
+        "--locked",
+        "npm:@fission-ai/openspec@1.12.0",
         "--",
         "openspec",
         "validate",
@@ -123,7 +122,11 @@ def pytest() -> None:
 
 
 def json() -> None:
-    files = collect_changed_files(patterns=("*.json", "*.jsonc"))
+    files = [
+        path
+        for path in collect_changed_files(patterns=("*.json", "*.jsonc"))
+        if not path.startswith(".mise/locks/")
+    ]
     if files:
         run(["python", "scripts/biome.py", "check", *files])
 
@@ -133,26 +136,6 @@ def toml() -> None:
     if files:
         run(["python", "scripts/tombi.py", "format", "--check", *files])
         run(["python", "scripts/tombi.py", "lint", *files])
-
-
-def tooling() -> None:
-    packages = []
-    if os.environ.get("JSON", "false") == "true":
-        packages.append("@biomejs/biome@2.6.10")
-    if os.environ.get("TOML", "false") == "true":
-        packages.append("tombi@1.12.0")
-    if packages:
-        run(
-            [
-                "npm",
-                "install",
-                "--prefix",
-                ".local/tooling",
-                "--no-save",
-                "--package-lock=false",
-                *packages,
-            ]
-        )
 
 
 def zizmor() -> None:
@@ -180,8 +163,7 @@ def zizmor() -> None:
         raise SystemExit(1)
     run(
         [
-            "uvx",
-            f"zizmor@{os.environ['ZIZMOR_VERSION']}",
+            "zizmor",
             "--offline",
             "--strict-collection",
             "--collect=workflows,actions",
@@ -201,7 +183,6 @@ def main() -> None:
         "pytest": pytest,
         "json": json,
         "toml": toml,
-        "tooling": tooling,
         "zizmor": zizmor,
     }
     parser = argparse.ArgumentParser(description=__doc__)

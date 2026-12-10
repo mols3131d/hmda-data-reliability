@@ -9,7 +9,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from _commands import run_npm_exec
+from _commands import run_mise
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _STALE_PROJECTION_NOTICE = (
@@ -31,7 +31,7 @@ _ACTIONS: dict[str, tuple[str, ...]] = {
 
 
 def _run(args: Sequence[str]) -> int:
-    """Rulesync CLI 바이너리를 npm exec 경유로 저장소 루트에서 실행한다.
+    """Rulesync CLI 바이너리를 mise를 통해 저장소 루트에서 실행한다.
 
     Args:
         args: `rulesync` 하위 명령어 및 플래그 시퀀스 (예: `("generate", "--check")`).
@@ -39,7 +39,7 @@ def _run(args: Sequence[str]) -> int:
     Returns:
         프로세스 종료 코드 (성공 시 0).
     """
-    return run_npm_exec("rulesync@45.0.0", "rulesync", args, cwd=REPO_ROOT)
+    return run_mise("rulesync", args, cwd=REPO_ROOT)
 
 
 def _tracked_diff() -> str:

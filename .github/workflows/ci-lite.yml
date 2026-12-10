@@ -16,6 +16,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      UV_MANAGED_PYTHON: "true"
 
     steps:
       - name: Checkout prospective merge
@@ -24,27 +26,34 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Set up Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
-          python-version-file: ".python-version"
+          version: "0.13.13"
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            uv.lock
+
+      - name: Set up Python with uv
+        run: |
+          uv python install --no-bin
+          dirname "$(uv python find --managed-python --system)" >> "$GITHUB_PATH"
 
       - name: Classify changes
         id: scope
         run: python3 scripts/ci/classify_changes.py "$GITHUB_OUTPUT"
 
+      - name: Set up mise
+        if: steps.scope.outputs.mise == 'true' || steps.scope.outputs.markdown == 'true' || steps.scope.outputs.openspec == 'true' || steps.scope.outputs.json == 'true' || steps.scope.outputs.toml == 'true' || steps.scope.outputs.lefthook == 'true' || steps.scope.outputs.actionlint == 'true' || steps.scope.outputs.zizmor == 'true' || steps.scope.outputs.tests == 'true'
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: "2026.12.2"
+          install_args: --locked
+
       - name: Validate GitHub Actions with actionlint
         if: steps.scope.outputs.actionlint == 'true'
-        run: >-
-          docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo
-          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
-
-      - name: Set up rumdl
-        if: steps.scope.outputs.markdown == 'true'
-        uses: rvben/rumdl@4997ff07b63c7a54d6a495ebcd3ce7f23ee1173f # v0
-        with:
-          install-only: true
-          version: "0.4.1"
+        run: actionlint -color
 
       - name: Format changed Markdown and validate docs
         if: steps.scope.outputs.markdown == 'true'
@@ -59,13 +68,6 @@ jobs:
           SPEC_TARGETS: ${{ steps.scope.outputs.openspec_spec_targets }}
         run: python3 scripts/ci/run_checks.py openspec
 
-      - name: Install structured-data tooling
-        if: steps.scope.outputs.json == 'true' || steps.scope.outputs.toml == 'true'
-        env:
-          JSON: ${{ steps.scope.outputs.json }}
-          TOML: ${{ steps.scope.outputs.toml }}
-        run: python3 scripts/ci/run_checks.py tooling
-
       - name: Validate changed JSON
         if: steps.scope.outputs.json == 'true'
         run: python3 scripts/ci/run_checks.py json
@@ -74,20 +76,8 @@ jobs:
         if: steps.scope.outputs.toml == 'true'
         run: python3 scripts/ci/run_checks.py toml
 
-      - name: Set up uv
-        if: steps.scope.outputs.tests == 'true' || steps.scope.outputs.python == 'true' || steps.scope.outputs.build == 'true' || steps.scope.outputs.lefthook == 'true' || steps.scope.outputs.tach == 'true' || steps.scope.outputs.zizmor == 'true'
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          version: "0.13.13"
-          enable-cache: true
-          cache-dependency-glob: |
-            pyproject.toml
-            uv.lock
-
       - name: Audit GitHub Actions with zizmor
         if: steps.scope.outputs.zizmor == 'true'
-        env:
-          ZIZMOR_VERSION: "1.33.1"
         run: python3 scripts/ci/run_checks.py zizmor
 
       - name: Verify dependency lock
@@ -119,7 +109,7 @@ jobs:
 
       - name: Validate Lefthook config
         if: steps.scope.outputs.lefthook == 'true'
-        run: uvx lefthook@2.3.2 validate
+        run: lefthook validate
 
       - name: Run selected tests
         id: selected_tests

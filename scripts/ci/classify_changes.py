@@ -37,6 +37,7 @@ class Scope:
     python: bool = False
     lock: bool = False
     build: bool = False
+    mise: bool = False
     lefthook: bool = False
     tach: bool = False
     zizmor: bool = False
@@ -106,6 +107,10 @@ def classify(paths: list[str]) -> Scope:
     for path in paths:
         if not path or path.startswith("inbox/"):
             continue
+        if path in {"mise.toml", "mise.lock"} or path.startswith(".mise/locks/"):
+            scope.mise = True
+            if path != "mise.toml":
+                continue
         if matches(
             path,
             ".github/workflows/*.yml",

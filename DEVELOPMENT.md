@@ -25,7 +25,7 @@
 | Tooling update | `uv run --no-sync python scripts/bootstrap.py update` |
 | Python format | `uv run ruff format .` |
 | Python lint | `uv run ruff check src tests` |
-| Markdown format | `uv run rumdl fmt .` |
+| Markdown format | `uv run --no-sync python scripts/dev_tool.py rumdl fmt .` |
 | JSON / JSONC format | `uv run python scripts/biome.py format --write --files-ignore-unknown=true .` |
 | TOML format | `uv run python scripts/tombi.py format .` |
 | TOML lint | `uv run python scripts/tombi.py lint .` |
@@ -37,7 +37,7 @@
 | Field | Tools |
 | --- | --- |
 | Runtime | `Python>=3.13`, `Node.js` |
-| Package manager | `uv`, `npm` |
+| Tool managers | `uv`로 Python과 Python 도구, `mise`로 나머지 개발 도구 |
 | Repository tooling | `OpenSpec`, `Rulesync`, `Lefthook`, `Ruff`, `rumdl`, `Biome`, `Tombi`, `Tach`, `zizmor`, `actionlint` |
 | Data platform | `DuckDB`, `dbt` |
 | Orchestration | `Apache Airflow 3.3.0` |

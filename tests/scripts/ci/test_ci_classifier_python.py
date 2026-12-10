@@ -32,12 +32,12 @@ def test_architecture_changes_prepare_and_run_boundary_check(path: str) -> None:
     )
     steps = {step["name"]: step for step in workflow["jobs"]["check"]["steps"]}
     for name in (
-        "Set up Python",
+        "Set up Python with uv",
         "Set up uv",
         "Sync dependencies",
         "Check Python dependency boundaries",
     ):
-        if name == "Set up Python":
+        if name in {"Set up Python with uv", "Set up uv"}:
             assert "if" not in steps[name]
             continue
         # 실제 workflow의 OR selector를 확인해 setup 누락도 회귀로 잡는다.

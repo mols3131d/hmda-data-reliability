@@ -57,7 +57,7 @@ if failure and args[:len(failure)] == failure:
     sys.exit(17)
 """
     )
-    for name in ("rumdl", "uv", "npm", "python", "python3"):
+    for name in ("rumdl", "uv", "mise", "python", "python3", "zizmor", "actionlint"):
         path = bin_dir / name
         path.write_text(fake_tool, encoding="utf-8")
         path.chmod(0o755)

@@ -6,11 +6,12 @@ pre-commit:
       glob:
         - "**/*.json"
         - "**/*.jsonc"
+      exclude: ".mise/locks/**"
       run: uv run --no-sync python scripts/biome.py format --write {staged_files}
       stage_fixed: true
     markdown-fix:
       glob: "**/*.md"
-      run: uv run --no-sync rumdl fmt {staged_files}
+      run: uv run --no-sync python scripts/dev_tool.py rumdl fmt {staged_files}
       stage_fixed: true
     python-fix:
       glob: "**/*.py"
@@ -27,10 +28,11 @@ pre-push:
       glob:
         - "**/*.json"
         - "**/*.jsonc"
+      exclude: ".mise/locks/**"
       run: uv run --no-sync python scripts/biome.py check {push_files}
     openspec-check:
       glob: "openspec/**"
-      run: npm exec --yes --package @fission-ai/openspec@1.12.0 -- openspec validate --all --strict
+      run: uv run --no-sync python scripts/dev_tool.py openspec-strict --all --strict
     python-check:
       glob: "**/*.py"
       run: uv run --no-sync ruff check {push_files} && uv run --no-sync ruff format --check {push_files}
