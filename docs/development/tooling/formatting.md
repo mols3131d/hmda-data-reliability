@@ -18,6 +18,8 @@ Formatter와 linter의 일반 option과 기능 설명은 각 공식 문서를 �
 
 ## Repository Commands
 
+전체 표준 포맷은 `mise run format`, 기본 검사는 `mise run lint`를 사용한다. 특정 파일만 처리할 때는 아래 명령을 사용한다.
+
 | File type | Fix | Check | Config / wrapper |
 | --- | --- | --- | --- |
 | Python | `uv run ruff check --fix <paths>` → `uv run ruff format <paths>` | `uv run ruff check <paths>` + `uv run ruff format --check <paths>` | [`pyproject.toml`](../../../pyproject.toml) |

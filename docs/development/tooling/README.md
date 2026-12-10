@@ -59,7 +59,7 @@ Python 이외 도구를 갱신할 때는 [mise.toml](../../../mise.toml)의 요�
 
 | Concern | Surface | Role |
 | --- | --- | --- |
-| setup / session / tooling update | [`scripts/bootstrap.py`](../../../scripts/bootstrap.py) | repository bootstrap workflow owner |
+| setup, upgrade, sync, format, lint, test | [`mise.toml`](../../../mise.toml) | 개발 시작과 공통 검증 태스크 |
 | Non-Python tools | [`mise.toml`](../../../mise.toml), [`mise.lock`](../../../mise.lock) | 도구 버전 요청과 잠긴 설치 상태 |
 | OpenSpec project configuration | [`openspec/config.yaml`](../../../openspec/config.yaml) | repository-specific schema와 context/rule owner |
 | Rulesync project projection | [`rulesync.jsonc`](../../../rulesync.jsonc) | HMDA 전용 자산의 생성 대상 |

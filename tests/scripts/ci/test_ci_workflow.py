@@ -118,7 +118,7 @@ def test_checkout_and_uv_actions_are_sha_pinned(
 
 
 @pytest.mark.parametrize(
-    "script", ["scripts/biome.py", "scripts/tombi.py", "scripts/bootstrap.py"]
+    "script", ["scripts/biome.py", "scripts/tombi.py", "scripts/dev_tool.py"]
 )
 @pytest.mark.parametrize("changed_data", [None, "changed.json", "changed.toml"])
 def test_wrapper_changes_select_data_checks_only_for_changed_data(

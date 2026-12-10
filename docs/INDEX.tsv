@@ -18,7 +18,7 @@ development/review-ai-prompts.md	한국어 조사 seed를 native Prompt로 등�
 development/test-design.md	Requirement와 observable behavior를 pytest test로 변환하는 scenario, oracle, test level과 구현 원칙을 설명합니다.
 development/testing.md	Local pytest 실행 범위, marker, Git hook, PR CI와 추가 test evidence 수집 방법을 설명합니다.
 development/tooling/	Repository 개발·검증·유지보수 workflow를 지원하는 도구의 project-specific usage, owning source와 managed state를 연결하는 entrypoint입니다.
-development/tooling/bootstrap.md	Repository clone 이후 setup, 작업 session 준비와 intentional tooling update를 scripts/bootstrap.py 하나의 entrypoint로 사용하는 방법을 설명합니다.
+development/tooling/bootstrap.md	mise 태스크로 개발 환경을 준비하고 도구를 갱신하며 기본 검증을 실행하는 방법입니다.
 development/tooling/formatting.md	이 repository에서 Python, Markdown, JSON/JSONC, TOML을 formatting·linting할 때 사용하는 fix/check command와 owning source를 정리합니다.
 development/tooling/lefthook.md	이 repository의 Git hook 설치 경로와 pre-commit/pre-push가 지켜야 할 운영 baseline을 설명합니다.
 development/tooling/openspec.md	이 repository에서 OpenSpec을 실행·갱신하는 integration 방식과 project-specific owning source를 연결합니다.

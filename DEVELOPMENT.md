@@ -20,17 +20,14 @@
 | --- | --- |
 | Docs index | `uv run python scripts/generate_docs_indexes.py` |
 | Tach dependency check | `uv run --no-sync tach check` |
-| Repository setup | `uv run --no-sync python scripts/bootstrap.py setup` |
-| Session bootstrap | `uv run --no-sync python scripts/bootstrap.py session` |
-| Tooling update | `uv run --no-sync python scripts/bootstrap.py update` |
-| Python format | `uv run ruff format .` |
-| Python lint | `uv run ruff check src tests` |
-| Markdown format | `uv run --no-sync python scripts/dev_tool.py rumdl fmt .` |
-| JSON / JSONC format | `uv run python scripts/biome.py format --write --files-ignore-unknown=true .` |
-| TOML format | `uv run python scripts/tombi.py format .` |
-| TOML lint | `uv run python scripts/tombi.py lint .` |
+| Repository setup | `mise run setup` |
+| Restore locked environment | `mise run sync` |
+| Upgrade development tools | `mise run upgrade` |
+| Format maintained files | `mise run format` |
+| Lint | `mise run lint` |
+| Test | `mise run test` |
 
-`setup`, `session`, `update`의 선택 기준과 external tooling refresh 경계는 [Bootstrap](docs/development/tooling/bootstrap.md)이 소유한다. 개별 tool의 repository-specific configuration, wrapper와 검증 경로는 [Tooling](docs/development/tooling/README.md)에서 해당 guide를 확인한다.
+태스크의 범위와 첫 설정 절차는 [Bootstrap](docs/development/tooling/bootstrap.md)을 따른다. 개별 도구의 실행 방법은 [Tooling](docs/development/tooling/README.md)에서 확인한다.
 
 ## Development Environment
 

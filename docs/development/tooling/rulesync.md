@@ -23,4 +23,4 @@ tags:
 
 소스와 타겟별 지원 기능은 [rulesync.jsonc](../../../rulesync.jsonc)가 소유한다. Langfuse 스킬은 고정 커밋에서 복원하며, Rulesync는 외부 스킬의 `allowed-tools`를 투영하지 않는다.
 
-`.agents/skills/`는 OpenSpec 생성물과 공유한다. 삭제된 소스의 생성물을 정리할 때는 파일별 소유권을 확인한다. 일반 개발 세션에는 [Bootstrap](bootstrap.md)의 `session`을 사용한다.
+`.agents/skills/`는 OpenSpec 생성물과 공유한다. 삭제된 소스의 생성물을 정리할 때는 파일별 소유권을 확인한다. 일반 개발 세션에는 [Bootstrap](bootstrap.md)의 `mise run sync`를 사용한다.

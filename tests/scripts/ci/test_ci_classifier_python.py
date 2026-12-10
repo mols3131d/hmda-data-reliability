@@ -94,8 +94,8 @@ def test_shared_commands_selects_full_validation() -> None:
 
 
 @pytest.mark.component
-def test_bootstrap_selects_full_validation_without_node_tooling() -> None:
-    out = run_classifier(["scripts/bootstrap.py"])
+def test_dev_tool_selects_full_validation_without_data_changes() -> None:
+    out = run_classifier(["scripts/dev_tool.py"])
     assert out["tests"] == "true"
     assert out["full_tests"] == "true"
     assert out["full_type"] == "true"

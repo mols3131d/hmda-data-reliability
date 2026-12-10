@@ -13,3 +13,73 @@ tombi = "1.12.0"
 
 [settings]
 activate_aggressive = true
+
+[settings.task]
+run_auto_install = false
+
+[tasks."bootstrap:tools"]
+hide = true
+env = { MISE_GLOBAL_CONFIG_FILE = "{{ config_root }}/.local/mise-isolated-config.toml", MISE_SYSTEM_CONFIG_FILE = "{{ config_root }}/.local/mise-isolated-config.toml", MISE_CEILING_PATHS = "{{ config_root }}/.." }
+run = "mise install --locked"
+
+[tasks."bootstrap:dependencies"]
+hide = true
+depends = ["bootstrap:tools"]
+run = "uv sync --locked"
+
+[tasks.setup]
+description = "Restore the environment, install Git hooks, and initialize OpenSpec"
+depends = ["sync"]
+env = { CODEX_HOME = "{{ config_root }}/.local/openspec-codex" }
+run = [
+  "lefthook install",
+  "openspec init --tools agents --scope project --no-animation",
+]
+
+[tasks.upgrade]
+description = "Refresh tool and Python locks, Rulesync sources, and OpenSpec"
+run = [
+  "mise lock --bump --platform linux-x64,macos-arm64,windows-x64",
+  "uv lock --upgrade-group dev",
+  "mise run bootstrap:refresh",
+]
+
+[tasks."bootstrap:refresh"]
+hide = true
+depends = ["bootstrap:dependencies"]
+env = { CODEX_HOME = "{{ config_root }}/.local/openspec-codex" }
+run = [
+  "rulesync install --update",
+  "rulesync generate",
+  "openspec update",
+]
+
+[tasks.sync]
+description = "Restore locked tools, Python dependencies, and agent assets"
+depends = ["bootstrap:dependencies"]
+run = ["rulesync install --frozen", "rulesync generate"]
+
+[tasks.format]
+description = "Format Python, JSON/JSONC, TOML, and maintained Markdown"
+run = [
+  "uv run --locked ruff format src tests scripts",
+  "biome format --write --files-ignore-unknown=true .",
+  "tombi format .",
+  "rumdl fmt docs README.md DEVELOPMENT.md",
+]
+
+[tasks.lint]
+description = "Check code, types, structured files, Markdown, and Actions"
+run = [
+  "uv run --locked ruff check src tests scripts",
+  'uv run --locked ty check --exclude "inbox/**"',
+  "biome check --files-ignore-unknown=true .",
+  "tombi lint .",
+  "rumdl check docs README.md DEVELOPMENT.md",
+  "actionlint",
+]
+
+[tasks.test]
+description = "Run the default pytest suite"
+raw_args = true
+run = "uv run --locked pytest"
