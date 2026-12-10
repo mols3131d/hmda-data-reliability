@@ -30,7 +30,6 @@ from hmda_reliability.data_platform.artifacts import (
     artifact_projection_lock,
 )
 from hmda_reliability.data_platform.duckdb import (
-    DuckDBConnectionManager,
     DuckDBMutationLockError,
     database_mutation_lock,
 )
@@ -72,14 +71,13 @@ def load_raw_data(request: DataOperationRequest) -> RawLoadResult:
     """
 
     hmda_paths = discover_hmda_files(request.source_root)
-    with DuckDBConnectionManager(request.database_path) as connection:
-        hmda_loans_row_count = load_hmda_loans_partition(
-            connection,
-            hmda_paths,
-            request.source_year,
-            source_file=request.source_file,
-            table_name=request.raw_table_name,
-        )
+    hmda_loans_row_count = load_hmda_loans_partition(
+        request.database_path,
+        hmda_paths,
+        request.source_year,
+        source_file=request.source_file,
+        table_name=request.raw_table_name,
+    )
     _LOGGER.info(
         "원천 데이터 적재 완료",
         extra={

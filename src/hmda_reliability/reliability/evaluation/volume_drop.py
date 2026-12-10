@@ -123,14 +123,13 @@ def evaluate_volume_drop_vertical_slice(
         )
     target_request = request.model_copy(update={"database_path": request.database_path})
     # Defect injection happens before approval; approval gates only the recovery.
-    with DuckDBConnectionManager(target_request.database_path) as connection:
-        load_hmda_loans_partition(
-            connection,
-            [defect_path],
-            target_request.source_year,
-            source_file=target_request.source_file,
-            table_name=target_request.raw_table_name,
-        )
+    load_hmda_loans_partition(
+        target_request.database_path,
+        [defect_path],
+        target_request.source_year,
+        source_file=target_request.source_file,
+        table_name=target_request.raw_table_name,
+    )
     volume_drop_lifecycle = run_incident_lifecycle(target_request, baseline)
     if volume_drop_lifecycle.target_content_identity is None:
         raise ValueError("volume_drop lifecycle did not produce target identity")
@@ -210,49 +209,52 @@ def evaluate_volume_drop_vertical_slice(
         table_name=target_request.raw_table_name,
         profile_request=_profile_request(target_request),
     )
-    with DuckDBConnectionManager(target_request.database_path) as connection:
-        try:
-            recovery = execute_approved_backfill(connection, recovery_request)
-        except (ApprovalGateError, BackfillValidationError) as exc:
-            failure_stage = _failure_stage(exc)
-            case_name = _recovery_failure_case_name(exc)
-            return _failure_result(
-                clean_lifecycle=clean_lifecycle,
-                volume_drop_lifecycle=volume_drop_lifecycle,
-                fixture_identity=fixture_identity,
-                expected_identity=expected_identity,
-                candidate_projection_id=candidate_projection_id,
+    try:
+        recovery = execute_approved_backfill(
+            target_request.database_path, recovery_request
+        )
+    except (ApprovalGateError, BackfillValidationError) as exc:
+        failure_stage = _failure_stage(exc)
+        case_name = _recovery_failure_case_name(exc)
+        return _failure_result(
+            clean_lifecycle=clean_lifecycle,
+            volume_drop_lifecycle=volume_drop_lifecycle,
+            fixture_identity=fixture_identity,
+            expected_identity=expected_identity,
+            candidate_projection_id=candidate_projection_id,
+            case_name=case_name,
+            exc=exc,
+            failure_stage=failure_stage,
+            reconciliation_action=_reconciliation_action(
                 case_name=case_name,
                 exc=exc,
                 failure_stage=failure_stage,
-                reconciliation_action=_reconciliation_action(
-                    case_name=case_name,
-                    exc=exc,
-                    failure_stage=failure_stage,
-                ),
-                target_request=target_request,
-            )
-        try:
-            replay = execute_approved_backfill(connection, recovery_request)
-        except (ApprovalGateError, BackfillValidationError) as exc:
-            replay_failure_case = _recovery_failure_case_name(exc)
-            return _failure_result(
-                clean_lifecycle=clean_lifecycle,
-                volume_drop_lifecycle=volume_drop_lifecycle,
-                fixture_identity=fixture_identity,
-                expected_identity=expected_identity,
-                candidate_projection_id=candidate_projection_id,
-                case_name="replay_failure",
+            ),
+            target_request=target_request,
+        )
+    try:
+        replay = execute_approved_backfill(
+            target_request.database_path, recovery_request
+        )
+    except (ApprovalGateError, BackfillValidationError) as exc:
+        replay_failure_case = _recovery_failure_case_name(exc)
+        return _failure_result(
+            clean_lifecycle=clean_lifecycle,
+            volume_drop_lifecycle=volume_drop_lifecycle,
+            fixture_identity=fixture_identity,
+            expected_identity=expected_identity,
+            candidate_projection_id=candidate_projection_id,
+            case_name="replay_failure",
+            exc=exc,
+            failure_stage="after_partition_mutation",
+            reconciliation_action=_reconciliation_action(
+                case_name=replay_failure_case,
                 exc=exc,
                 failure_stage="after_partition_mutation",
-                reconciliation_action=_reconciliation_action(
-                    case_name=replay_failure_case,
-                    exc=exc,
-                    failure_stage="after_partition_mutation",
-                ),
-                target_request=target_request,
-                recovery=recovery,
-            )
+            ),
+            target_request=target_request,
+            recovery=recovery,
+        )
     post_recovery_lifecycle = run_incident_lifecycle(target_request, baseline)
     try:
         target_projection_id = validate_target(target_request)

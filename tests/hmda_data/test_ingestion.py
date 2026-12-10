@@ -337,3 +337,47 @@ def test_load_hmda_loans_rejects_malformed_csv_rows(tmp_path: Path) -> None:
         pytest.raises((HMDADataLoadError, HMDADataValidationError)),
     ):
         load_hmda_loans(connection, [path])
+
+
+@pytest.mark.parametrize("partitioned", [False, True], ids=["full", "partition"])
+def test_database_path_loaders_lock_before_opening_database(
+    hmda_csv_path: Path,
+    tmp_path: Path,
+    partitioned: bool,
+) -> None:
+    """Path 대상 적재는 lock 실패 시 DB 파일을 열거나 생성하지 않는다."""
+
+    database_path = tmp_path / "database" / "hmda.duckdb"
+    lock_path = database_path.with_name(f".{database_path.name}.mutation.lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path.mkdir()
+
+    with pytest.raises(HMDADataLoadError, match="mutation lock") as raised:
+        if partitioned:
+            load_hmda_loans_partition(database_path, [hmda_csv_path], 2025)
+        else:
+            load_hmda_loans(database_path, [hmda_csv_path])
+
+    assert isinstance(raised.value.__cause__, DuckDBMutationLockError)
+    assert not database_path.exists()
+
+
+@pytest.mark.parametrize("partitioned", [False, True], ids=["full", "partition"])
+def test_database_path_loaders_persist_rows_and_close_connection(
+    hmda_csv_path: Path,
+    tmp_path: Path,
+    partitioned: bool,
+) -> None:
+    """Path 대상 적재는 행을 저장하고 반환 전 DuckDB 연결을 닫는다."""
+
+    database_path = tmp_path / "database" / "hmda.duckdb"
+    row_count = (
+        load_hmda_loans_partition(database_path, [hmda_csv_path], 2025)
+        if partitioned
+        else load_hmda_loans(database_path, [hmda_csv_path])
+    )
+
+    assert row_count == 2
+    with DuckDBConnectionManager(database_path, read_only=True) as connection:
+        stored = connection.execute("SELECT count(*) FROM raw.hmda_loans").fetchone()
+    assert stored == (2,)

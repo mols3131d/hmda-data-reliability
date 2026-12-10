@@ -13,18 +13,28 @@ Validates the complete loop across Data Operations and Reliability Control Plane
 
 from __future__ import annotations
 
+import fcntl
+import json
+import shutil
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Event
+from typing import Literal, TextIO
 
 import pytest
 
 from hmda_reliability.data_operations import (
     DataOperationRequest,
+    RawLoadResult,
     evaluate_quality_gate,
+    load_raw_data,
     promote_dbt_artifacts,
     run_dbt_build,
     run_incident_lifecycle,
     run_quality_gated_dbt_build,
+    runner,
 )
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
 from hmda_reliability.hmda_data import (
@@ -209,11 +219,8 @@ def _assert_pre_approval_zero_mutation(
     expected_error_match: str,
 ) -> None:
     """Assert that unapproved or invalid backfill blocks with zero target mutation."""
-    with (
-        DuckDBConnectionManager(target_db) as connection,
-        pytest.raises(ApprovalGateError, match=expected_error_match),
-    ):
-        execute_approved_backfill(connection, backfill_request)
+    with pytest.raises(ApprovalGateError, match=expected_error_match):
+        execute_approved_backfill(target_db, backfill_request)
 
     with DuckDBConnectionManager(target_db, read_only=True) as connection:
         post_attempt_identity = partition_content_identity(
@@ -269,6 +276,135 @@ def _setup_dirty_target(
         workspace_root=tmp_path / "ws_safety",
     )
     return clean_csv, target_db, target_request, clean_identity, dirty_identity
+
+
+@pytest.mark.parametrize("writer", ["load", "backfill"])
+def test_writer_waits_for_live_dbt_connection(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    writer: Literal["load", "backfill"],
+) -> None:
+    monkeypatch.setenv("DBT_LOG_PATH", str(tmp_path / "dbt_logs"))
+    monkeypatch.setattr(runner, "_DBT_BUILD_TIMEOUT_SECONDS", 35)
+    clean_csv, target_db, request, clean_identity, dirty_identity = _setup_dirty_target(
+        tmp_path
+    )
+    with DuckDBConnectionManager(target_db, read_only=True) as connection:
+        before_mart = connection.execute(
+            "SELECT state_code, count(*), avg(income) "
+            "FROM raw.hmda_loans GROUP BY state_code ORDER BY state_code"
+        ).fetchall()
+
+    if writer == "backfill":
+        candidate_request = request.model_copy(
+            update={
+                "database_path": tmp_path / "clean_ref.duckdb",
+                "dbt_run_target_path": tmp_path / "candidate_dbt_runs",
+            }
+        )
+        candidate = run_dbt_build(candidate_request)
+        proposal = _build_proposal(
+            "recovery_overlap",
+            "incident_overlap",
+            clean_identity,
+            dirty_identity,
+            clean_identity,
+            candidate.projection_id,
+        )
+        backfill_request = _build_backfill_request(
+            request, _build_approval(proposal), proposal, clean_csv
+        )
+
+    project = tmp_path / "dbt"
+    repository_dbt = Path(runner.__file__).resolve().parents[3] / "dbt"
+    shutil.copytree(
+        repository_dbt,
+        project,
+        ignore=shutil.ignore_patterns("logs", "target", "dbt_packages"),
+    )
+    fixtures = Path(__file__).with_name("fixtures")
+    profile = project / "profiles.yml"
+    profile.write_text(
+        profile.read_text(encoding="utf-8")
+        + f"      module_paths: [{json.dumps(str(fixtures))}]\n"
+        + "      plugins:\n        - module: dbt_connection_barrier\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("HMDA_TEST_DBT_BARRIER", str(tmp_path))
+    dbt_request = request.model_copy(
+        update={"dbt_project_dir": project, "dbt_profiles_dir": project}
+    )
+
+    original_flock = fcntl.flock
+    contended = Event()
+    writer_reached_lock_or_finished = Event()
+    lock_name = f".{target_db.name}.mutation.lock"
+
+    def observe_contention(file: TextIO, operation: int) -> None:
+        if Path(file.name).name == lock_name and operation == fcntl.LOCK_EX:
+            try:
+                original_flock(file, operation | fcntl.LOCK_NB)
+            except BlockingIOError:
+                contended.set()
+                writer_reached_lock_or_finished.set()
+            else:
+                return
+        original_flock(file, operation)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        build = executor.submit(run_dbt_build, dbt_request)
+        try:
+            deadline = time.monotonic() + 15
+            while not (tmp_path / "connected").exists():
+                if build.done():
+                    build.result()
+                    pytest.fail("dbt exited without opening the controlled connection")
+                assert time.monotonic() < deadline, "dbt did not open the connection"
+                time.sleep(0.02)
+
+            monkeypatch.setattr(fcntl, "flock", observe_contention)
+            if writer == "load":
+                mutation = executor.submit(load_raw_data, request)
+            else:
+                mutation = executor.submit(
+                    execute_approved_backfill, target_db, backfill_request
+                )
+            mutation.add_done_callback(lambda _: writer_reached_lock_or_finished.set())
+            assert writer_reached_lock_or_finished.wait(timeout=10)
+            if not contended.is_set():
+                mutation.result()
+                pytest.fail("Writer completed without waiting for dbt's mutation lock")
+        finally:
+            (tmp_path / "release").touch()
+
+        dbt_result = build.result(timeout=15)
+        result = mutation.result(timeout=15)
+        if isinstance(result, RawLoadResult):
+            assert result.hmda_loans_row_count == clean_identity.row_count
+        else:
+            assert result.mutation_state == "partition_changed"
+            assert result.validation_passed
+            assert result.actual_identity == clean_identity
+
+    assert dbt_result.succeeded
+    assert dbt_result.manifest_path.is_file()
+    assert dbt_result.run_results_path.is_file()
+    assert not request.dbt_manifest_path.exists()
+    assert not request.dbt_run_results_path.exists()
+    with DuckDBConnectionManager(target_db, read_only=True) as connection:
+        actual_identity = partition_content_identity(
+            connection,
+            table_name=request.raw_table_name,
+            source_year=request.source_year,
+        )
+        assert actual_identity == clean_identity
+        assert (
+            connection.execute(
+                "SELECT state_code, application_count, average_income "
+                "FROM marts.mart_hmda_loan_outcomes ORDER BY state_code"
+            ).fetchall()
+            == before_mart
+        )
 
 
 def test_deterministic_system_recovery_e2e(tmp_path: Path) -> None:
@@ -391,8 +527,7 @@ def test_deterministic_system_recovery_e2e(tmp_path: Path) -> None:
         target_request, approval, proposal, clean_csv
     )
 
-    with DuckDBConnectionManager(target_db) as connection:
-        recovery_result = execute_approved_backfill(connection, backfill_request)
+    recovery_result = execute_approved_backfill(target_db, backfill_request)
 
     assert recovery_result.mutation_state == "partition_changed"
     assert recovery_result.validation_passed is True
@@ -416,8 +551,7 @@ def test_deterministic_system_recovery_e2e(tmp_path: Path) -> None:
         )
     assert before_replay_max_ingested is not None
 
-    with DuckDBConnectionManager(target_db) as connection:
-        replay_result = execute_approved_backfill(connection, backfill_request)
+    replay_result = execute_approved_backfill(target_db, backfill_request)
 
     with DuckDBConnectionManager(target_db, read_only=True) as connection:
         after_replay_max_ingested = partition_max_ingested_at(

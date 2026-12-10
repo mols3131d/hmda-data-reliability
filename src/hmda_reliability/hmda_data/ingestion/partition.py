@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import duckdb
 
 from hmda_reliability.data_platform.duckdb import (
+    DuckDBConnectionManager,
     DuckDBMutationLockError,
-    current_database_path,
     database_mutation_lock,
     ensure_schema,
     table_row_count,
@@ -22,6 +22,7 @@ from hmda_reliability.hmda_data.errors import HMDADataLoadError, HMDAStalePartit
 from hmda_reliability.hmda_data.ingestion._common import (
     _LOGGER,
     HMDA_LOANS_TABLE,
+    resolve_ingestion_target,
     validate_required_columns,
     validate_source_required_columns,
 )
@@ -50,7 +51,7 @@ class _SourceFileClause(NamedTuple):
 
 
 def load_hmda_loans_partition(
-    connection: duckdb.DuckDBPyConnection,
+    connection: duckdb.DuckDBPyConnection | str | Path,
     source_paths: Sequence[str | Path],
     source_year: int,
     *,
@@ -62,26 +63,39 @@ def load_hmda_loans_partition(
 ) -> int:
     """한 ``source_year``/optional file scope를 교체하고 최종 row count를 반환한다.
 
-    Target schema와 빈 table은 필요하면 staging validation 전에 생성된다. 기존 partition
-    row는 staging의 required columns와 non-empty 조건을 통과한 뒤에만 교체된다.
-    Expected content identity 또는 max ingestion timestamp가 있으면 비교와
-    delete/insert를 같은 transaction에서 수행하며 mismatch 시 기존 partition row는
-    변경하지 않는다. ``preserve_source_metadata=True``이면 input의 source tracking
-    fields를 재계산하지 않는다.
+    ``connection``이 파일 경로면 공통 mutation lock 안에서 연결을 열고 닫는다.
+    이미 열린 파일 연결을 넘기는 호출자는 연결을 열기 전부터 닫을 때까지
+    공통 mutation lock을 유지해야 한다.
+
+    Target schema와 빈 table은 필요하면 staging validation 전에 생성된다.
+    기존 partition row는 staging의 required columns와 non-empty 조건을 통과한
+    뒤에만 교체된다. Expected content identity 또는 max ingestion timestamp가
+    있으면 비교와 delete/insert를 같은 transaction에서 수행하며 mismatch 시 기존
+    partition row는 변경하지 않는다. ``preserve_source_metadata=True``이면 input의
+    source tracking fields를 재계산하지 않는다.
     """
 
     paths = validate_source_paths(source_paths)
     try:
+        database_path, owns_connection = resolve_ingestion_target(connection)
+        connection_context = (
+            DuckDBConnectionManager(database_path)
+            if owns_connection
+            else nullcontext(cast(duckdb.DuckDBPyConnection, connection))
+        )
         # 동시 실행 시 파티션 교체 경쟁을 방지하기 위해 DB 뮤테이션 락을 획득한다.
-        with database_mutation_lock(current_database_path(connection)):
+        with (
+            database_mutation_lock(database_path),
+            connection_context as db_connection,
+        ):
             _ensure_hmda_loans_table(
-                connection,
+                db_connection,
                 paths,
                 table_name,
                 preserve_source_metadata=preserve_source_metadata,
             )
             _overwrite_hmda_loans_partition(
-                connection=connection,
+                connection=db_connection,
                 source_paths=paths,
                 source_year=source_year,
                 source_file=source_file,
@@ -91,7 +105,7 @@ def load_hmda_loans_partition(
                 preserve_source_metadata=preserve_source_metadata,
             )
             row_count = _partition_row_count(
-                connection,
+                db_connection,
                 table_name=table_name,
                 source_year=source_year,
                 source_file=source_file,
