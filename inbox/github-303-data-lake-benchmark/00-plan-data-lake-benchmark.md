@@ -37,7 +37,7 @@ Evidence 표기: **V** = 이번 세션에 파일·Issue를 직접 읽어 확인,
 | 11 | Peak RSS 방법의 기존 지침: `/usr/bin/time -v` 관측 + 실제 hard limit, 같은 fixture 3회, 결과 invariant(row count·합계·partition별 count), 환경 정보 동반 저장 | [OOM guide §7-§9](../../docs/references/python-data-pipeline-oom-testing-guide.md) | V |
 | 12 | `data/raw/hmda`·`data/samples/hmda`는 비어 있다(gitignored). 실데이터 의존 없이 합성 workload만 가능 | `ls data/*` | V |
 | 13 | 이 worktree에는 `.venv`가 없고 sandbox PATH에 `uv`가 없으며 `mise.toml` 파싱이 sandbox에서 실패한다. pytest·duckdb를 실행해 보지 못했다 | `ls .venv`, `which uv`, `mise which uv` | V (실행 검증은 U) |
-| 14 | pytest-benchmark 공식 `pedantic` 규격: `benchmark.pedantic(target, args=(), kwargs=None, setup=None, teardown=None, rounds=1, warmup_rounds=0, iterations=1)`. `setup`은 round마다 timing 밖에서 실행되어 `(args, kwargs)`를 반환하며, **`setup`을 쓸 때는 `args`, `kwargs`, `iterations`를 함께 전달할 수 없다**(round당 `iterations=1` 고정). `teardown(*args, **kwargs)`는 각 round 직후 timing 밖에서 실행되며 `setup`이 반환한 것과 같은 `args`/`kwargs`를 받는다. `--benchmark-json`, `--benchmark-storage`, `--benchmark-compare-fail`, `--benchmark-disable/--benchmark-only`가 있으며 `xdist` 활성 시 자동 비활성화된다. PyPI 최신 릴리스 기준 `5.3.x`(Python `>=3.10`) | [pedantic](https://pytest-benchmark.readthedocs.io/en/latest/pedantic.html), [usage](https://pytest-benchmark.readthedocs.io/en/latest/usage.html), [PyPI](https://pypi.org/project/pytest-benchmark/) | **U** (공식 문서 웹 검색 확인, local 미실행. I1에서 실험 확인) |
+| 14 | pytest-benchmark 공식 `pedantic` 규격: `benchmark.pedantic(target, args=(), kwargs=None, setup=None, teardown=None, rounds=1, warmup_rounds=0, iterations=1)`. 공식 문서 기준 `setup`과 `teardown(*args, **kwargs)`는 **warmup round와 측정 round 각각**에서 timing 밖으로 호출되며 `teardown`은 `setup`이 반환한 것과 같은 `args`/`kwargs`를 받는다. **`setup`을 쓸 때는 `args`, `kwargs`, `iterations`를 함께 전달할 수 없다**(round당 `iterations=1` 고정). `--benchmark-json`, `--benchmark-storage`, `--benchmark-compare-fail`, `--benchmark-disable/--benchmark-only`가 있으며 `xdist` 활성 시 자동 비활성화된다. PyPI 최신 릴리스 기준 `5.3.x`(Python `>=3.10`) | [pedantic](https://pytest-benchmark.readthedocs.io/en/latest/pedantic.html), [usage](https://pytest-benchmark.readthedocs.io/en/latest/usage.html), [PyPI](https://pypi.org/project/pytest-benchmark/) | **V/U** (공식 문서 확인, 별도 timing-only runtime 실험은 I1 pending) |
 
 ## Decisions
 
@@ -50,10 +50,10 @@ Evidence 표기: **V** = 이번 세션에 파일·Issue를 직접 읽어 확인,
 
 | 주제 | 제안 | 대안과 이유 |
 | --- | --- | --- |
-| Marker | 새 resource marker `benchmark` 추가, default `-m`과 CI `-m`을 `not memory and not stress and not benchmark`로 정렬 | `stress` 재사용은 의미 불일치. `tests/` 밖 `benchmarks/` 디렉터리는 CI 변경이 없지만 primary level marker·domain test 배치 규칙을 벗어난다 |
+| Marker | 새 resource marker `benchmark` 추가, default `-m`과 CI `-m`을 `not memory and not stress and not benchmark`로 정렬 | `#303`의 opt-in benchmark 범위에 포함된 I1 제안 변경(별도 승인 blocker 아님). `stress` 재사용은 의미 불일치, `tests/` 밖 `benchmarks/`는 marker·배치 규칙을 벗어난다 |
 | 위치 | `tests/data_operations/benchmark/`(`workload.py`, `test_workload.py`, `test_raw_load_benchmark.py`) | Workload가 `data_operations` public API를 구동하고 Bronze→gate→dbt를 가로지르므로 pipeline 실행 owner에 둔다 |
 | 첫 benchmark 대상 | 비경합(uncontended) `load_raw_data(DataOperationRequest)` public 경계(파일 DB, 새 path) | 내부 `load_hmda_loans_partition`을 직접 호출하면 #305가 caller-owned connection 경계를 정리할 때 깨질 수 있다. 경합·복구·내부 경계 측정은 #305/#306 계약 정렬 후로 연기 |
-| Dependency | `pytest-benchmark` dev group 추가, repo 규칙(`>=x,<major`)에 맞춰 version 선택, `uv.lock` 갱신 | 구현 시 `uv lock` 결과로 확정. 승인 필요 변경이므로 PR에서 사용자에게 보인다 |
+| Dependency | `pytest-benchmark` dev group 추가, repo 규칙(`>=x,<major`)에 맞춰 version 선택, `uv.lock` 갱신 | `#303`에 이미 명시된 도구의 I1 제안 변경(별도 승인 blocker 아님). 구현 시 `uv lock` 결과로 확정 |
 | 반복 상태 | round마다 `setup`에서 새 임시 DB 파일 준비, source 파일은 session 전에 1회 생성 | 누적 상태 편향 제거 |
 | Baseline 보존 | JSON은 `artifacts/benchmarks/`(gitignored)에 저장하고 요약 표·metadata·명령만 inbox report로 남긴다 | JSON은 machine-specific이며 크기·소음이 크다. 비교용 원본이 필요하면 사용자 결정 |
 
@@ -83,8 +83,8 @@ Evidence 표기: **V** = 이번 세션에 파일·Issue를 직접 읽어 확인,
 | session 전(untimed) | source Parquet 생성·expected fingerprint 계산. 이후 read-only 입력으로 재사용 |
 | `setup()` (untimed, round마다) | 새 임시 DB 경로(`tmp_path`) 준비 후 `((request,), {})` 반환. `replace` 시나리오는 동일 partition 사전 적재까지 수행 |
 | **timed target** | `load_raw_data(request)` 1회 = 연결 open + lock + schema 준비 + stage + replace + close |
-| `teardown(request)` (untimed, round마다) | `setup`이 넘긴 동일 `request`의 DB에 Shared Oracle(oracle 1·2, `replace`는 3의 비증복/digest 검증 포함)을 수행한 뒤 임시 DB·`.wal`·`.mutation.lock` 파일 삭제. 실패 시 benchmark round 실패 처리 |
-| `pytest-benchmark` 호출 | `benchmark.pedantic(run_raw_load, setup=setup, teardown=teardown, rounds=5, warmup_rounds=1)` (`setup` 사용 시 공식 규격상 `args`/`kwargs`/`iterations` 미지정, `iterations=1` 고정. `setup`/`teardown`은 warmup round에도 동일하게 실행됨) |
+| `teardown(request)` (untimed, round마다) | `setup`이 넘긴 동일 `request`의 DB에 Shared Oracle(oracle 1·2, `replace`는 3의 비증복/digest 검증 포함)을 수행한 뒤 임시 DB·`.wal`·`.mutation.lock` 파일 삭제. 실패 시 benchmark round 실패 처리(fail-path 중단 시에는 pytest `tmp_path` fallback 정리 의존) |
+| `pytest-benchmark` 호출 | `benchmark.pedantic(run_raw_load, setup=setup, teardown=teardown, rounds=5, warmup_rounds=1)` (`setup` 사용 시 공식 규격상 `args`/`kwargs`/`iterations` 미지정, `iterations=1` 고정. warmup round와 측정 round 각각에서 `setup`/`teardown`이 호출됨) |
 | cache 조건 | OS page cache **warm**(warmup round 포함), cold cache는 root 권한이 필요해 이번 범위 밖. 이 조건을 metadata에 명시한다 |
 | 시나리오 | `cold-db`(새 DB 파일)와 `replace`(기존 partition 교체) 두 가지만. 모두 단일 프로세스 비경합 실행 |
 | `extra_info` | workload id, N, seed, source bytes, scenario, fingerprint. 처리량(rows/s)은 report 단계에서 `N / mean`으로 계산한다 |
@@ -104,7 +104,7 @@ Baseline 파일과 요약에 함께 기록할 항목(제안). pytest-benchmark J
 ## Resource Isolation
 
 - 같은 머신에서 LLM 추론·다른 pytest·dbt·Airflow를 동시에 실행하지 않는다(#303 Context). 실행 전 `scripts/wsl-status.sh` 또는 `uptime`으로 상태를 기록한다.
-- 실행은 xdist 없이(`-n 0` 상당) 한다. pytest-benchmark는 xdist에서 자동 비활성화된다(근거 14, U).
+- 실행은 xdist 없이(`-n 0` 상당) 한다. timing을 보고할 때는 `--benchmark-disable`을 사용하지 않으며, `xdist` 활성 시 benchmark가 자동 비활성화되는 점도 피한다(근거 14).
 - 기본 `--timeout=60`은 benchmark 한 test에 짧을 수 있어 benchmark 명령에서 별도 timeout을 명시한다.
 - 임시 DB·source는 pytest `tmp_path`(Linux 로컬 disk)만 쓰고 `data/`와 `dbt/target`을 건드리지 않는다. dbt 증분에서는 `dbt_run_target_path`도 임시 경로로 돌린다.
 - DuckDB thread 수는 `DuckDBConnectionManager`에 설정 knob이 없어 기본값(전체 core)을 쓴다. 고정이 필요해지면 별도 src 변경이므로 이 범위 밖에서 판단하고, 지금은 기록만 한다.
@@ -123,7 +123,7 @@ Baseline 파일과 요약에 함께 기록할 항목(제안). pytest-benchmark J
 | ID | 증분 | Acceptance | 의존 |
 | --- | --- | --- | --- |
 | I0 | 이 계획 | 근거·결정·재개 지점이 기록되고 branch에 push됨 | - |
-| I1 | 도구·분리 | `pytest-benchmark`가 locked 환경에 설치되고 `benchmark` marker 등록. default `uv run pytest`와 CI `-m`에서 benchmark가 선택되지 않음을 `--collect-only`와 `tests/scripts/ci` 갱신 test로 증명. pedantic `setup`/`teardown`/`iterations=1` 제약과 `teardown(*args, **kwargs)` 전달, xdist 동작을 최소 예제로 실험 확인(근거 14 승격) | 사용자 승인 대상: dependency 추가 |
+| I1 | 도구·분리 | `pytest-benchmark`가 locked 환경에 설치되고 `benchmark` marker 등록. default `uv run pytest`와 CI `-m`에서 benchmark가 선택되지 않음을 `--collect-only`와 `tests/scripts/ci` 갱신 test로 증명. 별도 timing-only runtime 실험(현재 pending)으로 `warmup_rounds` + measured `rounds` 각각의 `setup`/`teardown(*args, **kwargs)` 호출, `iterations=1` 제약, fail-path fallback `tmp_path` 정리, timing 보고 시 `--benchmark-disable`·`xdist` 회피를 확인 | - |
 | I2 | W0 builder + Shared Oracle | `test_workload.py`(marker `component`, default suite)가 결정성·fingerprint·Shared Oracle 1~3을 통과. `W0`는 `src/` 변경 없이 비경합 `load_raw_data`로 적재 | I1 일부(builder test는 I1과 독립 가능) |
 | I3 | 첫 benchmark + baseline | `uv run pytest -m benchmark --benchmark-json=artifacts/benchmarks/<rev>.json ...`가 `cold-db`·`replace` 두 시나리오에서 `teardown` 내 Shared Oracle을 통과하고 JSON을 생성. 3회 독립 session 결과·metadata·명령을 inbox report로 기록 | I1, I2 |
 | I4 | Workload 확장 | 다중 partition 교체, profile/quality gate(`evaluate_quality_gate`, read-only라 DB 재사용 가능), dbt build(subprocess, 임시 run target)를 추가하고, **경합(lock 대기)·복구(`execute_approved_backfill`)**는 #305/#306 계약 정렬 뒤 별도 증분으로 추가 | I3, 경합·복구는 #305/#306 |
@@ -142,16 +142,15 @@ Baseline 파일과 요약에 함께 기록할 항목(제안). pytest-benchmark J
 
 ## Resume
 
-1. **첫 단계(I1 착수 전):** 환경 복원. `uv sync --locked`는 network가 필요하므로 sandbox 밖 승인 실행이 필요하다. 이후 확인:
+1. **첫 단계(I1 착수 전):** 표준 환경 복원(`uv sync --locked`; 실행 환경에서 실제로 프롬프트가 뜨는 경우에만 승인 확인). 이후 확인:
    `uv run pytest --collect-only -q -m 'not memory and not stress' tests/data_operations`
 1. `main`이 #305·#307 등으로 진행했는지 `git fetch` 후 base를 재확인하고 필요하면 rebase한다(공개 history가 아직 없을 때만).
-1. 사용자 확인 필요 항목을 I1 PR 설명에 올린다: `pytest-benchmark` dependency 추가, `benchmark` marker와 CI 식 변경.
 1. 시작 파일: [pyproject.toml](../../pyproject.toml), [run_checks.py](../../scripts/ci/run_checks.py), [test_ci_pytest.py](../../tests/scripts/ci/test_ci_pytest.py), [testing.md](../../docs/development/testing.md).
 
 ### Session Environment Constraints
 
 - 이 worktree의 `.git`은 sandbox 밖 `~/workspaces/hmda-data-reliability/.git/worktrees/...`를 가리켜 git과 GitHub read-only 조회(`gh issue view`)는 승인된 sandbox 밖 실행으로 수행했다. repo 파일 편집·조회는 sandbox 안에서 가능했다.
-- pytest·duckdb 실행 근거는 없다. 근거 14의 pytest-benchmark 세부와 N=50,000의 실행 시간 가정은 **미검증**이다.
+- 별도 timing-only runtime 실험 및 `pytest`/`duckdb` 실행은 이번 준비 단계에서 수행하지 않았으며 I1 pending으로 남긴다(N=50,000 실행 시간 가정 포함 미검증).
 
 ## References
 
