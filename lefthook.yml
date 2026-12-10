@@ -42,13 +42,13 @@ pre-push:
       run: uv run --no-sync ruff check {push_files} && uv run --no-sync ruff format --check {push_files}
     pytest-affected:
       glob: "**/*.py"
-      run: uv run --no-sync pytest --testmon --testmon-forceselect
+      run: sh scripts/without-git-local-env.sh uv run --no-sync pytest --testmon --testmon-forceselect
     pytest-dbt:
       glob:
         - "dbt/**/*.sql"
         - "dbt/**/*.yml"
         - "dbt/**/*.yaml"
-      run: uv run --no-sync pytest tests/dbt
+      run: sh scripts/without-git-local-env.sh uv run --no-sync pytest tests/dbt
     toml-check:
       glob: "**/*.toml"
       run: uv run --no-sync python scripts/tombi.py format --check {push_files} && uv run --no-sync python scripts/tombi.py lint {push_files}
