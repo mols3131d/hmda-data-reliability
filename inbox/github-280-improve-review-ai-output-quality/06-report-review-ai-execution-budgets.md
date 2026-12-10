@@ -6,7 +6,7 @@ description: 단계별 검토의 환경 설정, 시간 예산과 실패 기록 �
 
 # Review AI Execution Budgets
 
-기준 commit `fa0645055db03d5f5a416e19f992400ad2b4a65f` 이후 연결·읽기 대기, 단계·전체 예산을 분리했다. 설정 정본은 [환경 예제](../../.env.example)와 [운영 안내](../../docs/development/review-ai-prompts.md#timeouts-and-execution-budgets), 요구사항은 [OpenSpec](../../openspec/specs/reliability-agentic-review/spec.md#requirement-staged-execution-time-budgets)이 소유한다.
+기준 commit `fa0645055db03d5f5a416e19f992400ad2b4a65f` 이후 연결·읽기 대기, 단계·전체 예산을 분리했다. 설정 정본은 [환경 예제](../../.env.example)와 [운영 안내](../../docs/development/review-ai-prompts.md#timeouts-and-execution-budgets), 요구사항은 [OpenSpec](../../openspec/changes/archive/2026-12-10-review-ai-budget-staged-execution/specs/reliability-agentic-review/spec.md#requirement-staged-execution-time-budgets)이 소유한다.
 
 ## Local Configuration
 
