@@ -23,7 +23,7 @@ Rulesync가 GitHub API 요청 한도에 걸리면 `gh auth login`으로 인증�
 | --- | --- |
 | `setup` | 잠긴 환경을 복원하고 Lefthook과 공유 OpenSpec 스킬을 설치한다. |
 | `sync` | 잠긴 mise 도구, Python 환경과 프로젝트 Rulesync 자산을 복원한다. |
-| `upgrade` | mise 잠금과 uv의 개발 도구 그룹을 갱신하고, Rulesync 소스와 OpenSpec 프로젝트 스킬을 갱신한다. |
+| `upgrade` | mise 잠금, Python 패치 릴리스와 uv의 개발 도구 그룹을 갱신하고, Rulesync 소스와 OpenSpec 프로젝트 스킬을 갱신한다. |
 | `format` | Ruff, Biome, Tombi와 rumdl로 Python·JSON·TOML과 유지보수 Markdown을 포맷한다. |
 | `lint` | Ruff·ty, Biome·Tombi, Markdown과 GitHub Actions를 검사한다. |
 | `test` | 프로젝트의 기본 pytest suite를 실행한다. 예를 들어 `mise run test -- tests/scripts`로 범위를 지정할 수 있다. |

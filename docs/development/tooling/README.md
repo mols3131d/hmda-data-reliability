@@ -34,15 +34,15 @@ uv는 Python 버전, 가상 환경, Python 의존성과 Ruff·ty·pytest 같은 
 
 | Tracking | Tools | Update rule |
 | --- | --- | --- |
-| Major | Node LTS, Biome, pytest와 일반 pytest 플러그인, mypy, python-dotenv | 현재 메이저 안에서 갱신한다. |
-| Minor | Ruff, Tach, OpenTelemetry, pytest-opentelemetry, uv build backend | 현재 마이너의 패치만 받는다. OpenTelemetry API·SDK와 pytest 추적 검증은 함께 확인한다. |
-| Exact | ty, rumdl, Lefthook, CI의 uv·zizmor·actionlint, Rulesync·OpenSpec | 출력, 실행 계약 또는 CI 판정이 달라질 수 있으므로 새 릴리스를 명시적으로 선택한다. OpenSpec은 실행과 strict 검증 버전을 구분한다. |
-| Latest | Hypothesis | 갱신 시 최신 호환 안정 버전을 선택한다. CI와 일반 작업에서는 잠긴 버전을 사용한다. |
-| Major candidate | Tombi 1 | 같은 메이저의 배포를 검토하고 확인한 버전을 고정한다. |
+| Latest | Hypothesis, zizmor | 갱신 시 최신 호환 안정 버전을 선택한다. |
+| LTS | Node.js | `lts`로 최신 LTS 릴리스를 선택한다. 새 LTS 메이저는 잠금 갱신 시 반영한다. |
+| Major | Biome, pytest와 일반 pytest 플러그인, mypy, python-dotenv | 현재 메이저 안에서 갱신한다. |
+| Minor | Python, Lefthook, rumdl, Ruff, Tach, OpenTelemetry, pytest-opentelemetry, uv build backend | 현재 마이너의 패치만 받는다. OpenTelemetry API·SDK와 pytest 추적 검증은 함께 확인한다. |
+| Exact | ty, actionlint, Tombi, Rulesync·OpenSpec, CI의 uv·mise·GitHub Actions | 갱신할 릴리스를 명시적으로 선택한다. OpenSpec은 실행과 strict 검증 버전을 구분하고 GitHub Actions는 전체 커밋 SHA로 고정한다. |
 
-Python 도구를 갱신할 때는 `uv lock --upgrade-package <tool>`을 사용하고 잠금 파일과 관련 검증을 함께 확인한다. 도구가 범위를 벗어나면 설정 변경을 별도로 검토한다.
+버전 범위는 [mise.toml](../../../mise.toml), [pyproject.toml](../../../pyproject.toml), [.python-version](../../../.python-version)과 [CI Lite](../../../.github/workflows/ci-lite.yml)에 선언한다. `mise run upgrade`로 mise 도구, Python 패치 릴리스와 uv 개발 그룹을 함께 갱신한다.
 
-Python 이외 도구를 갱신할 때는 [mise.toml](../../../mise.toml)의 요청을 확인하고 `mise lock --bump --platform linux-x64,macos-arm64,windows-x64 <tool>`로 해당 도구를 갱신한다. `mise.lock`과 `.mise/locks/`의 npm 의존성 그래프를 함께 커밋한다. 일반 복원에는 `mise install --locked`를 사용한다.
+개별 도구는 `uv lock --upgrade-package <tool>` 또는 `mise lock --bump <tool>`로 갱신한다. `mise.lock`과 `.mise/locks/`의 npm 의존성 그래프를 함께 커밋한다. 일반 복원에는 `mise run sync`를 사용한다.
 
 ## Guides
 

@@ -106,14 +106,16 @@ def test_zizmor_workflow_command_preserves_flags_and_failure(
 def test_checkout_and_uv_actions_are_sha_pinned(
     workflow_steps: dict[str, dict[str, object]],
 ) -> None:
-    assert workflow_steps["Checkout prospective merge"]["uses"] == (
-        "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd"
+    assert re.fullmatch(
+        r"actions/checkout@[0-9a-f]{40}",
+        str(workflow_steps["Checkout prospective merge"]["uses"]),
     )
     checkout_options = workflow_steps["Checkout prospective merge"]["with"]
     assert isinstance(checkout_options, dict)
     assert checkout_options["persist-credentials"] is False
-    assert workflow_steps["Set up uv"]["uses"] == (
-        "astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9"
+    assert re.fullmatch(
+        r"astral-sh/setup-uv@[0-9a-f]{40}",
+        str(workflow_steps["Set up uv"]["uses"]),
     )
 
 
@@ -189,7 +191,10 @@ def test_mise_config_and_lock_select_locked_tool_restore(
     step = workflow_steps["Set up mise"]
     assert "steps.scope.outputs.mise == 'true'" in str(step["if"])
     assert re.fullmatch(r"jdx/mise-action@[0-9a-f]{40}", str(step["uses"]))
-    assert step["with"] == {"version": "2026.12.2", "install_args": "--locked"}
+    options = step["with"]
+    assert isinstance(options, dict)
+    assert re.fullmatch(r"\d{4}\.\d+\.\d+", str(options["version"]))
+    assert options["install_args"] == "--locked"
 
 
 def test_workflow_classifier_writes_scope_outputs(
