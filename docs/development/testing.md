@@ -143,6 +143,27 @@ uv run pytest -m "not integration and not memory and not stress and not benchmar
 
 CLI의 `-m`은 `addopts`의 기본 marker 식 전체를 대체한다. 일반 정확성 검사에서 `-m`을 지정할 때는 `not memory and not stress and not benchmark`를 같은 식에 포함한다. Timing 측정 시에는 `xdist`를 끄고(`-n 0`) `--benchmark-disable`을 사용하지 않는다.
 
+### W0 Data Lake Benchmarks
+
+W0는 고정 seed 17로 생성한 2025년 HMDA 합성 Parquet 50,000행을 사용한다. 같은 호스트에서 LLM 추론과 다른 고부하 작업이 없는 시점에 직렬로 측정한다.
+
+```bash
+uv run --locked pytest -m benchmark -n 0 tests/data_operations/benchmark --benchmark-disable
+mkdir -p artifacts/benchmarks
+uv run --locked pytest -m benchmark -n 0 tests/data_operations/benchmark \
+  --benchmark-json="artifacts/benchmarks/$(git rev-parse --short HEAD).json"
+```
+
+첫 명령은 workload마다 실제 API와 정답 검증을 한 번 실행하는 smoke 검사다. 두 번째 명령은 workload마다 워밍업 1회와 측정 5회를 실행한다. 시작 전 시스템 캐시를 비우지 않는다.
+
+| Workload | 라운드 시작 상태 | 측정 범위 |
+| --- | --- | --- |
+| 신규 적재 / 같은 파티션 교체 | 빈 DuckDB 경로 / 같은 W0 파티션을 적재한 DuckDB | `load_raw_data` 전체 |
+| 파티션 프로파일 | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | 읽기 전용 연결 열기·닫기와 `create_profile_snapshot` |
+| 품질 게이트 | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | 전체 Bronze 파티션을 검사하는 `evaluate_quality_gate` 정상 경로 |
+
+Parquet 생성, DB 초기화, 결과 검증과 임시 파일 삭제는 측정 밖에서 수행한다. 프로파일과 품질 게이트는 고정 관측 시각을 사용하고 종료 시 Bronze 집계와 content identity를 확인한다. 게이트 오라클은 별도의 미측정 호출에서 같은 임시 DB의 `loan_amount`를 NULL로 바꿔 `null_spike(loan_amount)` 차단도 확인한다.
+
 ### Rerun And Debug
 
 직전 실패만 다시 실행하려면 다음 command를 사용한다.
