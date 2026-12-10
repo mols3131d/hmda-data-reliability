@@ -4,7 +4,7 @@
 
 ## Activation
 
-호출자, workflow 또는 applicable guidance가 handoff를 요구하거나 현재 작업이 실제로 다른 주체에게 이관될 때 적용한다. Handoff 자체가 Inbox artifact 생성을 요구하지는 않는다. Repository-backed persistence가 별도로 요구되면 [Durable Artifacts](durable-artifacts.md)를 함께 적용한다.
+호출자, workflow 또는 applicable guidance가 handoff를 요구하거나 현재 작업이 실제로 다른 주체에게 이관될 때 적용한다. GitHub Issue나 PR에서 이어지는 공개 인계·checkpoint는 [인계 댓글 템플릿](../../.github/templates/issue-handoff-comment.md)을 우선 사용하며, 비공개 개인 Project의 내부 상태·일정·우선순위·Draft 메모는 공개 댓글이나 `inbox/`에 복제하지 않는다. Handoff 자체가 Inbox artifact 생성을 요구하지는 않는다. Repository-backed persistence가 별도로 요구되면 [Durable Artifacts](durable-artifacts.md)를 함께 적용한다.
 
 ## Contract
 

@@ -1,8 +1,8 @@
-(*Keep Summary, Goal, Tasks, Checklist, and Boundaries as the five required H2 sections, in order. Split a long H2 into descriptive H3 subsections when distinct topics or workstreams make it easier to scan; otherwise omit H3. Keep the three fixed Checklist H3 groups. Remove unused optional sections, empty headings, placeholders, and writing guidance before submitting.*)
+(*Keep Summary, Goal, Tasks, Checklist, and Boundaries as the five required H2 sections, in order. Split a long H2 into descriptive H3 subsections when distinct topics or workstreams make it easier to scan; otherwise omit H3. Keep the three fixed Checklist H3 groups. Remove unused optional sections, empty headings, placeholders, and writing guidance before submitting. Never copy private Project fields, schedules, or internal draft notes into a public PR.*)
 
 ## Summary
 
-(*Summarize the outcome; link a related Issue or task when one exists.*)
+(*Summarize the outcome and link the owning Issue with `Closes #<number>` or `Refs #<number>`; avoid copying Issue acceptance criteria or Inbox working logs.*)
 
 ## Goal
 
