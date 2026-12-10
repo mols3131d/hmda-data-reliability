@@ -36,7 +36,7 @@ uv는 Python 버전, 가상 환경, Python 의존성과 Ruff·ty·pytest 같은 
 | --- | --- | --- |
 | Latest | Hypothesis, zizmor | 갱신 시 최신 호환 안정 버전을 선택한다. |
 | LTS | Node.js | `lts`로 최신 LTS 릴리스를 선택한다. 새 LTS 메이저는 잠금 갱신 시 반영한다. |
-| Major | actionlint, Biome, Tombi, OpenSpec, Rulesync, pytest와 일반 pytest 플러그인, mypy, python-dotenv | 현재 메이저 안에서 갱신한다. OpenSpec 실행은 2.x, strict 검증은 1.x를 추종한다. |
+| Major | actionlint, Biome, Tombi, OpenSpec, Rulesync, pytest와 일반 pytest 플러그인, mypy, python-dotenv | 현재 메이저 안에서 갱신한다. |
 | Minor | Python, Lefthook, rumdl, Ruff, Tach, OpenTelemetry, pytest-opentelemetry, uv build backend | 현재 마이너의 패치만 받는다. OpenTelemetry API·SDK와 pytest 추적 검증은 함께 확인한다. |
 | Exact | ty, CI의 uv·mise·GitHub Actions | 갱신할 릴리스를 명시적으로 선택한다. GitHub Actions는 전체 커밋 SHA로 고정한다. |
 

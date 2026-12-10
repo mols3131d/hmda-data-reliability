@@ -16,8 +16,8 @@ OpenSpec의 일반 workflow, slash command와 CLI reference는 [OpenSpec 공식 
 
 - [`openspec/config.yaml`](../../../openspec/config.yaml)은 사용할 schema와 repository-specific context/rule을 소유하며 `spec-driven-tdd` schema를 선택한다.
 - Project-local `spec-driven-tdd` workflow/schema contract는 [`openspec/schemas/spec-driven-tdd/`](../../../openspec/schemas/spec-driven-tdd/)가 소유한다.
-- [`mise.toml`](../../../mise.toml)과 mise 잠금 파일이 OpenSpec 버전을 소유한다. `mise run setup`은 실행용 2.x로 공유 `.agents/skills`에 프로젝트 스킬을 생성한다. `mise run upgrade`는 `skillsScope: project`로 스킬을 갱신한다. 두 태스크는 OpenSpec에 별도 Codex 경로를 전달해 사용자 프롬프트를 보존한다.
-- CI와 pre-push는 strict 명세 검증에 mise가 잠근 OpenSpec 1.x를 명시적으로 사용한다.
+- 프로젝트는 [`mise.toml`](../../../mise.toml)에서 OpenSpec 2.x를 추종한다. `mise run setup`은 공유 `.agents/skills`에 프로젝트 스킬을 생성한다. `mise run upgrade`는 `skillsScope: project`로 스킬을 갱신한다. 두 태스크는 OpenSpec에 별도 Codex 경로를 전달해 사용자 프롬프트를 보존한다.
+- CI와 pre-push도 같은 잠긴 OpenSpec 버전으로 strict 명세 검증을 실행한다.
 
 Bootstrap의 OpenSpec step은 installed instruction/integration surface를 refresh하는 경로다. Project-local config와 schema의 source ownership을 대체하지 않는다.
 

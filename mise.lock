@@ -94,12 +94,6 @@ aube = { path = ".mise/locks/npm-fission-ai-openspec/2.3.0", digest = "sha256:02
 backend = "npm:@fission-ai/openspec"
 specifiers = ["2"]
 
-[[tools."npm:@fission-ai/openspec"]]
-version = "1.17.0"
-aube = { path = ".mise/locks/npm-fission-ai-openspec/1.17.0", digest = "sha256:94e1502ab15db9306f513948d48cb5462c298a8d59e023dd8ed96289c7aafb98" }
-backend = "npm:@fission-ai/openspec"
-specifiers = ["1"]
-
 [[tools."npm:rulesync"]]
 version = "45.0.0"
 aube = { path = ".mise/locks/npm-rulesync/45.0.0", digest = "sha256:cb940e8bec51aa4105a99bf1c9965553a8eab55c41eef7ae24d1c6d946009084" }

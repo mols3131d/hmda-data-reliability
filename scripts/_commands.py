@@ -38,17 +38,4 @@ def run_mise_command(args: Sequence[str], *, cwd: Path) -> int:
 
 def run_mise(tool: str, args: Sequence[str], *, cwd: Path) -> int:
     """Execute the project's locked version of a non-Python tool."""
-    if tool == "openspec-strict":
-        return run_mise_command(
-            [
-                "exec",
-                "--locked",
-                "npm:@fission-ai/openspec@1",
-                "--",
-                "openspec",
-                "validate",
-                *args,
-            ],
-            cwd=cwd,
-        )
     return run_mise_command(["exec", "--locked", "--", tool, *args], cwd=cwd)

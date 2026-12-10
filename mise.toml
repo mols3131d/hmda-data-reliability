@@ -14,7 +14,7 @@ zizmor = "latest"
 actionlint = "1"
 biome = "2"
 tombi = "1"
-"npm:@fission-ai/openspec" = ["2", "1"]
+"npm:@fission-ai/openspec" = "2"
 "npm:rulesync" = "45"
 
 # Minor

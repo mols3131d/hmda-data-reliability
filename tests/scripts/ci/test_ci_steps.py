@@ -391,15 +391,7 @@ def test_openspec_target_modes(
     proc = run_step("openspec", repo, tool_env, **selection)
 
     assert proc.returncode == 0, proc.stderr
-    prefix = [
-        "mise",
-        "exec",
-        "--locked",
-        "npm:@fission-ai/openspec@1",
-        "--",
-        "openspec",
-        "validate",
-    ]
+    prefix = ["mise", "exec", "--locked", "--", "openspec", "validate"]
     assert tool_calls(tool_env) == [prefix + args for args in expected]
 
 

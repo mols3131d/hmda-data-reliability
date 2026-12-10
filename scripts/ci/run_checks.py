@@ -54,15 +54,7 @@ def python() -> None:
 
 
 def openspec() -> None:
-    validate = [
-        "mise",
-        "exec",
-        "--locked",
-        "npm:@fission-ai/openspec@1",
-        "--",
-        "openspec",
-        "validate",
-    ]
+    validate = ["mise", "exec", "--locked", "--", "openspec", "validate"]
     if os.environ.get("BULK", "false") == "true":
         run([*validate, "--all", "--strict"])
         return
