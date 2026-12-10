@@ -632,12 +632,13 @@ def test_replay_diverged_target_requests_new_validation_and_approval(
     original_recovery = volume_drop.execute_approved_backfill
     recovery_count = 0
 
-    def diverge_after_first_recovery(connection, recovery_request):
+    def diverge_after_first_recovery(target, recovery_request):
         nonlocal recovery_count
         recovery_count += 1
-        recovery = original_recovery(connection, recovery_request)
+        recovery = original_recovery(target, recovery_request)
         if recovery_count == 1:
-            connection.execute("UPDATE raw.hmda_loans SET income = income + 1")
+            with volume_drop.DuckDBConnectionManager(target) as conn:
+                conn.execute("UPDATE raw.hmda_loans SET income = income + 1")
         return recovery
 
     monkeypatch.setattr(

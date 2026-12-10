@@ -35,13 +35,12 @@ def test_request_from_environment_applies_pipeline_overrides() -> None:
         {
             "HMDA_RELIABILITY_DUCKDB_PATH": "scratch/test.duckdb",
             "HMDA_RELIABILITY_SOURCE_ROOT": "scratch/hmda",
-            "HMDA_RELIABILITY_SOURCE_YEAR": "2024",
         }
     )
 
     assert request.database_path == Path("scratch/test.duckdb")
     assert request.source_root == Path("scratch/hmda")
-    assert request.source_year == 2024
+    assert request.source_year == 2025
 
 
 @pytest.mark.unit
@@ -52,13 +51,15 @@ def test_request_from_environment_preserves_local_defaults() -> None:
 
 
 @pytest.mark.unit
-def test_request_from_environment_rejects_invalid_source_year() -> None:
-    """정수가 아닌 source year는 request validation error로 노출한다."""
+@pytest.mark.parametrize("raw_year", ["2024", "next"])
+def test_request_from_environment_ignores_source_year_env(raw_year: str) -> None:
+    """HMDA_RELIABILITY_SOURCE_YEAR 환경변수는 무시하고 기본값을 유지한다."""
 
-    with pytest.raises(ValueError, match="source_year"):
-        data_operation_request_from_environment(
-            {"HMDA_RELIABILITY_SOURCE_YEAR": "next"}
-        )
+    request = data_operation_request_from_environment(
+        {"HMDA_RELIABILITY_SOURCE_YEAR": raw_year}
+    )
+
+    assert request.source_year == 2025
 
 
 @pytest.mark.unit
