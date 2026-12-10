@@ -10,7 +10,7 @@ tags:
 
 # Review AI Live Validation Progress
 
-기존 실행 도구는 합성 사례를 실제 모델로 검증하지만 `scripts/`에 분리되어 있었고 모델 응답을 기다리는 동안 진행 상황을 표시하지 않았다. 실행 진입점을 [evaluation/live.py](../../src/hmda_reliability/review_ai/evaluation/live.py)로 옮겨 Review AI 평가 영역이 소유하게 했다. 이전 script와 호환 wrapper는 제거했다.
+기존 실행 도구는 합성 사례를 실제 모델로 검증하지만 `scripts/`에 분리되어 있었고 모델 응답을 기다리는 동안 진행 상황을 표시하지 않았다. 실행 진입점을 [evaluation/live.py](https://github.com/mols3131d/hmda-data-reliability/blob/1d03c5397bd75422cfd94b6d2ce7d67d682e7565/src/hmda_reliability/review_ai/evaluation/live.py)로 옮겨 Review AI 평가 영역이 소유하게 했다. 이전 script와 호환 wrapper는 제거했다.
 
 ## Run And Read
 

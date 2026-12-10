@@ -21,7 +21,7 @@ description: 버전별 레거시 지원을 제거하고 현재 한국어 단계 
 
 모델은 JSON을 작성하지 않는다. 원본 사례·이전 assistant 답변을 다음 호출에 함께 전달하고, 코드는 입력의 식별자·수치와 고정 단계 ID·순서·반환된 텍스트만 JSON으로 결합한다. `completed`는 수집·저장 완료이며 자연어의 정확성이나 사람 승인을 뜻하지 않는다.
 
-현재 [Markdown 모듈](../../src/hmda_reliability/review_ai/prompt/)과 [단계 조립기](../../src/hmda_reliability/review_ai/staged/prompt.py)를 사용한다. Workflow identity `staged-v1`과 prompt digest는 출처 기록용이다.
+현재 [Markdown 모듈](https://github.com/mols3131d/hmda-data-reliability/tree/24b5f26833121de853ce0787c0bb67c3ad25673d/src/hmda_reliability/review_ai/prompt)과 [단계 조립기](https://github.com/mols3131d/hmda-data-reliability/blob/24b5f26833121de853ce0787c0bb67c3ad25673d/src/hmda_reliability/review_ai/staged/prompt.py)를 사용한다. Workflow identity `staged-v1`과 prompt digest는 출처 기록용이다.
 
 ## Removed Support
 

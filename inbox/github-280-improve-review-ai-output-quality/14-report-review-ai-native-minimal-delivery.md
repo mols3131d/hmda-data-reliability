@@ -18,8 +18,8 @@ tags:
 | Area | Current implementation |
 | --- | --- |
 | Prompt | Native text composition과 history placeholder를 가진 chat prompt 세 개. `production` 기본 label·실제 version·compiled digest 보존 |
-| Setup | [setup.py](../../src/hmda_reliability/review_ai/evaluation/setup.py)에서 한국어 Markdown seed·합성 Dataset을 명시적으로 최초 등록 |
-| Experiment | [experiment.py](../../src/hmda_reliability/review_ai/evaluation/experiment.py)에서 `get_client()` → `get_dataset()` → `dataset.run_experiment(task=...)` → native `format()` |
+| Setup | [setup.py](https://github.com/mols3131d/hmda-data-reliability/blob/061a2f6435879d466dda329c14b8232d03e95b7d/src/hmda_reliability/review_ai/evaluation/setup.py)에서 한국어 Markdown seed·합성 Dataset을 명시적으로 최초 등록 |
+| Experiment | [experiment.py](https://github.com/mols3131d/hmda-data-reliability/blob/061a2f6435879d466dda329c14b8232d03e95b7d/src/hmda_reliability/review_ai/evaluation/experiment.py)에서 `get_client()` → `get_dataset()` → `dataset.run_experiment(task=...)` → native `format()` |
 | Model calls | 실제 호출 구간의 native generation에 prompt·model·전체 허용 메시지·저장된 원문·usage 연결 |
 | Human evaluation | UI의 Score Config·Annotation Queue·compare. 별도 점수 조회·완비 gate·합계·비교 저장 모델 제거 |
 | Configuration | 기본 SDK 4.15.6·표준 `LANGFUSE_*`·`OPENAI_BASE_URL`·`OPENAI_API_KEY`. 실험 모델·token·읽기 timeout은 첫 prompt config |

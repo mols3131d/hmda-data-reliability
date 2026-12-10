@@ -25,10 +25,10 @@ tags:
 
 | 영역 | 변경 |
 | --- | --- |
-| 실행 | [experiment](../../src/hmda_reliability/review_ai/evaluation/experiment.py)이 두 opt-in을 확인하고 합성 사례 3건을 기존 세 단계 함수로 직렬 실행 |
+| 실행 | [experiment](https://github.com/mols3131d/hmda-data-reliability/blob/b77766aa6313afe306d31dd8a6be31e878548259/src/hmda_reliability/review_ai/evaluation/experiment.py)이 두 opt-in을 확인하고 합성 사례 3건을 기존 세 단계 함수로 직렬 실행 |
 | Native 기능 | SDK 4.15.6 Dataset snapshot·experiment task·다섯 categorical Score Config·Annotation Queue·별도 채택 의견 Config 사용 |
 | 입력 경계 | 고정 사례 자료만 모델에 전달; 검토자 oracle·기대값·controls는 history에서 제외 |
-| IO 연결 | [adapter](../../src/hmda_reliability/review_ai/evaluation/native_sdk.py)가 로컬 manifest·checkpoint·raw·collection을 재검증한 뒤 허용된 input/output만 전송 |
+| IO 연결 | [adapter](https://github.com/mols3131d/hmda-data-reliability/blob/b77766aa6313afe306d31dd8a6be31e878548259/src/hmda_reliability/review_ai/evaluation/native_sdk.py)가 로컬 manifest·checkpoint·raw·collection을 재검증한 뒤 허용된 input/output만 전송 |
 | 원격 실패 | SDK를 별도 프로세스에서 실행해 시작·사례 사이·flush 대기를 제한; 완료한 core 결과와 로컬 파일 보존 |
 | 사람 평가 조회 | `--check`가 실제 원격 관측과 로컬 workflow/output digest를 대조하고 작성자·source·시각·Config·다섯 점수·사유 확인 |
 | 비교 | 같은 사례 payload·Config snapshot의 양쪽 실제 revision/run/output을 연결; 사람의 별도 categorical 의견과 사유 확인 |
