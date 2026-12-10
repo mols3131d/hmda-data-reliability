@@ -18,7 +18,7 @@ status: in-progress
 - PR: [#280](https://github.com/mols3131d/hmda-data-reliability/pull/280), branch `agent/feat/improve-review-ai-output-quality`, Draft 유지.
 - Remote base: `1794d3dc3473d63c1b2b686e96279471e0904f87`; 시작 head: `425466daf95993bd182a81931f04184556681343`.
 - 구현·검증 기준: `4d5c0f9cb253bd07b3f2619af6f64e375c71a0da`. 이 보고서 이후 문서 commit은 해당 코드 검증과 구별한다. 최종 head 및 CI는 PR의 현재 상태를 확인한다.
-- 기존 두 evaluation/Langfuse Change는 로컬 구현 task가 완료된 별도 owner다. 이번 변경은 [review-ai-ground-output-explanations](../../openspec/changes/review-ai-ground-output-explanations/proposal.md)의 3개 로컬 구현 결과를 소유한다.
+- 기존 두 evaluation/Langfuse Change는 로컬 구현 task가 완료된 별도 owner다. 이번 변경은 [review-ai-ground-output-explanations](../../openspec/changes/archive/2026-12-10-review-ai-ground-output-explanations/proposal.md)의 3개 로컬 구현 결과를 소유한다.
 
 ## Result and Evidence Boundary
 

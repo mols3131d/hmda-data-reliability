@@ -61,4 +61,4 @@ uv run --env-file .env python -m hmda_reliability.review_ai.evaluation.live
 - Ruff·format·ty·Tach·Markdown·Inbox·diff와 문서 Mermaid syntax/preview가 통과했다. OpenSpec strict는 **30 passed, 0 failed**다. 완료된 이전 Change 2개는 정본을 재적용하지 않고 원문 그대로 archive했다.
 - 실제 모델 생성과 현재 commit의 hosted CI는 재검증하지 않았다. 합성 control의 평가 점수는 사람의 실제 판정으로 취급하지 않는다.
 
-요구사항은 [Prompt Spec](../../openspec/specs/review-ai-prompt-engineering/spec.md), 실행 경계는 [Review Spec](../../openspec/specs/reliability-agentic-review/spec.md), 사용법은 [개발 가이드](../../docs/development/review-ai-prompts.md), 작업 근거는 [Change Tasks](../../openspec/changes/review-ai-unify-current-prompt/tasks.md)가 소유한다.
+요구사항은 [Prompt Spec](../../openspec/specs/review-ai-prompt-engineering/spec.md), 실행 경계는 [Review Spec](../../openspec/specs/reliability-agentic-review/spec.md), 사용법은 [개발 가이드](../../docs/development/review-ai-prompts.md), 작업 근거는 [Change Tasks](../../openspec/changes/archive/2026-12-10-review-ai-unify-current-prompt/tasks.md)가 소유한다.

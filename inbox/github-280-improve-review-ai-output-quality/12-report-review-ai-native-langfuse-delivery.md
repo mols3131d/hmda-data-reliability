@@ -19,7 +19,7 @@ tags:
 - 시작 revision: `33e1a45366ca35596fe09be64d38d78c19a1e971`.
 - 구현 revision: `b77766aa6313afe306d31dd8a6be31e878548259`. 이 보고서의 후속 커밋은 검증 기록만 갱신한다. 아래 로컬 증거와 원격·사람 평가의 미검증 범위를 구분한다.
 - 확인한 원격 main: `017e6c2ca30c9a439dc8c72fb34a7aba9dc39d0b`. 이 기준의 prospective merge/CI 성공은 확인하지 않았다.
-- 계획: [Langfuse Evaluation Plan](11-plan-review-ai-langfuse-evaluation.md). 요구사항·설계·로컬 완료 조건은 [OpenSpec Change](../../openspec/changes/review-ai-native-langfuse-evaluation/)에 반영했다.
+- 계획: [Langfuse Evaluation Plan](11-plan-review-ai-langfuse-evaluation.md). 요구사항·설계·로컬 완료 조건은 [OpenSpec Change](../../openspec/changes/archive/2026-12-10-review-ai-native-langfuse-evaluation/)에 반영했다.
 
 ## Implementation
 

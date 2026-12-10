@@ -15,7 +15,7 @@ status: in-progress
 
 Review AI의 **schema 통과와 실제 출력 품질을 구분**하고, 수치 정확성·입력 충실성·추가 검토 가치를 대표 사례에서 검증한다. 확인된 결함만 최소한으로 수정하며 개선이 입증되지 않으면 후보를 채택하지 않는다.
 
-이 문서는 착수 계획이다. 선택 가능한 v3 후보와 독립 품질 corpus의 로컬 구현은 [OpenSpec Change](../../openspec/changes/review-ai-ground-output-explanations/tasks.md)에서 추적한다. 모델 비교 실행과 사람의 utility 평가는 아직 수행되지 않았다.
+이 문서는 착수 계획이다. 선택 가능한 v3 후보와 독립 품질 corpus의 로컬 구현은 [OpenSpec Change](../../openspec/changes/archive/2026-12-10-review-ai-ground-output-explanations/tasks.md)에서 추적한다. 모델 비교 실행과 사람의 utility 평가는 아직 수행되지 않았다.
 
 ## Starting Point
 

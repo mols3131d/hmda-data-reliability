@@ -15,11 +15,11 @@ tags:
 
 **11번 최종 리뷰 번들([Final Review](11-review-reliability-agentic-final/README.md), [Final Test Design Report](11-review-reliability-agentic-final/report-test-design-final.md))의 후보 6건을 최신 `HEAD`(`800e613e370ee5799aa7dca11080df06e730ead2`)의 코드·정본 명세·기존 테스트와 독립 대조한 결과, 실제 코드·테스트 보강으로 수용할 항목은 3건(P0 2건 + P1 경량 보강 1건)이며 나머지 3건은 보류·제외(`Defer` / `No-op`)로 판정한다.**
 
-수용한 3건은 기존 아키텍처나 공개 API를 넓히지 않고 [Migration Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md)의 기존 소유 과제(Task 2·Task 4) 안에서 RED 재현 → 최소 수정 → GREEN 및 독립 리뷰(`mols-review-dualvantage`) 순서로 처리한다.
+수용한 3건은 기존 아키텍처나 공개 API를 넓히지 않고 [Migration Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md)의 기존 소유 과제(Task 2·Task 4) 안에서 RED 재현 → 최소 수정 → GREEN 및 독립 리뷰(`mols-review-dualvantage`) 순서로 처리한다.
 
 - **Work unit:** PR #284, branch `agent/refactor/evolve-reliability-agentic-architecture`
 - **Baseline HEAD:** `800e613e370ee5799aa7dca11080df06e730ead2` (base `f1de6256cdd1e034f655b2f2ee3997481d0b195c`)
-- **Governing contract:** [Reliability Agentic Review Spec](../../openspec/specs/reliability-agentic-review/spec.md), [Migration Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md)
+- **Governing contract:** [Reliability Agentic Review Spec](../../openspec/specs/reliability-agentic-review/spec.md), [Migration Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md)
 
 ## Candidate Adjudication Matrix
 
@@ -35,7 +35,7 @@ tags:
 ## Execution Sequence (TDD & Verification)
 
 1. **OpenSpec Owning Tasks 재개 (`tasks.md`)**
-   - [Migration Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md)에서 T2/T3의 소유 과제인 **Task 2**와 T1의 소유 과제인 **Task 4**를 일시 재개(`tasks_completed: 5`)하고 각 테스트 조건을 명시한다.
+   - [Migration Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md)에서 T2/T3의 소유 과제인 **Task 2**와 T1의 소유 과제인 **Task 4**를 일시 재개(`tasks_completed: 5`)하고 각 테스트 조건을 명시한다.
 1. **Step 1 — RED 재현 및 테스트 보강**
    - **T1 (`test_investigation_agent.py`)**: 실제 `OpenAI` SDK + `httpx.MockTransport` 경로에서 동일 ID(`"dup_call"` 및 공백 포함 `" dup_call "`)와 서로 다른 유효 `_ProfileArguments` 인자(`{"column":"income"}`, `{}`)를 가진 두 `compare_profiles` 호출을 반환하는 테스트(`test_duplicate_sdk_tool_call_ids_fail_before_dispatch`)를 추가하고 spy handler 호출 횟수를 관찰해 RED를 확인한다.
    - **T2 (`test_execution_service.py`)**: `test_post_mutation_failure_preserves_reconciliation_evidence`를 `(mutation_state, reconciliation_action, expected_status)` 3-튜플로 확장해 `("diverged_after_profile_failure", "request_new_validation_and_approval", "partial")`에서 RED를 확인한다.

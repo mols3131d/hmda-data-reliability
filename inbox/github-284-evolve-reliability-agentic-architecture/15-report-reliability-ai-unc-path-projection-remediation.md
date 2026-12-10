@@ -25,7 +25,7 @@ tags:
 | Baseline HEAD | `6a8ddbf2939b143a623cf6f007ed7251ff7bfb52` |
 | Implementation commit | `481c93470750314bcfc6399b85f5f5599618f81d`, ED25519 서명 검증 성공 |
 | PR base at verification | `f1de6256cdd1e034f655b2f2ee3997481d0b195c` |
-| OpenSpec | [Migration Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md) Task 1 재개 후 완료, `7/7 all_done` |
+| OpenSpec | [Migration Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md) Task 1 재개 후 완료, `7/7 all_done` |
 
 ## Changes
 

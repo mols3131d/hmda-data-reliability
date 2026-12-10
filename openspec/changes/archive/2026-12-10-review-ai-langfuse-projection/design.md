@@ -7,7 +7,7 @@ description: SDK 종료 격리와 합성 입력의 field mapping을 결정한다
 
 ## Technical Delta
 
-현재 입력 계약은 [canonical Spec](../../specs/reliability-agentic-review/spec.md)을 따른다. [delta Spec](specs/reliability-agentic-review/spec.md)은 이 Change가 추가한 요구사항을 기록한다. SDK 4.15.6의 request timeout은 queue join과 전체 shutdown을 제한하지 못하므로 `subprocess.run`의 timeout으로 단기 child 전체를 제한한다. SDK와 private TracerProvider는 child 안에서만 생성한다. Credential은 argv/stdin payload에 넣지 않고 명시적인 child environment로 전달한다. Child는 `LANGFUSE_MEDIA_UPLOAD_ENABLED=false`를 고정해 base64 data URI의 자동 media 변환과 별도 업로드를 막고 digest 대상 output 문자열을 보존한다. SDK log는 노출하지 않는다.
+현재 입력 계약은 [canonical Spec](../../../specs/reliability-agentic-review/spec.md)을 따른다. [delta Spec](specs/reliability-agentic-review/spec.md)은 이 Change가 추가한 요구사항을 기록한다. SDK 4.15.6의 request timeout은 queue join과 전체 shutdown을 제한하지 못하므로 `subprocess.run`의 timeout으로 단기 child 전체를 제한한다. SDK와 private TracerProvider는 child 안에서만 생성한다. Credential은 argv/stdin payload에 넣지 않고 명시적인 child environment로 전달한다. Child는 `LANGFUSE_MEDIA_UPLOAD_ENABLED=false`를 고정해 base64 data URI의 자동 media 변환과 별도 업로드를 막고 digest 대상 output 문자열을 보존한다. SDK log는 노출하지 않는다.
 
 `review_ai.evaluation.langfuse` 모듈이 projection, child 실행과 integration-local completeness를 소유한다. Harness는 provenance 검증 뒤 현재 synthetic input을 다시 canonicalize하여 record와 비교한다. Public core API와 evidence schema는 그대로 둔다. Child는 local invocation file을 다시 읽지 않고 검증된 payload만 stdin으로 받는다.
 

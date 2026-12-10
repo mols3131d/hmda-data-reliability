@@ -52,4 +52,4 @@ uv run --env-file .env python -m hmda_reliability.review_ai.evaluation.live
 - Ruff·format·ty·Tach·IDE 진단이 통과했다. 구조도 Mermaid의 구문 검사와 미리보기도 확인했다.
 - 사람 가이드의 선택 실행 예제도 세 합성 사례·아홉 준비된 provider 응답으로 실행해 JSON과 단계 로그를 확인했다. OpenSpec 전체 strict **31 passed, 0 failed**, Markdown·Inbox·diff 검사가 통과했다.
 
-현재 변경의 실제 모델 품질·사람 점수와 hosted CI 결과는 위 로컬 검증으로 입증하지 않는다. 요구사항은 [Review Spec](../../openspec/specs/reliability-agentic-review/spec.md), 작업 근거는 [Change](../../openspec/changes/review-ai-observe-live-validation/tasks.md), 실행 안내는 [Evaluation Guide](../../docs/development/review-ai-evaluation.md)가 소유한다.
+현재 변경의 실제 모델 품질·사람 점수와 hosted CI 결과는 위 로컬 검증으로 입증하지 않는다. 요구사항은 [Review Spec](../../openspec/specs/reliability-agentic-review/spec.md), 작업 근거는 [Change](../../openspec/changes/archive/2026-12-10-review-ai-observe-live-validation/tasks.md), 실행 안내는 [Evaluation Guide](../../docs/development/review-ai-evaluation.md)가 소유한다.

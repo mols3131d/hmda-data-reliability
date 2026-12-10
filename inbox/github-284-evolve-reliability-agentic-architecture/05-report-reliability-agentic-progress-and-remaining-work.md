@@ -25,7 +25,7 @@ tags:
 | Base | `57cd2bd49aa380273f677719c6b2aa68f49641ee` |
 | Delivery | 위 head 이후 구현·테스트·문서 변경은 로컬 미커밋·미푸시다. 이번 continuation에서 commit·push·PR 상태 변경을 하지 않았다. |
 | Remote CI basis | [CI Lite 실행 42351058184](https://github.com/mols3131d/hmda-data-reliability/actions/runs/42351058184)은 위 head의 과거 성공이다. 현재 dirty 변경의 원격 CI로 재사용하지 않는다. |
-| Implementation tracking | 진행 집계는 [Migration Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md)가 소유한다. 1~5의 구현·회귀를 닫았고 6~7의 실험·통합 근거도 아래에 확보했다. |
+| Implementation tracking | 진행 집계는 [Migration Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md)가 소유한다. 1~5의 구현·회귀를 닫았고 6~7의 실험·통합 근거도 아래에 확보했다. |
 | Exact source state | `src`·`tests`의 `.py`·`.md`·`.json` 221개에서 상대 경로·NUL·파일 bytes·NUL을 정렬 결합한 SHA256은 `7821c600dd6bbbb1e9b2ebfafd3150b2d4343f66fe4e463322635f9cda80552a`다. `__pycache__`는 제외한다. |
 | Assessment | 독립 리뷰의 확정된 현재 범위 결함을 보완하고 재확인했다. 구현 근거와 모델 품질·사람 승인·원격 전달 완료는 분리한다. |
 
@@ -49,7 +49,7 @@ tags:
 | 기준 통합 | 개발환경·도구 변경이 반영된 main을 작업 브랜치에 통합했다. 다른 PR의 개발 도구 변경을 #284 제품 기능으로 집계하지 않는다. | `c3ac46ad`, base `57cd2bd4` |
 | 핵심 구현, 2026-11-07 | Reliability 물리 구조, `reliability_ai`, provider 도구 호출과 조사·실행 서비스를 구현했다. 최초 인계는 W1~W4 완료를 주장했지만 후속 검토에서 이를 그대로 승인하지 않았다. | `0b2ac8c8`, [03 Handoff](03-report-reliability-agentic-refactor-handoff.md) |
 | 검토·결함 보완 | 최초 결함 F1~F6과 재검토 중 확인한 관련 문제를 교정하고 회귀 테스트와 독립 재리뷰를 수행했다. | [04 Review and Remediation](04-review-reliability-agentic-remediation.md) |
-| 조회 연동·전환 계획 | 사건 snapshot profile과 trusted dbt artifact 조회를 연결했다. 기존 정본과 구현의 차이를 해소할 OpenSpec proposal·design·delta spec 2개·tasks를 작성했다. | `1b0bd473`, [Migration Proposal](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/proposal.md) |
+| 조회 연동·전환 계획 | 사건 snapshot profile과 trusted dbt artifact 조회를 연결했다. 기존 정본과 구현의 차이를 해소할 OpenSpec proposal·design·delta spec 2개·tasks를 작성했다. | `1b0bd473`, [Migration Proposal](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/proposal.md) |
 | 전달 | 서명된 최신 커밋을 포함한 로컬 변경을 일반 push로 전달했고 pre-push 검사 및 원격 CI 성공을 확인했다. | head `1b0bd473`, 위 CI 실행 |
 
 ## Implemented Work
@@ -93,7 +93,7 @@ Prompt는 invocation 시작에 읽은 native 객체·실제 version을 고정하
 
 ### Migration Planning and Delivery
 
-[Bounded Investigation Migration](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/proposal.md)의 두 delta를 canonical Spec에 의미 병합하고 Purpose를 갱신했다. Native 사람 평가·baseline 비교와 언어 준수 평가 요구는 유지했다. 구조 검증과 Markdown 검사를 통과했으며 Change는 archive하지 않았다. 선행 구현을 사후 test-first로 집계하지 않고 이번 결함은 실제 RED→focused GREEN과 연결 회귀로 구분했다.
+[Bounded Investigation Migration](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/proposal.md)의 두 delta를 canonical Spec에 의미 병합하고 Purpose를 갱신했다. Native 사람 평가·baseline 비교와 언어 준수 평가 요구는 유지했다. 구조 검증과 Markdown 검사를 통과했으며 Change는 archive하지 않았다. 선행 구현을 사후 test-first로 집계하지 않고 이번 결함은 실제 RED→focused GREEN과 연결 회귀로 구분했다.
 
 커밋·푸시 중 발생한 로컬 SSH 문제는 기존 systemd agent 연결 및 키 등록으로 해결했다. 동일 키의 agent 기반 서명을 유지한 채 push했으며, 키 암호 제거·훅 우회·force-push·Git history 재작성은 하지 않았다. 이는 개발환경 전달 장애 해결이지 제품의 새 기능은 아니다.
 
@@ -158,13 +158,13 @@ Baseline generation 지연은 약 3.34~82.31s, 후보는 2.78~20.06s였다. Base
 1. Native compare에서 세 run의 실패를 포함해 다섯 기준과 한국어 출력·검토 가치를 평가하고, 현 v1 유지 또는 별도 model/Prompt 실험 방향을 결정한다. 후보 v2 채택은 권장하지 않는다. 최종 privacy 보완 후 exact revision 평가가 필요하면 별도 run으로 기록하며 기존 비교를 다시 쓰지 않는다.
 1. 로컬 diff를 검토해 commit·push와 PR 본문 갱신을 승인하고, 새 원격 head/base의 CI 뒤 Ready/merge를 판단한다. 기존 PR 본문은 문서 전용 초기 상태였으며 이번 작업에서 변경하지 않았다. 새 branch·commit·push·Ready·merge·archive는 하지 않았다.
 
-독립 리뷰의 `clear`는 위 exact source 상태와 확정된 현재 범위 결함의 종결에 한정한다. 사람 품질 승인이나 최신 prospective merge의 원격 CI를 대신하지 않는다. RPI는 5/30 substantive review 회차를 사용했으며 사람 평가·전달 판단으로 인계한다. 다음 진행의 정본은 [Migration Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md)다.
+독립 리뷰의 `clear`는 위 exact source 상태와 확정된 현재 범위 결함의 종결에 한정한다. 사람 품질 승인이나 최신 prospective merge의 원격 CI를 대신하지 않는다. RPI는 5/30 substantive review 회차를 사용했으며 사람 평가·전달 판단으로 인계한다. 다음 진행의 정본은 [Migration Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md)다.
 
 ## Reading Guide
 
 - 전체 배경과 원래 완료 목표: [00 Research](00-research-reliability-agentic-boundary-audit.md), [01 Plan](01-plan-reliability-agentic-complete-refactor.md).
 - 최초 구현 인계와 주장 정정: [03 Handoff](03-report-reliability-agentic-refactor-handoff.md).
 - F1~F6 재현·수정·독립 리뷰의 상세 근거: [04 Review](04-review-reliability-agentic-remediation.md).
-- 앞으로의 구현 기준: [Proposal](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/proposal.md), [Design](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/design.md), [Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md).
+- 앞으로의 구현 기준: [Proposal](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/proposal.md), [Design](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/design.md), [Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md).
 
 01·03·04의 과거 상태는 해당 기록 시점의 근거다. 06·07은 continuation 이전 검토·계획이며 현재 코드와 완료 집계를 대신하지 않는다. 이후 head·base·Prompt·Dataset이나 소스가 바뀌면 대응 검증과 독립 리뷰의 freshness를 다시 확인해야 한다.

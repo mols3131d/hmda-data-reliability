@@ -23,7 +23,7 @@ tags:
 | Owning branch | `agent/refactor/evolve-reliability-agentic-architecture` |
 | Baseline HEAD | `84b92c4a7e0abbecf1d1ecf5beeca54efad37c3a` |
 | Change scope | 코드 5개, 테스트 2개, OpenSpec Tasks 1개, 본 작업 보고서 1개 |
-| OpenSpec tracking | [Migration Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md) Task 4 재개 후 완료 재확인 (`7/7 all_done`) |
+| OpenSpec tracking | [Migration Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md) Task 4 재개 후 완료 재확인 (`7/7 all_done`) |
 | Independent review | 2차 `mols-review-dualvantage` 판정 `clear` (Verifier·Challenger 병렬 검증 완료, 확정 후보 0건, 미해결 후보 0건) |
 
 ## Confirmed Defect and Root Cause
