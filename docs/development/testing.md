@@ -30,7 +30,7 @@ tags:
 | domain directory | `uv run pytest tests/data_platform` |
 | 현재 suite 전체 | `uv run pytest` |
 | 이름으로 선택 | `uv run pytest -k "keyword"` |
-| marker로 선택 | `uv run pytest -m unit` |
+| marker로 선택 | `uv run pytest -m "unit and not memory and not stress and not benchmark"` |
 
 실패하면 먼저 원인을 조사한 뒤 같은 범위에서 다시 확인한다.
 
@@ -42,7 +42,7 @@ tags:
 | --- | --- |
 | `--timeout=60` | test 하나가 60초를 넘기면 실패시킨다. |
 | `--strict-markers` | 등록되지 않은 marker를 오류로 처리한다. |
-| `-m 'not memory and not stress'` | 비용이 큰 resource test를 기본 실행에서 제외한다. |
+| `-m 'not memory and not stress and not benchmark'` | 비용이 큰 resource/benchmark test를 기본 실행에서 제외한다. |
 
 병렬 실행과 report 생성은 전역 기본값이 아니다. 넓은 suite에서 실행 시간을 줄일 때 `-n auto`를 명시하고, HTML report가 실제 evidence로 필요할 때만 `--html`을 사용한다.
 
@@ -80,7 +80,7 @@ Git에는 모든 `git pull`을 실행 전에 차단하는 `pre-pull` hook이 없
 - CI workflow와 [`scripts/ci/`](../../scripts/ci/) helper, CI test 변경은 `tests/scripts/ci` 계약 suite를 선택한다. CI 파일이라는 이유만으로 Tach나 domain runtime suite를 선택하지 않으며 source·dependency 변경이 함께 있으면 해당 검증은 독립적으로 유지한다.
 - 패키지 source·resource, dbt SQL/YAML, dependency state, root/shared test와 영향이 불명확한 Python 변경은 전체 non-resource suite를 선택한다. 수동 reverse-consumer 표를 관리하지 않는 대신 실행 범위가 넓어지는 정책이다.
 - Python source, Tach configuration과 dependency state 변경은 [Tach](tooling/tach.md) runtime dependency check와 negative-path regression, source-level AST guard를 실행한다. Tach configuration 단독 변경도 locked environment를 준비한다. Boundary step이 성공한 경우에만 이후 scoped/full non-resource suite에서 AST guard 파일의 재실행을 제외한다. Boundary가 생략되거나 독립 local script에서 성공 근거가 없으면 guard를 유지한다.
-- 전체 또는 선택 범위 모두 `unit`, `component`, `integration`을 유지하고 `memory`, `stress`만 제외한다. Dependency 변경의 전체 suite에 dbt·Airflow runtime smoke도 포함되므로 별도 smoke 단계는 두지 않는다. 전체 검사와 범위 검사가 겹치면 전체 suite를 한 번 실행한다.
+- 전체 또는 선택 범위 모두 `unit`, `component`, `integration`을 유지하고 `memory`, `stress`, `benchmark`만 제외한다. Dependency 변경의 전체 suite에 dbt·Airflow runtime smoke도 포함되므로 별도 smoke 단계는 두지 않는다. 전체 검사와 범위 검사가 겹치면 전체 suite를 한 번 실행한다.
 - 전체 suite 또는 선택된 target이 3개 이상이면 xdist를 사용한다.
 - Domain test 자체의 변경은 해당 test directory만 실행한다. 삭제·rename된 test도 남은 directory 계약을 선택하며, 디렉터리가 사라졌거나 root test 변경이면 전체 suite로 넓힌다.
 - Lefthook 설정 변경은 `lefthook validate`로 configuration을 확인한다.
@@ -124,22 +124,24 @@ uv run --no-sync python scripts/ci/run_checks.py json
 | `component` | 하나의 component를 real local I/O 또는 tool boundary와 함께 검증할 때 |
 | `integration` | 둘 이상의 project component 또는 system을 연결한 behavior를 검증할 때 |
 
-`memory`와 `stress`는 test level을 대체하지 않는 resource marker다. 해당 contract를 검증하는 test의 primary level marker와 함께 사용할 수 있다.
+`memory`, `stress`, `benchmark`는 test level을 대체하지 않는 opt-in 실행/resource marker다. 해당 contract를 검증하는 test의 primary level marker와 함께 사용할 수 있다.
 
 | Marker | Usage |
 | --- | --- |
 | `memory` | 대표 input에서 process memory-budget contract를 검증할 때 |
 | `stress` | 의도적으로 고비용인 worst-case resource behavior를 검증할 때 |
+| `benchmark` | `pytest-benchmark` 기반 opt-in 성능 측정을 실행할 때 |
 
 ```bash
-uv run pytest -m unit
-uv run pytest -m integration
+uv run pytest -m "unit and not memory and not stress and not benchmark"
+uv run pytest -m "integration and not memory and not stress and not benchmark"
 uv run pytest -m memory
 uv run pytest -m stress
-uv run pytest -m "not integration"
+uv run pytest -m benchmark -n 0
+uv run pytest -m "not integration and not memory and not stress and not benchmark"
 ```
 
-`memory`와 `stress`는 기본 filter에서 제외되므로 의도적으로 marker를 지정해야 한다.
+CLI의 `-m`은 `addopts`의 기본 marker 식 전체를 대체한다. 일반 정확성 검사에서 `-m`을 지정할 때는 `not memory and not stress and not benchmark`를 같은 식에 포함한다. Timing 측정 시에는 `xdist`를 끄고(`-n 0`) `--benchmark-disable`을 사용하지 않는다.
 
 ### Rerun And Debug
 

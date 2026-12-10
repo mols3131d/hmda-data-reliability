@@ -25,14 +25,17 @@ PYTEST_COMMAND = [
 @pytest.mark.parametrize(
     ("selection", "expected"),
     [
-        ({"TARGETS": "tests/one"}, ["-m", "not memory and not stress", "tests/one"]),
+        (
+            {"TARGETS": "tests/one"},
+            ["-m", "not memory and not stress and not benchmark", "tests/one"],
+        ),
         (
             {"TARGETS": "tests/one tests/two tests/three"},
             [
                 "-n",
                 "auto",
                 "-m",
-                "not memory and not stress",
+                "not memory and not stress and not benchmark",
                 "tests/one",
                 "tests/two",
                 "tests/three",
@@ -40,7 +43,7 @@ PYTEST_COMMAND = [
         ),
         (
             {"FULL_TESTS": "true", "TARGETS": "ignored"},
-            ["-n", "auto", "-m", "not memory and not stress"],
+            ["-n", "auto", "-m", "not memory and not stress and not benchmark"],
         ),
     ],
 )
@@ -89,7 +92,7 @@ def test_pytest_missing_selection_fails_before_tools(
             {"TARGETS": "tests/runtime_ai tests/reliability_ai"},
             [
                 "-m",
-                "not memory and not stress",
+                "not memory and not stress and not benchmark",
                 "tests/runtime_ai",
                 "tests/reliability_ai",
             ],
@@ -100,7 +103,7 @@ def test_pytest_missing_selection_fails_before_tools(
                 "-n",
                 "auto",
                 "-m",
-                "not memory and not stress",
+                "not memory and not stress and not benchmark",
                 "tests/reliability",
                 "tests/reliability_ai",
                 "tests/data_operations",
@@ -108,7 +111,7 @@ def test_pytest_missing_selection_fails_before_tools(
         ),
         (
             {"FULL_TESTS": "true"},
-            ["-n", "auto", "-m", "not memory and not stress"],
+            ["-n", "auto", "-m", "not memory and not stress and not benchmark"],
         ),
     ],
     ids=["scoped", "parallel-scoped", "full-tests"],
@@ -196,6 +199,6 @@ def test_broad_selection_preserves_all_non_resource_tests_in_one_run(
             "-n",
             "auto",
             "-m",
-            "not memory and not stress",
+            "not memory and not stress and not benchmark",
         ]
     ]
