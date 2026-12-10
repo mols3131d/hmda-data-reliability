@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import nullcontext
 from pathlib import Path
+from typing import cast
 
 import duckdb
 
 from hmda_reliability.data_platform.duckdb import (
+    DuckDBConnectionManager,
     DuckDBMutationLockError,
-    current_database_path,
     database_mutation_lock,
     ensure_schema,
     table_row_count,
@@ -19,6 +21,7 @@ from hmda_reliability.hmda_data.errors import HMDADataLoadError
 from hmda_reliability.hmda_data.ingestion._common import (
     _LOGGER,
     HMDA_LOANS_TABLE,
+    resolve_ingestion_target,
     validate_required_columns,
     validate_source_required_columns,
 )
@@ -30,22 +33,33 @@ from hmda_reliability.hmda_data.ingestion._source_query import (
 
 
 def load_hmda_loans(
-    connection: duckdb.DuckDBPyConnection,
+    target: duckdb.DuckDBPyConnection | str | Path,
     source_paths: Sequence[str | Path],
     *,
     table_name: str = HMDA_LOANS_TABLE,
 ) -> int:
     """모든 source로 target table을 교체하고 최종 row count를 반환한다.
 
-    Append가 아니라 ``CREATE OR REPLACE TABLE``을 사용하므로 같은 input의 재실행은
-    중복 row를 만들지 않는다. 필수 컬럼 검증은 table 교체 뒤 수행되므로 validation
-    실패 시에도 새 target table이 남을 수 있다. DuckDB read/write 실패는
-    ``HMDADataLoadError``로 변환하고 ``HMDADataValidationError``는 그대로 노출한다.
+    ``target``이 파일 경로면 공통 mutation lock 획득 뒤 연결을 열고 닫은 뒤
+    해제한다. Append가 아니라 ``CREATE OR REPLACE TABLE``을 사용하므로 같은
+    input의 재실행은 중복 row를 만들지 않는다. 필수 컬럼 검증은 table 교체 뒤
+    수행되므로 validation 실패 시에도 새 target table이 남을 수 있다. DuckDB
+    read/write 실패는 ``HMDADataLoadError``로 변환하고 ``HMDADataValidationError``는
+    그대로 노출한다.
     """
 
     paths = validate_source_paths(source_paths)
     try:
-        with database_mutation_lock(current_database_path(connection)):
+        database_path, owns_connection = resolve_ingestion_target(target)
+        connection_context = (
+            DuckDBConnectionManager(database_path)
+            if owns_connection
+            else nullcontext(cast(duckdb.DuckDBPyConnection, target))
+        )
+        with (
+            database_mutation_lock(database_path),
+            connection_context as connection,
+        ):
             _create_hmda_loans_table(connection, paths, table_name=table_name)
             validate_required_columns(connection, table_name)
             validate_source_required_columns(connection, paths)

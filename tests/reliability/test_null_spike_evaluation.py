@@ -1272,7 +1272,7 @@ def test_null_spike_diverged_replay_requests_new_validation_and_approval(
     original_recovery = null_spike_evaluation.execute_approved_backfill
     execution_journal: list[tuple[int, tuple[str, str, int, str, str | None]]] = []
 
-    def diverge_after_first_recovery(connection, recovery_request):
+    def diverge_after_first_recovery(target, recovery_request):
         attempt = len(execution_journal) + 1
         execution_journal.append(
             (
@@ -1286,9 +1286,10 @@ def test_null_spike_diverged_replay_requests_new_validation_and_approval(
                 ),
             )
         )
-        recovery = original_recovery(connection, recovery_request)
+        recovery = original_recovery(target, recovery_request)
         if attempt == 1:
-            connection.execute("UPDATE raw.hmda_loans SET income = income + 1")
+            with null_spike_evaluation.DuckDBConnectionManager(target) as conn:
+                conn.execute("UPDATE raw.hmda_loans SET income = income + 1")
         return recovery
 
     monkeypatch.setattr(

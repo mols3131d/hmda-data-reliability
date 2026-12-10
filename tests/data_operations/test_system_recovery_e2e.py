@@ -209,11 +209,8 @@ def _assert_pre_approval_zero_mutation(
     expected_error_match: str,
 ) -> None:
     """Assert that unapproved or invalid backfill blocks with zero target mutation."""
-    with (
-        DuckDBConnectionManager(target_db) as connection,
-        pytest.raises(ApprovalGateError, match=expected_error_match),
-    ):
-        execute_approved_backfill(connection, backfill_request)
+    with pytest.raises(ApprovalGateError, match=expected_error_match):
+        execute_approved_backfill(target_db, backfill_request)
 
     with DuckDBConnectionManager(target_db, read_only=True) as connection:
         post_attempt_identity = partition_content_identity(
@@ -391,8 +388,7 @@ def test_deterministic_system_recovery_e2e(tmp_path: Path) -> None:
         target_request, approval, proposal, clean_csv
     )
 
-    with DuckDBConnectionManager(target_db) as connection:
-        recovery_result = execute_approved_backfill(connection, backfill_request)
+    recovery_result = execute_approved_backfill(target_db, backfill_request)
 
     assert recovery_result.mutation_state == "partition_changed"
     assert recovery_result.validation_passed is True
@@ -416,8 +412,7 @@ def test_deterministic_system_recovery_e2e(tmp_path: Path) -> None:
         )
     assert before_replay_max_ingested is not None
 
-    with DuckDBConnectionManager(target_db) as connection:
-        replay_result = execute_approved_backfill(connection, backfill_request)
+    replay_result = execute_approved_backfill(target_db, backfill_request)
 
     with DuckDBConnectionManager(target_db, read_only=True) as connection:
         after_replay_max_ingested = partition_max_ingested_at(

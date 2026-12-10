@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import duckdb
 from pydantic import ValidationError
 
 from hmda_reliability.data_platform.duckdb import (
+    DuckDBConnectionManager,
     DuckDBMutationLockError,
     current_database_path,
     database_mutation_lock,
@@ -77,11 +79,12 @@ class ApprovalBackfillValidator:
        `BackfillValidationError`에 분기(`diverged`) 정보를 명시적으로 반환한다.
     """
 
-    def __init__(self, connection: duckdb.DuckDBPyConnection) -> None:
-        self._connection = connection
+    def __init__(self, target: duckdb.DuckDBPyConnection | str | Path) -> None:
+        self._target = target
 
     def _reconcile_state(
         self,
+        connection: duckdb.DuckDBPyConnection,
         *,
         request: ApprovedBackfillRequest,
         proposal: RecoveryProposal,
@@ -92,7 +95,7 @@ class ApprovalBackfillValidator:
             return _reconcile_content_state(current_identity, proposal)
 
         current_freshness_at = partition_max_ingested_at(
-            self._connection,
+            connection,
             table_name=request.table_name,
             source_year=request.source_year,
             source_file=request.source_file,
@@ -110,16 +113,32 @@ class ApprovalBackfillValidator:
 
         # Approval scope is validated before the candidate source is read.
         request = _ensure_approved(request)
-        try:
-            database_path = current_database_path(self._connection)
-        except duckdb.Error as exc:
-            raise BackfillValidationError(
-                "backfill target database를 확인할 수 없습니다."
-            ) from exc
+        if isinstance(self._target, str | Path):
+            database_path: Path | None = (
+                None if str(self._target) == ":memory:" else Path(self._target)
+            )
+            owns_connection = True
+        else:
+            try:
+                database_path = current_database_path(self._target)
+            except duckdb.Error as exc:
+                raise BackfillValidationError(
+                    "backfill target database를 확인할 수 없습니다."
+                ) from exc
+            owns_connection = False
+
         completed_result: BackfillValidationResult | None = None
+        connection_context = (
+            DuckDBConnectionManager(database_path)
+            if owns_connection
+            else nullcontext(cast(duckdb.DuckDBPyConnection, self._target))
+        )
         try:
-            with database_mutation_lock(database_path):
-                completed_result = self._execute_locked(request)
+            with (
+                database_mutation_lock(database_path),
+                connection_context as connection,
+            ):
+                completed_result = self._execute_locked(connection, request)
             return completed_result
         except DuckDBMutationLockError as exc:
             if completed_result is not None:
@@ -132,9 +151,25 @@ class ApprovalBackfillValidator:
             raise BackfillValidationError(
                 "backfill target mutation lock을 획득할 수 없습니다."
             ) from exc
+        except duckdb.Error as exc:
+            if completed_result is not None:
+                raise BackfillValidationError(
+                    "backfill 완료 후 target database 연결 종료에 실패했습니다.",
+                    mutation_state=completed_result.mutation_state,
+                    reconciliation_action="resume_verification",
+                    context=completed_result.model_dump(mode="json"),
+                ) from exc
+            msg = (
+                "승인된 backfill validation 실행에 실패했습니다: "
+                f"incident_id={request.approval.incident_id}, "
+                f"source_year={request.source_year}"
+            )
+            raise BackfillValidationError(msg) from exc
 
     def _execute_locked(
-        self, request: ApprovedBackfillRequest
+        self,
+        connection: duckdb.DuckDBPyConnection,
+        request: ApprovedBackfillRequest,
     ) -> BackfillValidationResult:
         approval, proposal = request.approval, request.proposal
         completed_mutation_state: str | None = None
@@ -145,16 +180,15 @@ class ApprovalBackfillValidator:
                     Path(temporary_directory),
                 )
                 current_identity = partition_content_identity(
-                    self._connection,
+                    connection,
                     table_name=request.table_name,
                     source_year=request.source_year,
                     source_file=request.source_file,
                 )
-                ensure_recovery_profile_population(
-                    self._connection, request.profile_request
-                )
+                ensure_recovery_profile_population(connection, request.profile_request)
                 mutation_state, reconciliation_action, executed_actions = (
                     self._reconcile_state(
+                        connection,
                         request=request,
                         proposal=proposal,
                         current_identity=current_identity,
@@ -172,7 +206,7 @@ class ApprovalBackfillValidator:
                     )
                     # Keep compare-and-replace inside the loader's mutation transaction.
                     row_count = _replace_approved_partition(
-                        connection=self._connection,
+                        connection=connection,
                         staged_source_path=staged_source_path,
                         request=request,
                         proposal=proposal,
@@ -182,7 +216,7 @@ class ApprovalBackfillValidator:
                     row_count = current_identity.row_count
                 completed_mutation_state = mutation_state
                 snapshot = create_profile_snapshot(
-                    self._connection,
+                    connection,
                     request.profile_request,
                 )
         except (ProfileSnapshotError, OSError) as exc:
@@ -193,14 +227,14 @@ class ApprovalBackfillValidator:
                     f"source_year={request.source_year}"
                 ) from exc
             actual_identity = partition_content_identity(
-                self._connection,
+                connection,
                 table_name=request.table_name,
                 source_year=request.source_year,
                 source_file=request.source_file,
             )
             actual_freshness_at = (
                 partition_max_ingested_at(
-                    self._connection,
+                    connection,
                     table_name=request.table_name,
                     source_year=request.source_year,
                     source_file=request.source_file,
@@ -272,7 +306,7 @@ class ApprovalBackfillValidator:
             raise BackfillValidationError(msg) from exc
 
         actual_identity = partition_content_identity(
-            self._connection,
+            connection,
             table_name=request.table_name,
             source_year=request.source_year,
             source_file=request.source_file,
@@ -319,12 +353,12 @@ class ApprovalBackfillValidator:
 
 
 def execute_approved_backfill(
-    connection: duckdb.DuckDBPyConnection,
+    target: duckdb.DuckDBPyConnection | str | Path,
     request: ApprovedBackfillRequest,
 ) -> BackfillValidationResult:
     """복구 게이트를 적용하고 내용 식별자 기반의 검증 증거를 반환한다."""
 
-    return ApprovalBackfillValidator(connection).execute(request)
+    return ApprovalBackfillValidator(target).execute(request)
 
 
 def _ensure_approved(
