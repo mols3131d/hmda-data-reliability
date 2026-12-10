@@ -421,6 +421,132 @@ def test_detector_handles_large_finite_freshness_threshold_without_overflow() ->
     assert results == []
 
 
+def test_detector_skips_null_spike_when_column_missing_from_baseline() -> None:
+    """Baseline에 관측되지 않은 컬럼은 0.0으로 간주해 null_spike를 만들지 않는다."""
+    baseline = _snapshot(row_count=100, null_rates={"income": 0.10})
+    current = _snapshot(
+        row_count=100,
+        null_rates={"income": 0.10, "loan_amount": 0.20},
+    )
+
+    results = detect_basic_incidents(
+        DetectionRequest(baseline=baseline, current=current)
+    )
+
+    assert results == []
+
+
+def test_detector_skips_null_spike_when_baseline_null_rates_is_empty() -> None:
+    """Baseline null_rates가 비어 있어도 미관측 컬럼으로 null_spike를 만들지 않는다."""
+    baseline = _snapshot(row_count=100, null_rates={})
+    current = _snapshot(row_count=100, null_rates={"loan_amount": 0.50})
+
+    results = detect_basic_incidents(
+        DetectionRequest(
+            baseline=baseline,
+            current=current,
+            thresholds=DetectionThresholds(null_spike_delta=0.0),
+        )
+    )
+
+    assert results == []
+
+
+@pytest.mark.parametrize(
+    ("threshold", "current_rate"),
+    [(0.1, 0.20), (0.0, 0.01)],
+    ids=["default-threshold", "zero-threshold"],
+)
+def test_detector_detects_null_spike_from_measured_zero_baseline(
+    threshold: float,
+    current_rate: float,
+) -> None:
+    """Baseline에 실제로 측정된 0.0에서의 양의 증가는 null_spike로 탐지한다."""
+    baseline = _snapshot(row_count=100, null_rates={"loan_amount": 0.0})
+    current = _snapshot(row_count=100, null_rates={"loan_amount": current_rate})
+
+    results = detect_basic_incidents(
+        DetectionRequest(
+            baseline=baseline,
+            current=current,
+            thresholds=DetectionThresholds(null_spike_delta=threshold),
+        )
+    )
+
+    assert [result.incident.incident_type for result in results] == ["null_spike"]
+    assert results[0].evidence.payload["column"] == "loan_amount"
+    assert results[0].evidence.payload["baseline_null_rate"] == 0.0
+    assert results[0].evidence.payload["current_null_rate"] == current_rate
+    assert results[0].evidence.payload["delta"] == current_rate
+
+
+@pytest.mark.parametrize(
+    ("baseline_rates", "current_rates", "expected_null_columns"),
+    [
+        ({"income": 0.10}, {"income": 0.10, "added_col": 0.50}, []),
+        ({"income": 0.10, "removed_col": 0.10}, {"income": 0.10}, []),
+        (
+            {"income": 0.0, "removed_col": 0.10},
+            {"income": 0.25, "added_col": 0.50},
+            ["income"],
+        ),
+        (
+            {"income": 0.0, "loan_amount": 0.10},
+            {"income": 0.0, "loan_amount": 0.10},
+            [],
+        ),
+    ],
+    ids=[
+        "column-added",
+        "column-removed",
+        "mixed-added-removed-and-spike",
+        "matching-columns-clean",
+    ],
+)
+def test_detector_preserves_schema_drift_and_freshness_across_column_changes(
+    baseline_rates: dict[str, float],
+    current_rates: dict[str, float],
+    expected_null_columns: list[str],
+) -> None:
+    """컬럼 추가·제거 시에도 schema_drift와 freshness_delay 규칙을 유지한다."""
+    observed_at = datetime(2026, 6, 10, 0, 0, tzinfo=UTC)
+    baseline = _snapshot(
+        row_count=100,
+        null_rates=baseline_rates,
+        schema_hash="sha256:baseline",
+        observed_at=observed_at,
+        freshness_at=observed_at - timedelta(minutes=10),
+    )
+    current = _snapshot(
+        row_count=100,
+        null_rates=current_rates,
+        schema_hash="sha256:current",
+        observed_at=observed_at,
+        freshness_at=observed_at - timedelta(minutes=60),
+    )
+
+    results = detect_basic_incidents(
+        DetectionRequest(
+            baseline=baseline,
+            current=current,
+            thresholds=DetectionThresholds(freshness_max_age_minutes=60),
+        )
+    )
+
+    expected_types = [
+        *["null_spike" for _ in expected_null_columns],
+        "schema_drift",
+        "freshness_delay",
+    ]
+    assert [result.incident.incident_type for result in results] == expected_types
+    null_columns = [
+        result.evidence.payload["column"]
+        for result in results
+        if result.incident.incident_type == "null_spike"
+    ]
+    assert null_columns == expected_null_columns
+
+
 def _snapshot(
     *,
     row_count: int,
@@ -442,7 +568,7 @@ def _snapshot(
         partition="2024-01-01",
         observed_at=observed_at,
         row_count=row_count,
-        null_rates=null_rates or {"loan_amount": 0.01},
+        null_rates={"loan_amount": 0.01} if null_rates is None else null_rates,
         schema_hash=schema_hash,
         freshness_at=resolved_freshness,
         freshness_status=freshness_status,
