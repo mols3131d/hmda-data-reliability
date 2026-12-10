@@ -63,7 +63,7 @@ tags:
 
 ### Verified Facts
 
-- **GitHub Project v2 View API 한계:** GraphQL API로 Project 생성, custom field 생성/수정, item 추가와 field 값 갱신은 가능하지만, **View(layout·filter·group-by·sort) 생성/편집 mutation은 존재하지 않는다.** `수집함`·`이번 주`·`진행 중`·`대기`·`프로젝트별` 보기는 필드 구성 후 GitHub Web UI에서 수동으로 설정해야 한다.
+- **GitHub Project v2 View GraphQL API 지원 범위:** 2026-12-10 live `gh api graphql` 스키마 introspection(`Mutation`, `CreateProjectV2ViewInput`, `UpdateProjectV2ViewInput`, `ProjectV2ViewConfigurationInput`, `ProjectV2ViewLayout`)으로 `createProjectV2View`, `updateProjectV2View`, `deleteProjectV2View` mutation의 존재를 확인했다. `CreateProjectV2ViewInput`은 `projectId`, `name`, `layout`(`BOARD_LAYOUT`·`TABLE_LAYOUT`·`ROADMAP_LAYOUT`), `configuration`을, `UpdateProjectV2ViewInput`은 `viewId`, `name`, `layout`, `filter`, `configuration`을 포함한다. `ProjectV2ViewConfigurationInput`은 현재 `visibleFieldIds`만 노출하며 grouping·sorting 입력 필드는 제공하지 않는다. 따라서 View 생성·이름·layout·filter·표시 필드는 GraphQL로 단계화해 새 보드에서 runtime 검증하고, grouping·sorting은 API 입력 부재 시 Web UI에서 확인·적용한다. (재현 조회: `gh api graphql -f query='{ cfg: __type(name: "ProjectV2ViewConfigurationInput") { inputFields { name } } layout: __type(name: "ProjectV2ViewLayout") { enumValues { name } } }'` 및 `Mutation`·`CreateProjectV2ViewInput`·`UpdateProjectV2ViewInput` 조회)
 - **기존 개인 Project 분리 상태:** 확인된 기존 개인 Project는 각각 다른 저장소 전용이며, 공유 개인 보드 후보를 확인하지 못했다.
 - **공개/비공개 경계:** `hmda-data-reliability` 저장소는 `PUBLIC`이고 개인 Project는 `PRIVATE`로 운영한다. 따라서 비공개 Project의 내부 메모, 개인 일정, 우선순위 큐, 미공개 Draft 내용을 공개 Issue·PR·commit·`inbox/`에 복제해서는 안 된다.
 
@@ -110,12 +110,13 @@ tags:
     - `Priority` (Single select): `P0`, `P1`, `P2`
     - `Area` (Single select): `hmda` 및 타 저장소·개인 업무 영역을 구분하는 최소 선택값(Issue가 없는 Draft 분류 포함)
     - `Target date` (Date): 합의된 마감·목표일(없으면 공란)
-- **보기 구성 (수동 UI 설정 대상):**
-  - `수집함` (Table/Board): `Status`가 `Inbox` 또는 미설정인 신규·미분류 item
-  - `이번 주` (Table): `Status`가 `Ready`/`In progress`이거나 `Target date`가 도래한 작업(`Priority` 정렬)
-  - `진행 중` (Board): `Status`가 `In progress` 또는 `Waiting`
-  - `대기` (Table): `Status`가 `Waiting`이거나 선행 의존성에 차단된 항목
-  - `프로젝트별` (Table): `Repository` 또는 `Area` 기준 그룹화
+- **보기 구성 (`createProjectV2View`/`updateProjectV2View` + UI grouping/sorting 보완):**
+  - GraphQL(`name`, `layout`, `filter`, `visibleFieldIds`)로 1차 구성 후 새 Private 보드에서 runtime 검증하고, API 입력이 없는 grouping·sorting은 Web UI에서 적용한다.
+  - `수집함` (`TABLE_LAYOUT` 또는 `BOARD_LAYOUT`): `Status`가 `Inbox` 또는 미설정인 신규·미분류 item filter
+  - `이번 주` (`TABLE_LAYOUT`): `Status`가 `Ready`/`In progress`이거나 `Target date`가 도래한 작업 filter (`Priority` 정렬은 UI 확인·적용)
+  - `진행 중` (`BOARD_LAYOUT`): `Status`가 `In progress` 또는 `Waiting`인 작업 filter
+  - `대기` (`TABLE_LAYOUT`): `Status`가 `Waiting`이거나 차단된 항목 filter
+  - `프로젝트별` (`TABLE_LAYOUT`): `Repository` 또는 `Area` 기준 그룹화(UI 확인·적용)
 
 ## Implementation Increments and Acceptance
 
@@ -129,10 +130,10 @@ tags:
 
 ### Increment 2: Personal Multi-Repo Project Setup
 
-- **작업:** 새 Private 개인 Project를 생성하고 최소 custom fields(`Status`, `Priority`, `Area`, `Target date`)와 Project README를 `gh`/GraphQL로 구성한 뒤, 수동 UI 절차에 따라 5개 View(`수집함`, `이번 주`, `진행 중`, `대기`, `프로젝트별`)를 설정한다.
+- **작업:** `gh`/GraphQL로 새 Private 개인 Project와 최소 custom fields(`Status`, `Priority`, `Area`, `Target date`), Project README를 구성하고, `createProjectV2View`·`updateProjectV2View`로 5개 View(`수집함`, `이번 주`, `진행 중`, `대기`, `프로젝트별`)의 생성·이름·layout·filter·`visibleFieldIds`를 단계 적용해 새 보드에서 runtime 검증한다. API 입력이 없는 grouping·sorting은 Web UI에서 확인·적용한다.
 - **Acceptance:**
   - `hmda-data-reliability` Issue(예: `#304`)와 타 저장소 Issue 또는 개인 Draft item이 하나의 Project에서 함께 조회된다.
-  - 5개 View가 의도한 filter/grouping으로 동작한다.
+  - 5개 View가 `createProjectV2View`/`updateProjectV2View`로 생성·갱신되고, filter·표시 필드 및 UI grouping·sorting이 의도대로 동작한다.
   - Project README가 `Status`/`Priority` 정의 및 비공개 경계를 명시한다.
 
 ### Increment 3: Label Cleanup and Consolidation
@@ -197,9 +198,9 @@ tags:
 git fetch origin && git status -sb && gh issue view 304 --json body,labels,projectItems && gh pr view 297 --json state,headRefOid
 ```
 
-- **First step on resume:** Lead의 구현 승인과 위 2건의 명시적 결정(라벨 삭제 범위, PR `#297` 처리)을 확인한 뒤 Increment 1 확정 → Increment 2(새 Private 개인 Project 생성 및 필드 구성 + UI View 수동 설정 안내) 순서로 진행한다.
+- **First step on resume:** Lead의 구현 승인과 위 2건의 명시적 결정(라벨 삭제 범위, PR `#297` 처리)을 확인한 뒤 Increment 1 확정 → Increment 2(새 Private 개인 Project 생성, 필드 및 GraphQL `createProjectV2View`/`updateProjectV2View` 적용·검증, UI grouping/sorting 보완) 순서로 진행한다.
 
 ### Actual Blockers
 
-- **GitHub Project v2 View API 미지원:** `gh`/GraphQL API로 Project v2 View를 생성·수정할 수 없으므로, Increment 2의 보기(`수집함`, `이번 주`, `진행 중`, `대기`, `프로젝트별`)는 사용자 수동 UI 설정이 필요하다.
+- **View grouping/sorting API 미노출(부분 제약):** View 생성·이름·layout·filter·`visibleFieldIds`는 GraphQL로 자동화할 수 있지만, `ProjectV2ViewConfigurationInput`에 grouping·sorting 입력이 없으므로 해당 두 속성만 Increment 2에서 Web UI 확인·적용이 필요하다.
 - **준비 단계 범위 경계:** Issue `#304`의 현재 위임 범위는 계획 수립까지이며, Lead의 구현 승인 및 위 명시적 결정 확정 전에는 live Project·라벨·Issue·템플릿 변경을 진행하지 않는다.
