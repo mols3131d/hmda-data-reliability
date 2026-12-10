@@ -84,4 +84,4 @@ README를 추가하거나 크게 수정할 때 확인한다.
 
 ## Boundaries
 
-문서 생성·배치의 공통 원칙은 [Documentation Principles](principles.md)가 소유한다. Frontmatter schema는 [`../../frontmatter.json`](../../frontmatter.json), frontmatter 작성 기준은 [Frontmatter](frontmatter.md)가 소유한다.
+문서 생성·배치의 공통 원칙은 [Documentation Principles](principles.md)가 소유한다. Frontmatter 필드와 작성 기준은 [Frontmatter](frontmatter.md)가 소유한다.

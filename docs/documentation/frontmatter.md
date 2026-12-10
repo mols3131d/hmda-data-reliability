@@ -11,7 +11,7 @@ tags:
 
 # Frontmatter
 
-현재 사용하는 field와 required 여부는 repository root의 [`frontmatter.json`](../../frontmatter.json)을 따른다.
+`title`과 `description`은 필수다. 문서의 상위 주제를 분류할 때는 `categories`를, 검색에 사용할 세부 키워드가 있을 때는 `tags`를 추가한다.
 
 ## Scope
 

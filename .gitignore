@@ -25,9 +25,6 @@ tempCodeRunnerFile.py
 **/CLAUDE.local.md
 /.caveman-compress/
 
-# Editor-local databases
-.frontmatter/database/pinnedItemsDb.json
-
 # Local environment and secrets
 .env
 .env.*
