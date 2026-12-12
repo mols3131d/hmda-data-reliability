@@ -139,7 +139,7 @@ def test_invalid_sdk_tool_calls_fail_without_losing_response(
         result = investigate_incident(
             AgenticReviewInput(
                 incident=material.detection.incident,
-                evidence=[material.detection.evidence],
+                evidence=(material.detection.evidence,),
                 draft=material.draft,
                 project_revision="invalid-tool-regression",
             ),
@@ -202,7 +202,7 @@ def test_sdk_tool_completion_requires_calls_before_accepting_report(
         result = investigate_incident(
             AgenticReviewInput(
                 incident=material.detection.incident,
-                evidence=[material.detection.evidence],
+                evidence=(material.detection.evidence,),
                 draft=material.draft,
                 project_revision="missing-tool-regression",
             ),
@@ -282,7 +282,7 @@ def test_duplicate_sdk_tool_call_ids_fail_before_dispatch(
         result = investigate_incident(
             AgenticReviewInput(
                 incident=material.detection.incident,
-                evidence=[material.detection.evidence],
+                evidence=(material.detection.evidence,),
                 draft=material.draft,
                 project_revision="duplicate-tool-id-regression",
             ),
@@ -323,7 +323,7 @@ def test_investigate_incident_dynamic_tool_calling_loop(
     )
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[evidence],
+        evidence=(evidence,),
         draft=material.draft,
         project_revision="rev-1",
     )
@@ -459,7 +459,7 @@ def test_unavailable_native_prompt_never_invokes_provider(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="prompt-failure",
         ),
@@ -481,7 +481,7 @@ def test_investigate_incident_detects_duplicate_tool_call_cycle(
     material = null_spike_review_material
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=material.draft,
         project_revision="rev-1",
     )
@@ -522,7 +522,7 @@ def test_investigate_incident_handles_budget_exhaustion(
     material = null_spike_review_material
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=material.draft,
         project_revision="rev-1",
     )
@@ -565,7 +565,7 @@ def test_budget_expiring_during_preflight_never_starts_provider(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="preflight-budget-regression",
         ),
@@ -631,7 +631,7 @@ def test_finalization_expiry_preserves_budget_failure_not_completion(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="finalization-budget-regression",
         ),
@@ -662,7 +662,7 @@ def test_batched_tool_calls_cannot_exceed_limit(
     material = null_spike_review_material
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=material.draft,
         project_revision="limit-regression",
     )
@@ -716,7 +716,7 @@ def test_budget_expiring_during_argument_preflight_never_starts_tool(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="dispatch-budget-regression",
         ),
@@ -765,7 +765,7 @@ def test_deeply_nested_json_returns_error_with_preserved_response(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="nested-json-regression",
         ),
@@ -806,7 +806,7 @@ def test_final_synthesis_has_no_tools_after_limit(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="limit-regression",
         ),
@@ -844,7 +844,7 @@ def test_invalid_report_returns_json_safe_error_and_evidence(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="invalid-report-regression",
         ),
@@ -898,7 +898,7 @@ def test_unserializable_tool_record_preserves_safe_error_and_raw_turns(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="unsafe-tool-record-regression",
         ),
@@ -954,7 +954,7 @@ def test_known_incomplete_response_retains_raw_without_completion(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="incomplete-provider-regression",
         ),
@@ -995,7 +995,7 @@ def test_malformed_tool_arguments_with_observation_remain_tool_errors(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="malformed-observation-regression",
         ),
@@ -1019,9 +1019,9 @@ def test_oversized_context_is_retained_as_error_before_prompt_or_provider(
     prompt_client: MagicMock,
 ) -> None:
     material = null_spike_review_material
-    evidence = [
+    evidence = (
         material.detection.evidence,
-        *[
+        *(
             Evidence(
                 evidence_id=f"metadata-{index}",
                 source=EvidenceSource.TABLE_METADATA,
@@ -1034,8 +1034,8 @@ def test_oversized_context_is_retained_as_error_before_prompt_or_provider(
                 },
             )
             for index in range(7)
-        ],
-    ]
+        ),
+    )
     refs = [item.evidence_id for item in evidence]
     transport = ScriptedTransport([])
     result = investigate_incident(
@@ -1070,7 +1070,7 @@ def test_oversized_prompt_is_rejected_before_provider_call(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="limit-regression",
         ),
@@ -1101,7 +1101,7 @@ def test_oversized_evidence_facts_return_context_failure_manifest(
         for value in payload.values()
     )
     assert len(json.dumps(payload, separators=(",", ":")).encode()) > 4096
-    evidence = [
+    evidence = (
         material.detection.evidence,
         Evidence(
             evidence_id="large-catalog",
@@ -1112,7 +1112,7 @@ def test_oversized_evidence_facts_return_context_failure_manifest(
             summary="Catalog metadata",
             payload=payload,
         ),
-    ]
+    )
     refs = [item.evidence_id for item in evidence]
     transport = ScriptedTransport([])
     result = investigate_incident(
@@ -1153,7 +1153,7 @@ def test_unprojectable_context_identity_returns_failure_manifest(
             incident=material.detection.incident.model_copy(
                 update={"evidence_refs": refs}
             ),
-            evidence=[material.detection.evidence, contextual],
+            evidence=(material.detection.evidence, contextual),
             draft=material.draft.model_copy(update={"evidence_refs": refs}),
             project_revision="context-identity-regression",
         ),
@@ -1177,7 +1177,7 @@ def test_same_clock_investigations_preserve_distinct_responses(
     material = null_spike_review_material
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=material.draft,
         project_revision="persistence-regression",
     )
@@ -1253,7 +1253,7 @@ def test_evidence_write_failure_cannot_be_completed(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="persistence-regression",
         ),
@@ -1396,7 +1396,7 @@ def test_tool_call_data_precedes_remote_output_and_survives_manifest_failure(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="tool-retention-regression",
         ),
@@ -1535,7 +1535,7 @@ def test_tool_call_data_write_failure_stops_before_dispatch_and_remote_output(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="tool-persistence-failure-regression",
         ),
@@ -1628,7 +1628,7 @@ def test_observations_surround_real_calls_and_follow_local_raw_retention(
     result = investigate_incident(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="observation-regression",
         ),
@@ -1706,7 +1706,7 @@ def test_native_sdk_records_sibling_generations_and_tool_history(
         result = investigate_incident(
             AgenticReviewInput(
                 incident=material.detection.incident,
-                evidence=[material.detection.evidence],
+                evidence=(material.detection.evidence,),
                 draft=material.draft,
                 project_revision="native-sdk-offline",
             ),

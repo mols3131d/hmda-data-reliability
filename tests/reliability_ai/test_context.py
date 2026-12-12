@@ -33,7 +33,7 @@ def _review_input(
     draft = material.draft.model_copy(update={"evidence_refs": evidence_refs})
     return contracts.AgenticReviewInput(
         incident=incident,
-        evidence=evidence,
+        evidence=tuple(evidence),
         draft=draft,
         project_revision="utility-test-revision",
     )
