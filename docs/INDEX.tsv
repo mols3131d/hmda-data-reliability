@@ -24,9 +24,10 @@ development/tooling/lefthook.md	이 repository의 Git hook 설치 경로와 pre-
 development/tooling/openspec.md	이 repository에서 OpenSpec을 실행·갱신하는 integration 방식과 project-specific owning source를 연결합니다.
 development/tooling/rulesync.md	Rulesync 기반 프로젝트 에이전트 자산의 복원, 생성, 검증 절차를 설명합니다.
 development/tooling/tach.md	이 repository에서 Tach가 소유하는 Python dependency boundary, configuration과 검증 경계를 설명합니다.
-development/vcs-git/	Branch, commit, Pull Request와 review guide를 연결하는 docs/development/vcs-git directory의 entrypoint입니다.
+development/vcs-git/	GitHub 작업 관리, 브랜치, 커밋, PR과 리뷰에 필요한 가이드를 찾습니다.
 development/vcs-git/branch.md	하나의 변경 목적을 격리하고 검토 가능한 단위로 전달하기 위한 branch 생성, naming, reuse와 agent 제약을 정의합니다.
 development/vcs-git/commit.md	검토 가능한 커밋 단위와 스테이징·이력 관리 기준을 정의합니다.
+development/vcs-git/github-work-management.md	이슈를 분류하고 우선순위·작업량·일정을 정할 때, Project의 진행 상태를 갱신하거나 관련 PR과 과거 결정을 찾을 때 사용합니다.
 development/vcs-git/pull-request-review.md	Pull Request 변경의 correctness, risk와 repository contract 일관성을 검토하고 evidence-backed finding을 기록하는 기준을 정의합니다.
 development/vcs-git/pull-request.md	Branch 변경을 검토하고 repository에 반영할지 결정하기 위한 Pull Request scope, description, validation, review와 lifecycle 기준을 정의합니다.
 documentation/	`docs/**` 일반 문서의 공통 원칙, frontmatter와 README 작성 기준을 확인하거나 문서 구조·탐색성을 설계할 때 사용하는 documentation policy entrypoint입니다.

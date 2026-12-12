@@ -1,0 +1,25 @@
+name: Feature
+description: 사용자나 호출자가 새로 할 수 있어야 하는 일을 제안합니다.
+type: Feature
+body:
+  - type: markdown
+    attributes:
+      value: 제목에 새 기능과 사용 대상을 적어 주세요. 공개 이슈이므로 합성 예시를 사용하고 비밀 값과 비공개 작업 정보는 제외하세요.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Use Case
+      description: 누가 어떤 상황에서 무엇을 할 수 있어야 하나요? 관련 설계나 이슈가 있으면 링크하거나 이슈 번호를 적어 주세요.
+      placeholder: 조사 담당자가 모델을 다시 호출하지 않고도 실패한 조사 한 건을 재생하고 싶습니다.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: 대표 입력과 기대 결과를 적어 주세요. 실패 시 동작이나 승인·데이터 변경 제한도 해당하면 포함하세요.
+      placeholder: |
+        - [ ] 같은 기록을 두 번 재생하면 같은 중단 사유가 나옵니다.
+        - [ ] 기록이 손상되면 외부 호출 없이 오류를 알립니다.
+    validations:
+      required: true

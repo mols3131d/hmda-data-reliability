@@ -1,120 +1,57 @@
 # GitHub Templates
 
-GitHub가 인식하는 Issue 템플릿은 [`.github/ISSUE_TEMPLATE/`](../ISSUE_TEMPLATE/)의 YAML Issue Form(`work.yml`, `bug.yml`, `research-design.yml`, `config.yml`)에 두고, Pull Request 템플릿은 [`pull_request_template.md`](../pull_request_template.md)에 둔다. 이 directory는 공통 작성 규칙과 GitHub가 자동 제공하지 않는 Pull Request Review 및 Issue/PR 인계 댓글 템플릿을 관리한다. GitHub 템플릿은 default branch에 반영된 뒤 적용된다.
+이슈는 GitHub의 **Type**으로 찾고, 관련 PR은 이슈의 **Development**와 타임라인에서 확인한다. 같은 주제를 여러 이슈와 PR에서 찾을 때는 **Labels**를 사용한다.
 
-## Issue Composition
+## Find Work
 
-Issue는 목적에 따라 세 가지 YAML Issue Form 중 하나를 사용한다.
+저장소의 Issues 또는 Pull requests 검색창에서 아래 조건을 사용한다. 번호와 저장소 이름은 찾으려는 작업에 맞게 바꾼다.
 
-- **Work / Improvement (`work.yml`):** 기능 구현, 개선, 리팩터링, 문서·도구 정비
-- **Bug Report (`bug.yml`):** 재현 가능한 오류, 결함, 계약 위반 보고 (`bug` 라벨 자동 부여)
-- **Research / Design (`research-design.yml`):** 기술 조사, 아키텍처·계약 설계, 대안 비교
+| 찾는 자료 | 검색 조건 |
+| --- | --- |
+| 종료된 결함 | `is:issue is:closed type:Bug` |
+| 신규 기능과 일반 작업 | `is:issue type:Feature` 또는 `is:issue type:Task` |
+| 타입이 비어 있는 이슈 | `is:issue no:type` |
+| 특정 이슈의 하위 작업 | `is:issue parent-issue:OWNER/REPO#320` |
+| 선행 작업을 기다리는 이슈 | `is:issue is:open is:blocked` |
+| 다른 작업을 막고 있는 이슈 | `is:issue is:open is:blocking` |
+| 이슈 종료와 연결된 병합 PR | `is:pr is:merged linked:issue` |
+| 특정 이슈를 참조하는 부분 작업 | `is:pr in:body "Refs #303"` |
+| 병합된 성능 측정 PR | `is:pr is:merged label:performance` |
 
-모든 Issue 본문은 `Summary`, `Boundaries`, `Caveats`를 핵심으로 두고, 목적에 따라 `Acceptance`, `Evidence`, `Environment`, `Questions and Scope`, `Expected Outputs`, `Context`를 포함한다.
+## Issue Forms
 
-- **Summary:** 문제·변경 제안·조사 질문의 핵심과 기대 결과를 요약한다.
-- **Boundaries:** 해결·조사 범위, 명시적인 제외 범위(`Out of Scope`), 제약 및 권한 경계를 구분한다. 없으면 `N/A`와 이유를 적는다.
-- **Caveats:** 오해 가능성, 확인되지 않은 가정, 근거·재현·검증의 한계, 미확정 사항을 밝힌다. 없으면 `N/A`와 이유를 적는다.
+| 작성 목적 | 양식 | Type | 필요한 정보 |
+| --- | --- | --- | --- |
+| 기존 동작이 기대와 다름 | [Bug Report](../ISSUE_TEMPLATE/bug.yml) | `Bug` | 기대와 실제 동작, 재현 절차 또는 관찰 근거 |
+| 사용자가 새로 할 수 있는 일 | [Feature](../ISSUE_TEMPLATE/feature.yml) | `Feature` | 사용 사례와 검증 가능한 결과 |
+| 구현 전 비교·결정 | [Research / Design](../ISSUE_TEMPLATE/research-design.yml) | `Task` | 결정할 질문과 범위, 판단 기준과 산출물 |
+| 리팩터링·테스트·도구·문서 정비 | [Task](../ISSUE_TEMPLATE/work.yml) | `Task` | 목적과 범위, 완료 조건 |
 
-확인한 사실과 추정·미확정 사항을 구분한다. 상태(`Inbox`/`Ready`/`In progress`/`Waiting`/`Done`)와 우선순위(`P0`~`P2`)는 비공개 개인 Project가 소유하며 공개 Issue 본문이나 라벨에 중복 기재하지 않는다. 중복 설명, 불필요한 환경 정보 및 비밀 값은 제외하고, 별도 원본이 있는 요구사항과 증거는 링크로 연결한다.
+양식에 타입 기본값을 지정한다. [빈 이슈](../ISSUE_TEMPLATE/config.yml), CLI, API로 접수할 때도 저장된 Type을 확인한다. 제목에는 검색할 기능명과 증상 또는 바꿀 동작을 쓴다.
 
-## Handoff Comments
+- 작업을 나누면 **Sub-issues**, 선행 작업이 필요하면 **Relationships → Blocked by**에서 연결한다. 한 이슈가 두 관계를 모두 가질 수 있다.
+- 버그의 기대 동작은 회귀 검증 기준이다. 관찰한 사실과 미확인 조건을 구분하고 재현에 필요한 버전과 설정만 근거 옆에 적는다.
+- 접수 후 [GitHub 작업 관리 가이드](../../docs/development/vcs-git/github-work-management.md)에 따라 이슈 필드와 진행 상태를 관리한다. 공개 본문과 댓글에는 비밀 값, 실제 데이터 원문, 제한된 필드 값과 내부 메모를 넣지 않는다.
 
-Issue나 PR에서 진행 checkpoint, 차단 요인, 결정 또는 인계를 남길 때는 [`issue-handoff-comment.md`](issue-handoff-comment.md)를 사용한다. 공개 댓글에는 비공개 개인 Project의 내부 상태·일정·우선순위·Draft 메모를 복제하지 않는다.
+## Labels
 
-## Metadata
+검색할 주제가 있을 때 이슈와 해당 PR에 같은 저장소 라벨을 붙인다. 예를 들어 벤치마크 이슈와 각 측정 PR에 `performance`를 붙이면 여러 번에 나눠 병합해도 한 번에 찾을 수 있다. 조사·설계 양식은 `design`을 기본으로 지정한다.
 
-GitHub가 제공하지 않는 정보만 optional YAML metadata로 보완한다. Metadata field는 서로 독립적이며 필요한 field만 사용한다.
+라벨의 뜻은 저장소 **Labels**의 설명을 따른다. 타입이나 진행 상태를 라벨로 다시 분류하지 않는다. 기존 라벨의 이력은 보존한다.
 
-- **Issue:** 본문 상단 YAML Front Matter는 사용하지 않는다. CLI나 에이전트로 Issue를 생성할 때 `source_revision`, `author`, `environment`가 필요하면 **이슈 본문 마지막의 단일 `yaml` code block**에 필요한 항목만 순서대로 기록한다. `environment`를 포함한 본문 metadata는 optional이며 미확인 값이나 placeholder는 제거한다.
-- **Pull Request / Review:** 기존과 같이 본문 마지막에 하나의 `yaml` code block으로 기록한다. PR의 `revision.base/head`는 비교 기준 commit pair이며 Issue의 `source_revision`과 다르다.
+## References
 
-Issue·PR·Review 본문의 YAML code block은 GitHub metadata에 자동 연동되지 않는다. PR·Review에 footnote 정의가 있으면 metadata block 바로 앞에 두고 별도 `Metadata` heading은 만들지 않는다.
+[PR 본문](../pull_request_template.md)에 관련 이슈 번호를 일반 텍스트로 적는다. 아래 예시의 백틱은 입력하지 않는다.
 
-### `author`
+| 관계 | PR 본문 예시 | 확인할 곳 |
+| --- | --- | --- |
+| 기본 브랜치 병합으로 이슈 전체를 해결 | `Closes #328` | 이슈의 Development와 PR의 연결된 이슈 |
+| 일부 구현, 조사, 참고 자료 | `Refs #303` | 이슈 타임라인과 PR 본문 검색 |
 
-`author`는 실제 작성 주체가 GitHub에 표시되는 계정과 다를 때 Agent 주도 작성을 식별하는 optional list다.
+`Refs`는 본문 검색을 위한 표기다. GitHub는 `#303`을 이슈로 연결하며 이 표현만으로 이슈를 자동 종료하지 않는다. 후보가 여러 개면 실제 링크 대상을 확인한다.
 
-- 인간만 작성에 기여했거나 인간이 주도하고 Agent가 보조했다면 생략한다.
-- Agent가 주도했지만 GitHub 작성자만으로 실제 작성 주체를 구별할 수 없을 때 기록한다.
-- 각 항목은 `<user-id>:<provider>-<service>` 형식의 scalar string을 사용한다.
-- `provider-service`는 lowercase kebab-case를 사용한다.
+- [PR](../../docs/development/vcs-git/pull-request.md#description)에는 변경 이유와 검증 결과를 적는다. 시점이 중요한 근거는 커밋, 해당 커밋의 코드 줄 또는 Actions 실행에 직접 연결한다.
+- [Review](pull-request-review.md)는 [검토 기준](../../docs/development/vcs-git/pull-request-review.md)에 따라 작성한다. 특정 코드에 대한 지적은 인라인에서 논의하고 본문에서는 해당 댓글을 연결한다.
+- [인계 댓글](issue-handoff-comment.md)은 결정, 차단 요인 또는 재개 조건이 달라졌을 때만 남긴다. 관련 논의의 고유 링크를 포함한다.
 
-```yaml
-author:
-  - mols3131d:openai-chatgpt
-```
-
-### `environment`
-
-`environment`는 재현이나 판단에 영향을 주는 **확인된 실행 환경**을 기록하는 optional YAML map이다. 실행 환경이 이슈와 무관하거나 확인할 수 없으면 필드 자체를 생략하고, 필요한 미확정 사항은 `Caveats`에 설명한다.
-
-`environment`를 사용하는 경우 다음 두 필드를 필수로 작성한다.
-
-- **`runtime`:** 문제가 관찰된 주요 실행 엔진·서비스·플랫폼의 이름. 패키지나 관련 도구를 모두 나열하지 않는다.
-- **`version`:** 해당 `runtime`의 확인된 버전. 추정값이나 임의 기본값은 사용하지 않는다.
-
-그 외 `os`, `data`, `model`, `configuration` 등은 **이슈의 원인 분석·재현·판단에 영향을 미치는 경우에만** 추가한다. `configuration`을 사용할 때는 문자열 대신 개별 설정으로 구성한 map을 사용한다. 본문과 불필요하게 중복하거나 비밀 값을 노출하지 않는다.
-
-```yaml
-environment:
-  runtime: Python
-  version: "3.13"
-  configuration:
-    ingestion_mode: full
-```
-
-위 예시는 구조 설명용이며 실제 이슈에는 검증한 조건만 기재한다.
-
-### `source_revision`
-
-`source_revision`은 Issue의 현상이 관찰된 정확한 repository commit을 식별할 때만 사용하는 optional full commit SHA다. Branch name이나 PR의 `revision.base/head`를 대신하지 않는다.
-
-```yaml
-source_revision: <full-commit-sha>
-```
-
-### `revision`
-
-`revision`은 Pull Request description이나 review의 판단이 기준으로 삼은 exact repository revision pair를 식별하는 optional map이다.
-
-- 사용하면 `base`와 `head`를 함께 기록한다.
-- `base`는 비교 기준이 된 target branch commit이다.
-- `head`는 description 또는 review가 설명·검토한 source branch commit이다.
-- 값은 full commit SHA를 사용한다. Branch name처럼 움직이는 ref는 기록하지 않는다.
-- Pull Request description에서 `revision`을 사용한 뒤 base 또는 head가 바뀐 상태로 본문을 갱신하면 `revision`도 함께 갱신한다.
-- Pull Request review의 `revision`은 해당 review가 실제로 검토한 비교 기준을 고정하며, 이후 PR head가 바뀌어도 과거 review의 값은 바꾸지 않는다.
-
-```yaml
-revision:
-  base: <full-base-commit-sha>
-  head: <full-head-commit-sha>
-```
-
-PR·Review 템플릿의 metadata 예시는 기본 읽기 흐름을 방해하지 않도록 HTML comment 안에 두며, 사용할 때는 comment를 제거하고 필요한 필드만 본문 마지막에 둔다.
-
-## Writing Rules
-
-- 결론과 판단에 필요한 핵심 정보를 먼저 둔다.
-- 작업 과정이나 시행착오보다 최종 결과와 근거를 기록한다.
-- GitHub UI, CI 또는 canonical artifact가 이미 소유하는 정보는 필요 없이 복제하지 않는다.
-- 구조화된 사실, 경로, 근거, 변경 항목처럼 독립적으로 훑어야 하는 값은 긴 문단보다 list를 우선한다.
-- 하나의 field에 값이 하나면 inline으로 쓸 수 있고, 값이 여러 개면 nested list로 분리한다.
-- List depth는 2단계를 권장하고 최대 3단계까지만 사용한다. 4단계가 필요하면 section이나 field 구조를 다시 나눈다.
-- optional section과 metadata는 판단 비용을 줄일 때만 사용하고 빈 placeholder는 제거한다.
-- PR/review에서 `revision`을 기록했다면 본문의 validation, finding과 상태 설명이 해당 base/head 기준과 일치해야 한다.
-- 상태는 `✅ Pass`, `❌ Fail`, `⚪ Not Verified`처럼 marker와 text label을 함께 적는다.
-- HTML tag로 해석될 수 있는 placeholder는 inline code나 escape로 표시한다.
-- Template의 `<status>`와 다른 placeholder는 실제 내용으로 교체하고 남겨두지 않는다.
-- repository 내부 path와 artifact는 repository-relative reference를 사용한다.
-- 요구사항이나 결정의 source가 따로 있으면 내용을 다시 쓰기보다 해당 artifact를 연결한다.
-
-## Templates
-
-- [`.github/ISSUE_TEMPLATE/work.yml`](../ISSUE_TEMPLATE/work.yml): 작업·개선 Issue Form
-- [`.github/ISSUE_TEMPLATE/bug.yml`](../ISSUE_TEMPLATE/bug.yml): 버그 보고 Issue Form
-- [`.github/ISSUE_TEMPLATE/research-design.yml`](../ISSUE_TEMPLATE/research-design.yml): 조사·설계 Issue Form
-- [`.github/ISSUE_TEMPLATE/config.yml`](../ISSUE_TEMPLATE/config.yml): GitHub Issue 선택기 설정
-- [`.github/pull_request_template.md`](../pull_request_template.md): GitHub native Pull Request description
-- [`pull-request-review.md`](pull-request-review.md): Pull Request review body
-- [`issue-handoff-comment.md`](issue-handoff-comment.md): Issue/PR 인계·checkpoint 댓글
+작성자, 변경 이력과 검토 시점은 GitHub 기록에서 확인한다. 계정만으로 실제 작성 주체가 드러나지 않아 판단에 영향을 주면 그 사실을 본문에 짧게 밝힌다. 제출 전에 안내 문구와 빈 섹션을 지운다.

@@ -1,12 +1,10 @@
 ---
 name: prj-vcs-git-github
 description: >-
-  Load repository-specific Git/GitHub guidance for repository content changes,
-  branch, staging, and commit operations, and Pull Request creation, updates,
-  reviews, readiness assessment, and merges. Also use when mutable GitHub state
-  (checks, approvals, protection, mergeability) affects a decision. Select only
-  operation-relevant guides and templates; do not perform VCS operations.
-  Do not select for read-only repository inspection without VCS concerns.
+  Load repository guidance for GitHub issue triage, priority, effort, dates,
+  dependencies, Projects and work history, as well as branch, staging, commit,
+  PR and review operations. Use when live GitHub state affects a decision.
+  Skip unrelated code inspection. This skill only selects guides and templates.
 ---
 
 # Git and GitHub Context
@@ -20,14 +18,14 @@ Git과 GitHub 작업 전에 필요한 repository context만 로드한다. 세부
 | 작업 종류가 아직 불명확함 | [`docs/development/vcs-git/README.md`](../../../docs/development/vcs-git/README.md) |
 | Repository content 변경 준비 또는 Branch 작업 | [`branch.md`](../../../docs/development/vcs-git/branch.md) |
 | Stage, commit, amend, rebase, reset, history rewrite | [`commit.md`](../../../docs/development/vcs-git/commit.md); commit message를 작성하면 [`.gitmessage`](../../../.gitmessage), branch 정책이 판단에 영향을 주면 [`branch.md`](../../../docs/development/vcs-git/branch.md)도 읽음 |
-| Issue 작성 또는 Issue/PR 인계 댓글 | [GitHub templates guidance](../../../.github/templates/README.md); 댓글 작성 시 [handoff comment template](../../../.github/templates/issue-handoff-comment.md)도 읽음 |
+| 이슈 생성·분류·검색, 선행 관계, 우선순위·작업량·일정, Project 상태 | [GitHub Work Management](../../../docs/development/vcs-git/github-work-management.md) |
+| 이슈 작성, 라벨, 이슈와 PR 연결, 인계 댓글 | [GitHub Templates](../../../.github/templates/README.md), 인계 시 [Handoff Comment](../../../.github/templates/issue-handoff-comment.md) |
 | Pull Request 생성·갱신·상태·readiness·merge 판단 | [`pull-request.md`](../../../docs/development/vcs-git/pull-request.md); body를 작성하면 [Pull Request template](../../../.github/pull_request_template.md)도 읽음 |
 | Pull Request review | [`pull-request-review.md`](../../../docs/development/vcs-git/pull-request-review.md); review body를 작성하면 [review template](../../../.github/templates/pull-request-review.md)도 읽음 |
-| Issue/PR/review optional metadata | [GitHub templates guidance](../../../.github/templates/README.md) |
 
 ## Live State
 
-Branch/head, remote history, Issue state, Pull Request state, checks, approvals, mergeability, protection 또는 ruleset이 판단에 영향을 줄 때만 live GitHub state를 확인한다. 상태·우선순위는 비공개 개인 Project가 소유하되, 비공개 Project 내부 메타데이터·일정·Draft 메모를 공개 Issue·PR·커밋에 복제하지 않는다. Target이나 operation이 바뀌면 필요한 context를 다시 계산한다.
+대상 이슈·Project, branch/head, PR, 검사·승인, 병합 가능 여부와 보호 규칙 중 판단에 영향을 주는 현재 상태만 확인한다. 대상이나 작업이 바뀌면 필요한 문서를 다시 선택한다.
 
 ## Boundary
 
