@@ -3,7 +3,7 @@
   "targets": {
     "agentsskills": ["skills"],
     "codexcli": ["rules", "skills"],
-    "copilot": ["rules", "skills", "hooks"],
+    "copilot": ["rules", "skills"],
     "copilotcli": ["rules", "skills"],
     "antigravity-ide": ["rules", "skills"],
     "antigravity-cli": ["rules", "skills"]

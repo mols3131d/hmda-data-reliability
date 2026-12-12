@@ -59,7 +59,7 @@ jobs:
           rulesync generate --output-roots "$output"
           rulesync generate --output-roots "$output" --check
           changes=$(git --work-tree="$output" status --porcelain --untracked-files=all -- \
-            AGENTS.md '*/AGENTS.md' .github/copilot-instructions.md .github/instructions .github/hooks)
+            AGENTS.md '*/AGENTS.md' .github/copilot-instructions.md .github/instructions)
           if [ -n "$changes" ]; then
             printf 'Regenerate and commit the Rulesync outputs:\n%s\n' "$changes"
             exit 1

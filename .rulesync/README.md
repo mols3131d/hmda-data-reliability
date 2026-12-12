@@ -6,6 +6,5 @@
 | --- | --- | --- |
 | [rules/](rules/) | 루트·하위 `AGENTS.md`, `.github/copilot-instructions.md`, `.github/instructions/` | `.agents/rules/` |
 | [skills/](skills/) | 없음 | `.agents/skills/`, `.github/skills/` |
-| [hooks.jsonc](hooks.jsonc) | `.github/hooks/copilot-hooks.json` | 없음 |
 
 `mise exec -- rulesync generate`로 생성하고 [검증과 삭제 절차](../docs/development/tooling/rulesync.md)를 따른다.

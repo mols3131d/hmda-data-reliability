@@ -63,7 +63,7 @@ uv는 Python 버전, 가상 환경, Python 의존성과 Ruff·ty·pytest 같은 
 | Non-Python tools | [`mise.toml`](../../../mise.toml), [`mise.lock`](../../../mise.lock) | 도구 버전 요청과 잠긴 설치 상태 |
 | OpenSpec project configuration | [`openspec/config.yaml`](../../../openspec/config.yaml) | repository-specific schema와 context/rule owner |
 | Rulesync project projection | [`rulesync.jsonc`](../../../rulesync.jsonc) | HMDA 전용 자산의 생성 대상 |
-| Agent assets | [`.rulesync/`](../../../.rulesync/README.md) | 프로젝트 지침, 스킬과 훅의 원본 |
+| Agent assets | [`.rulesync/`](../../../.rulesync/README.md) | 프로젝트 지침과 스킬의 원본 |
 | Git hooks | [`lefthook.yml`](../../../lefthook.yml) | hook behavior owner |
 | Python formatter/linter | [`pyproject.toml`](../../../pyproject.toml) | Ruff configuration owner |
 | Markdown formatter/linter | [`.rumdl.toml`](../../../.rumdl.toml) | rumdl configuration owner |

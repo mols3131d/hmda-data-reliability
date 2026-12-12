@@ -1,6 +1,6 @@
 ---
 title: "Rulesync"
-description: "Rulesync CLI로 프로젝트 지침·스킬·훅을 생성하고 검증하며 이전 설치를 정리합니다."
+description: "Rulesync CLI로 프로젝트 지침과 스킬을 생성하고 검증하며 이전 설치를 정리합니다."
 categories:
   - ai-engineering
   - software-engineering
@@ -22,10 +22,6 @@ mise exec -- rulesync generate --check
 ```
 
 추적하는 생성물은 원본과 함께 커밋한다. CI는 빈 디렉터리에 다시 생성한 결과와 Git에 포함한 파일을 비교해 변경, 누락과 폐기된 사본을 검사한다. 명령 성공만으로 에이전트가 실제 세션에서 어떤 지침을 선택했는지 판단할 수 없다.
-
-## Copilot Hooks
-
-[훅 원본](../../../.rulesync/hooks.jsonc)은 네 이벤트마다 로거에 이름을 전달한다. [Copilot](https://docs.github.com/en/copilot/reference/hooks-reference)의 입력에는 이벤트 이름이 생략될 수 있다. [VS Code Local](https://code.visualstudio.com/docs/agents/reference/hooks-reference)의 입력에 이벤트 이름이 있으면 설정과 일치할 때만 처리한다. [로거](../../../scripts/log_agent_event.py)는 허용된 메타데이터만 기록한다.
 
 ## Removed Skills
 

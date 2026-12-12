@@ -21,6 +21,13 @@ from .conftest import NullSpikeReviewMaterial
 pytestmark = pytest.mark.unit
 
 
+def test_env_example_defines_evaluation_artifact_root() -> None:
+    example = Path(__file__).resolve().parents[2] / ".env.example"
+    assert 'HMDA_RELIABILITY_ARTIFACTS_DIR="./.local/artifacts"' in example.read_text(
+        encoding="utf-8"
+    )
+
+
 @pytest.mark.parametrize(
     ("status", "flush_failed", "exit_code"),
     [("completed", False, 0), ("completed", True, 0), ("error", False, 1)],
