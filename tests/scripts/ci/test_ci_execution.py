@@ -68,6 +68,7 @@ def test_changed_paths_reach_consumers_once(
     repo: Path, change: dict[str, str | None]
 ) -> None:
     files: dict[str, str | None] = {
+        "pytest.ini": "[pytest]\nmarkers =\n    component\n    benchmark\n",
         _SUPPORT: "VALUE = 1",
         _OLD: _PROBE,
         _GUARD: _PROBE,

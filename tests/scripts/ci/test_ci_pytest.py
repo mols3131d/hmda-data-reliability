@@ -244,3 +244,16 @@ def test_boundary_selection_rejects_missing_or_ambiguous_guard(
     assert proc.returncode == 1
     assert "Expected one boundary test named test_tach.py" in proc.stderr
     assert tool_calls(tool_env) == []
+
+
+def test_deeper_guard_move_fails_before_scanning_the_wrong_source_tree(
+    boundary_repo: Path, tool_env: dict[str, str]
+) -> None:
+    guard = boundary_repo / "tests/architecture/test_dependency_boundaries.py"
+    nested = guard.parent / "dependency"
+    nested.mkdir()
+    guard.rename(nested / guard.name)
+    proc = run_step("boundaries", boundary_repo, tool_env)
+    assert proc.returncode == 1
+    assert "Boundary test must stay under tests/<suite>/" in proc.stderr
+    assert tool_calls(tool_env) == []

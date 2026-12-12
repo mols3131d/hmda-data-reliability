@@ -171,7 +171,10 @@ def classify(paths: list[str]) -> Scope:
         classify_openspec_path(path, scope)
         if path.endswith(".md"):
             scope.markdown |= exists
-            continue
+            if not path.startswith("tests/") or matches(
+                Path(path).name, "AGENTS.md", "test_*.design.md"
+            ):
+                continue
 
         _select_execution_scope(path, scope, dependency_changed)
     return scope

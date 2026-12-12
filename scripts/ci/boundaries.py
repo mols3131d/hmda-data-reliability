@@ -17,5 +17,10 @@ def boundary_tests() -> list[str]:
             raise SystemExit(
                 f"Expected one boundary test named {name}, found {matches}"
             )
-        paths.append(str(matches[0]))
+        # All three checks resolve the source tree via Path(__file__).parents[2].
+        # In particular, an empty AST input would silently pass after a deeper move.
+        path = matches[0]
+        if len(path.parts) != 3:
+            raise SystemExit(f"Boundary test must stay under tests/<suite>/: {path}")
+        paths.append(str(path))
     return paths

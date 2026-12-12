@@ -188,3 +188,52 @@ def test_unselected():
     result.assert_outcomes(passed=4, failed=4, errors=8)
     assert result.ret == pytest.ExitCode.TESTS_FAILED
     assert result.stdout.str().count("AI test attempted to resolve or connect") >= 12
+
+
+@pytest.mark.component
+def test_ai_fixture_cleanup_after_an_ordinary_test(pytester: pytest.Pytester) -> None:
+    pytester.makeconftest(
+        Path(__file__).with_name("conftest.py").read_text(encoding="utf-8")
+    )
+    pytester.makeini("[pytest]\naddopts = --strict-markers")
+    pytester.makepyfile(
+        """
+        import sys
+        from pathlib import Path
+        import pytest
+
+        def probe(name):
+            try:
+                sys.audit("socket.getaddrinfo", "127.0.0.1", 9, 0, 0, 0)
+            except OSError as exc:
+                Path(name).write_text(f"{type(exc).__name__}: {exc}")
+            else:
+                Path(name).write_text("returned")
+
+        @pytest.fixture(scope="module")
+        def ai_client():
+            yield
+            probe("cleanup")
+
+        @pytest.fixture(scope="module")
+        def ordinary():
+            yield
+            probe("ordinary_cleanup")
+
+        @pytest.mark.offline_ai
+        def test_flow(ai_client):
+            pass
+
+        def test_other(ordinary):
+            probe("ordinary")
+        """
+    )
+    result = pytester.runpytest_subprocess("-q")
+    assert (pytester.path / "cleanup").read_text() == (
+        "OSError: AI tests must use offline transports"
+    )
+    for name in ("ordinary", "ordinary_cleanup"):
+        assert (pytester.path / name).read_text() == "returned"
+    result.assert_outcomes(passed=2, errors=1)
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    result.stdout.fnmatch_lines(["*AI test attempted to resolve or connect*"])

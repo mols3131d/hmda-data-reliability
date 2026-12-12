@@ -336,3 +336,15 @@ def test_shared_inputs_select_all_consumers(path: str, repo: Path) -> None:
     scope = run_classifier([path], repo_root=repo)
     assert scope["tests"] == scope["full_tests"] == "true"
     assert scope["python"] == scope["full_type"] == "true"
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("exists", [True, False])
+def test_markdown_input_uses_the_full_suite(repo: Path, exists: bool) -> None:
+    prompt = "tests/support/prompt.md"
+    (repo / "tests/support").mkdir(parents=True)
+    if exists:
+        (repo / prompt).touch()
+    scope = run_classifier([prompt], repo_root=repo)
+    assert scope["markdown"] == str(exists).lower()
+    assert scope["tests"] == scope["full_tests"] == "true"
