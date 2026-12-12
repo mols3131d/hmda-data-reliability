@@ -1,57 +1,23 @@
 name: Bug Report
-description: 재현 가능한 오류, 결함, 계약 위반 또는 비정상 동작을 보고한다.
-labels:
-  - bug
+description: 기존 동작이나 데이터가 기대와 다른 경우를 보고합니다.
+type: Bug
 body:
   - type: markdown
     attributes:
-      value: |
-        관련 정본 문서(`AGENTS.md`, `docs/development/vcs-git/README.md`)를 확인한다. 상태·우선순위 및 비공개 Project 내부 메모는 공개 본문에 적지 않는다.
+      value: 공개 이슈입니다. 합성 입력과 민감 정보를 제거한 오류 요약을 사용하고 비공개 작업 정보는 제외하세요.
   - type: textarea
     id: summary
     attributes:
-      label: Summary
-      description: 관찰된 결함과 기대 동작의 차이를 핵심부터 간결하게 설명한다.
-      placeholder: 무엇이 어떻게 실패하거나 계약을 위반하는가
+      label: Expected and Actual Behavior
+      description: 무엇을 기대했고 실제로 어떤 결과가 나왔나요? 영향을 받은 데이터나 동작을 함께 적어 주세요.
+      placeholder: 출처 연도가 비어 있는 행을 거부해야 하는데 적재가 성공했습니다.
     validations:
       required: true
   - type: textarea
     id: evidence
     attributes:
       label: Evidence
-      description: 재현 절차, 오류 메시지, 관련 파일·테스트 경로, 관찰한 commit SHA를 적는다. 비밀 값이나 대용량 원본 로그는 제외한다.
-      placeholder: |
-        - Observed revision:
-        - Reproduction:
-        - Error / Log summary:
-    validations:
-      required: true
-  - type: textarea
-    id: environment
-    attributes:
-      label: Environment
-      description: "Optional — 재현이나 원인 분석에 영향을 주는 확인된 실행 환경만 적는다(예: runtime, 검증된 version, 관련 설정)."
-  - type: textarea
-    id: acceptance
-    attributes:
-      label: Acceptance
-      description: 수정 완료를 판단할 정상 동작 조건과 필요한 회귀 테스트 범위를 적는다.
-      placeholder: |
-        - [ ] 정상 동작 및 오류 처리 조건
-        - [ ] 회귀 테스트 추가·통과
-    validations:
-      required: true
-  - type: textarea
-    id: boundaries
-    attributes:
-      label: Boundaries
-      description: 수정 범위, 건드리지 않을 기존 계약(Out of Scope), 제약을 적는다. 없으면 `N/A`와 이유를 적는다.
-    validations:
-      required: true
-  - type: textarea
-    id: caveats
-    attributes:
-      label: Caveats
-      description: 미재현 조건, 불완전한 증거, 확인되지 않은 가정을 적는다. 없으면 `N/A`와 이유를 적는다.
+      description: 최소 입력과 재현 순서 또는 관찰 근거를 적어 주세요. 재현에 필요한 버전·설정과 미확인 조건만 덧붙이세요.
+      placeholder: 출처 연도가 NULL인 행 하나로 전체 적재를 실행하면 결과 테이블에 그 행이 남습니다.
     validations:
       required: true

@@ -10,7 +10,7 @@
 
 ## Work Management
 
-- 공개 작업의 목적·범위·수용 기준·이슈 의존성은 **GitHub Issue**, 변경·검증·통합 경계는 **GitHub PR**, 상태(`Inbox`~`Done`)와 우선순위(`P0`~`P2`)·목표일은 **비공개 개인 GitHub Project**가 단일 소유한다.
+- 공개 작업의 목적·범위·수용 기준·이슈 의존성은 **GitHub Issue**, 변경·검증·통합 경계는 **GitHub PR**, 상태·우선순위·목표일은 **저장소에 연결된 비공개 개인 GitHub Project**에서 관리한다. 타입과 라벨은 [GitHub Templates](.github/templates/README.md)를 따른다.
 - System capability 정본은 [`openspec/specs/`](openspec/specs/), 아키텍처·정책 정본은 [`docs/`](docs/)가 소유한다. 공개 Issue·PR·커밋·`inbox/`에 비공개 개인 Project의 내부 메모, 일정, 우선순위 큐나 보드 메타데이터를 복제하지 않는다.
 
 ## Inbox
