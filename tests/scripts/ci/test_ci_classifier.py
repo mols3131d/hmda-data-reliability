@@ -303,6 +303,7 @@ def test_workflow_change_targets_classifier_test() -> None:
         (".rulesync/rules/docs.md", True),
         ("rulesync.lock", True),
         (".gitignore", True),
+        ("docs/.gitignore", True),
         ("AGENTS.md", True),
         ("src/hmda_reliability/AGENTS.md", True),
         (".agents/rules/docs-docs.md", True),

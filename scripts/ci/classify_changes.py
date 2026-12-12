@@ -116,6 +116,7 @@ def classify(paths: list[str]) -> Scope:
             "rulesync.lock",
             ".rulesync/*",
             ".gitignore",
+            "*/.gitignore",
             "AGENTS.md",
             "*/AGENTS.md",
             ".agents/*",
