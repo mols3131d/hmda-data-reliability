@@ -60,7 +60,8 @@ jobs:
           rulesync generate --output-roots "$output" --check
           files="$RUNNER_TEMP/rulesync-files"
           find "$output" -type f -printf '%P\n' | sort > "$files"
-          git check-ignore --stdin < "$files" | diff -u "$files" -
+          git check-ignore --stdin < "$files" > "$files.ignored"
+          diff -u "$files" "$files.ignored"
 
       - name: Validate GitHub Actions with actionlint
         if: steps.scope.outputs.actionlint == 'true'
