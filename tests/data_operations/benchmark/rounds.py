@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from shutil import rmtree
 from tempfile import TemporaryDirectory, mkdtemp
+from typing import Protocol
 
 from pytest_benchmark.fixture import BenchmarkFixture
 
@@ -18,6 +19,40 @@ from tests.data_operations.benchmark.workload import (
 )
 
 _OBSERVED_AT = datetime(2026, 1, 1, tzinfo=UTC)
+WARMUP_ROUNDS = 1
+MEASURED_ROUNDS = 5
+
+
+class _Pedantic(Protocol):
+    def __call__(
+        self,
+        target: Callable[[], None],
+        *,
+        setup: Callable[[], None],
+        teardown: Callable[[], None],
+        rounds: int,
+        warmup_rounds: int,
+    ) -> None: ...
+
+
+def run_rounds(
+    benchmark: BenchmarkFixture,
+    target: Callable[[], None],
+    *,
+    setup: Callable[[], None],
+    teardown: Callable[[], None],
+) -> None:
+    measure: _Pedantic = benchmark.pedantic
+    measure(
+        target,
+        setup=setup,
+        teardown=teardown,
+        rounds=MEASURED_ROUNDS,
+        warmup_rounds=WARMUP_ROUNDS,
+    )
+    if benchmark.disabled:
+        # pytest-benchmark omits teardown in disabled mode.
+        teardown()
 
 
 def record_workload(
@@ -90,9 +125,43 @@ def benchmark_loaded_bronze[Result](
             finally:
                 rmtree(request.database_path.parent)
 
-        benchmark.pedantic(
-            target, setup=setup, teardown=teardown, rounds=5, warmup_rounds=1
-        )
-        if benchmark.disabled:
-            # pytest-benchmark omits teardown in disabled mode.
-            teardown()
+        run_rounds(benchmark, target, setup=setup, teardown=teardown)
+
+
+def benchmark_rejection[Error: Exception](
+    benchmark: BenchmarkFixture,
+    tmp_path: Path,
+    error_type: type[Error],
+    prepare: Callable[[Path], tuple[Callable[[], object], Callable[[Error], None]]],
+) -> None:
+    """각 라운드의 실제 API 호출부터 예상 예외 포착까지만 측정한다."""
+    with TemporaryDirectory(dir=tmp_path) as scratch:
+        directory: Path
+        run: Callable[[], object]
+        verify: Callable[[Error], None]
+        failure: Error
+
+        def setup() -> None:
+            nonlocal directory, run, verify
+            directory = Path(mkdtemp(dir=scratch))
+            run, verify = prepare(directory / "bronze.duckdb")
+
+        def target() -> None:
+            nonlocal failure
+            try:
+                run()
+            except error_type as exc:
+                failure = exc
+            else:
+                raise AssertionError(f"expected {error_type.__name__}")
+
+        def teardown() -> None:
+            nonlocal failure
+            try:
+                verify(failure)
+            finally:
+                # 이전 traceback 해제 비용이 다음 라운드의 포착 시간에 섞이지 않게 한다.
+                del failure
+                rmtree(directory)
+
+        run_rounds(benchmark, target, setup=setup, teardown=teardown)
