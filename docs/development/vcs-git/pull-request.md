@@ -23,11 +23,13 @@ Pull Request는 branch의 변경을 검토하고 repository에 반영할지 결�
 
 ## Description
 
-본문에는 **현재 변경을 판단하는 데 필요한 정보만** 남긴다. [Pull Request Template](../../../.github/pull_request_template.md)의 `Summary`와 `Validation`을 순서대로 작성하고, 검토에 필요한 제약이 있으면 `Boundaries`를 추가한다.
+본문에는 **현재 변경을 판단하는 데 필요한 정보만** 남긴다. [Pull Request Template](../../../.github/pull_request_template.md)을 따라 변경 이유와 검증 근거를 연결한다.
 
-- `Summary`에 변경 이유와 결과를 함께 적는다. 병합으로 이슈 전체가 해결되면 `Closes #<number>`, 일부만 다루거나 관련 근거를 참조하면 `Refs #<number>`를 사용한다.
-- `Validation`에는 실제 diff를 범위와 대조한 뒤, 변경 위험에 맞는 자동 검사와 직접 확인한 동작을 근거와 함께 적는다. 실패·미실행·미확인 항목은 이유와 영향을 구분한다. 예를 들어 재시도 정책을 바꾸면 중복 실행 후 데이터에 남은 결과를 설명한다.
-- `Boundaries`에는 제외 범위, 권한·승인 조건, 데이터 변경·복구 영향, 호환성, 남은 위험이나 후속 작업을 필요에 따라 적는다.
+- `Linked Issues`에는 [종료 대상과 부분 작업](../../../.github/templates/README.md#references)을 구분해 연결한다. 계획 정보는 [연결된 이슈와 Project](github-work-management.md)에서 확인한다.
+- `Reasoning`에는 문제가 드러난 사용자 경험이나 실행 흐름과 이 접근을 선택한 이유를 적는다.
+- `Goals`에 이번 변경으로 확인할 결과를 적는다. 유지할 계약, 권한·승인 경계, 의도적으로 제외한 범위나 절충점이 있으면 `Non-goals`에 밝힌다.
+- `QA`에 실제로 수행한 검사와 관찰 결과를 짝지어 적는다. 버그는 수정 전후, 복구는 재시도 후의 데이터 상태, 성능은 같은 조건의 측정 결과를 비교한다. 실패·미실행 항목은 이유와 영향을 구분한다.
+- `Checklist`에서는 해당하는 항목만 남기고 실제 충족한 항목만 체크한다.
 
 다음 정보는 PR description에 복제하지 않는다.
 
@@ -35,11 +37,9 @@ Pull Request는 branch의 변경을 검토하고 repository에 반영할지 결�
 - commit별 변경 내역
 - 판단에 필요한 추가 맥락 없이 GitHub UI나 CI가 이미 충분히 제공하는 정보
 - OpenSpec change, inbox artifact, GitHub Issue 또는 canonical document가 소유하는 요구사항과 acceptance criteria
-- 비공개 개인 GitHub Project의 내부 상태, 우선순위, 일정 및 Draft 메모
+- 제한된 이슈 필드 값과 비공개 Project의 내부 정보
 
 검토에 필요한 명세와 근거는 해당 문장에서 연결한다. 작성 안내, 빈 섹션과 예시 문구는 제출 전에 지운다.
-
-이슈 번호가 실제 링크로 표시되는지 확인한다. 종료 대상은 GitHub의 Development 연결에서, 부분 작업은 이슈 타임라인에서 찾을 수 있다. [GitHub Templates](../../../.github/templates/README.md#references)에서 두 연결의 차이를 설명한다.
 
 ## Review And Validation
 
