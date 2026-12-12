@@ -24,14 +24,25 @@ _REVISION = "a" * 40
 
 
 @pytest.fixture
-def fixed_revision(monkeypatch: pytest.MonkeyPatch) -> None:
+def experiment_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://localhost:11434/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.setenv("HMDA_RELIABILITY_ARTIFACTS_DIR", str(tmp_path))
+
+
+@pytest.fixture
+def fixed_revision(
+    experiment_environment: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     git = MagicMock()
     git.check_output.side_effect = [_REVISION + "\n", ""]
     monkeypatch.setattr(experiment, "subprocess", git)
 
 
 @pytest.fixture
-def git_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def git_workspace(
+    experiment_environment: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Path:
     # 호출한 저장소의 hook 환경과 사용자 설정이 임시 Git 명령에 개입하지 않게 한다.
     for name in tuple(os.environ):
         if name.startswith("GIT_"):
@@ -120,7 +131,6 @@ def test_experiment_preserves_investigation_output_and_exit_status(
     flush_failed: bool,
     exit_code: int,
 ) -> None:
-    monkeypatch.setenv("HMDA_RELIABILITY_ARTIFACTS_DIR", str(tmp_path))
     material = null_spike_review_material
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
