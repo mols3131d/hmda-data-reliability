@@ -113,11 +113,15 @@ def classify(paths: list[str]) -> Scope:
             path,
             ".mise/locks/npm-rulesync/*",
             "rulesync.jsonc",
+            "rulesync.lock",
             ".rulesync/*",
+            ".gitignore",
             "AGENTS.md",
             "*/AGENTS.md",
+            ".agents/*",
             ".github/copilot-instructions.md",
             ".github/instructions/*",
+            ".github/skills/*",
         ):
             scope.rulesync = True
         if mise_root_changed or path.startswith(".mise/locks/"):

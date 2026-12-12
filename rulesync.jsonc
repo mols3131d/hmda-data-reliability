@@ -1,12 +1,22 @@
 {
   "$schema": "https://github.com/dyoshikawa/rulesync/releases/latest/download/config-schema.json",
   "targets": {
+    "agentsmd": ["rules"],
     "agentsskills": ["skills"],
-    "codexcli": ["rules", "skills"],
-    "copilot": ["rules", "skills"],
-    "copilotcli": ["rules", "skills"],
-    "antigravity-ide": ["rules", "skills"],
-    "antigravity-cli": ["rules", "skills"]
+    "codexcli": ["rules", "skills", "subagents", "hooks"],
+    "copilot": ["rules", "skills", "subagents", "hooks", "commands"],
+    "copilotcli": ["rules", "skills", "subagents", "hooks"],
+    "antigravity-ide": ["rules", "skills", "subagents", "hooks", "commands"],
+    "antigravity-cli": ["rules", "skills", "subagents", "hooks", "commands"]
   },
-  "outputRoots": ["."]
+  "outputRoots": ["."],
+  "sources": [
+    {
+      "source": "langfuse/skills",
+      "transport": "github",
+      "ref": "dd2b16cda5fde7fcfb363521cff88e0a29300eb7",
+      "path": "skills",
+      "skills": ["langfuse"]
+    }
+  ]
 }

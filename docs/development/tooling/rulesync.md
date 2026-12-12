@@ -21,7 +21,7 @@ mise exec -- rulesync doctor --strict
 mise exec -- rulesync generate --check
 ```
 
-추적하는 생성물은 원본과 함께 커밋한다. CI는 빈 디렉터리에 다시 생성한 결과와 Git에 포함한 파일을 비교해 변경, 누락과 폐기된 사본을 검사한다. 명령 성공만으로 에이전트가 실제 세션에서 어떤 지침을 선택했는지 판단할 수 없다.
+생성물은 Git에서 제외한다. 새로 복제한 뒤에는 `mise run setup` 또는 `mise run sync`로 로컬 지침과 스킬을 만든다. CI는 빈 디렉터리에서 생성 결과를 검증하고 모든 출력 경로가 Git 추적에서 제외되는지 확인한다. 명령 성공만으로 에이전트가 실제 세션에서 어떤 지침을 선택했는지 판단할 수 없다.
 
 ## Removed Skills
 
@@ -35,7 +35,7 @@ mise exec -- rulesync generate --targets agentsskills,copilot --features skills 
 
 ## Existing Checkouts
 
-기존 설치에서 전환할 때는 다음 순서로 한 번 정리한다.
+`rulesync.jsonc`의 외부 소스는 `rulesync install`을 실행하면 설치된다. 프로젝트의 `setup`, `sync`, `upgrade`는 이 명령을 호출하지 않는다. 기존 설치에서 전환할 때는 다음 순서로 한 번 정리한다.
 
 1. 이전 외부 스킬 캐시 `.rulesync/skills/.curated/langfuse`가 남아 있으면 생성 전에 프로젝트 밖으로 옮긴다. 캐시가 남으면 다시 배포될 수 있다.
 1. 위 미리 보기에서 이전 개발·검토·조사 스킬과 `langfuse`, `openspec-*` 사본을 확인하고 정리한다. 이전 도구가 만든 `.claude/skills`, `.gemini/skills`, `.agents/workflows/opsx-*`, `.gemini/commands/opsx`도 사용했다면 소유자를 확인한다.

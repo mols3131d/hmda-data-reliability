@@ -17,7 +17,7 @@ tags:
 
 로컬 runtime을 사용할 수 있는 사람과 agent가 pytest를 선택·실행하고 결과를 해석할 때 사용한다. Git hook과 PR CI가 어떤 검사를 실행하는지도 안내한다. 로컬 runtime을 사용할 수 없는 기여자에게 아래 명령은 필수 절차가 아니며, 병합에 필요한 repository-side 검증은 [Continuous Integration](ci/README.md)을 따른다.
 
-테스트 시나리오와 oracle을 설계할 때는 [Test Design](test-design.md)을, `tests/` 파일을 수정하는 agent는 [`tests/AGENTS.md`](../../tests/AGENTS.md)를 참고한다.
+테스트 시나리오와 oracle을 설계할 때는 [Test Design](test-design.md)을, `tests/` 파일을 수정하는 agent는 [테스트 작업 지침](../../.rulesync/rules/tests.md)을 참고한다.
 
 ## Start Here
 
@@ -254,6 +254,6 @@ Reliability AI의 deterministic suite·실제 합성 실험·사람 평가는 [E
 
 - [Continuous Integration](ci/README.md): CI의 목적·원칙·패턴과 책임별 운영 계약
 - [Test Design](test-design.md): requirement를 scenario와 oracle로 바꾸는 방법
-- [`tests/AGENTS.md`](../../tests/AGENTS.md): `tests/` 파일을 수정할 때의 agent context
+- [테스트 작업 지침](../../.rulesync/rules/tests.md): `tests/` 파일을 수정할 때의 agent context
 - [`pyproject.toml`](../../pyproject.toml): pytest correctness/safety defaults와 marker 등록
 - [`lefthook.yml`](../../lefthook.yml): commit/push 실행 정책

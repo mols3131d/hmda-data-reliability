@@ -15,6 +15,10 @@ tempCodeRunnerFile.py
 /.codex/
 /.gemini/
 /.github/agents/
+/.github/copilot-instructions.md
+/.github/instructions/
+/.github/prompts/
+/.github/hooks/
 /.github/skills/*
 
 # Agent local overlays and external installs
@@ -72,5 +76,7 @@ dbt/dbt_packages/
 /openspec/research/*
 !/openspec/research/archive/
 !/openspec/research/archive/**
-!/openspec/research/AGENTS.md
 !/openspec/research/README.md
+
+# Rulesync generates instructions at the root and in subprojects.
+**/AGENTS.md

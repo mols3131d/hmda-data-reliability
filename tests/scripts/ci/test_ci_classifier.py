@@ -250,8 +250,8 @@ def test_changed_markdown_paths_are_selected(path: str) -> None:
 @pytest.mark.component
 def test_markdown_path_selection_stays_within_changed_scope() -> None:
     """Mixed Markdown에서도 입력된 changed path만 workflow에 전달한다."""
-    paths = ["removed.md", "docs/development/ci/README.md", "AGENTS.md"]
-    assert run_markdown_paths(paths) == ["docs/development/ci/README.md", "AGENTS.md"]
+    paths = ["removed.md", "docs/development/ci/README.md", "README.md"]
+    assert run_markdown_paths(paths) == ["docs/development/ci/README.md", "README.md"]
 
 
 @pytest.mark.component
@@ -300,10 +300,15 @@ def test_workflow_change_targets_classifier_test() -> None:
         (".mise/locks/npm-rulesync/45.0.0/package.json", True),
         ("mise.lock", True),
         (".rulesync/skills/removed/SKILL.md", True),
+        (".rulesync/rules/docs.md", True),
+        ("rulesync.lock", True),
+        (".gitignore", True),
         ("AGENTS.md", True),
         ("src/hmda_reliability/AGENTS.md", True),
+        (".agents/rules/docs-docs.md", True),
         (".github/copilot-instructions.md", True),
         (".github/instructions/removed.instructions.md", True),
+        (".github/skills/prj-testing-context/SKILL.md", True),
         ("docs/README.md", False),
     ],
 )

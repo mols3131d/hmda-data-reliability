@@ -58,12 +58,9 @@ jobs:
           output=$(mktemp -d)
           rulesync generate --output-roots "$output"
           rulesync generate --output-roots "$output" --check
-          changes=$(git --work-tree="$output" status --porcelain --untracked-files=all -- \
-            AGENTS.md '*/AGENTS.md' .github/copilot-instructions.md .github/instructions)
-          if [ -n "$changes" ]; then
-            printf 'Regenerate and commit the Rulesync outputs:\n%s\n' "$changes"
-            exit 1
-          fi
+          files="$RUNNER_TEMP/rulesync-files"
+          find "$output" -type f -printf '%P\n' | sort > "$files"
+          git check-ignore --stdin < "$files" | diff -u "$files" -
 
       - name: Validate GitHub Actions with actionlint
         if: steps.scope.outputs.actionlint == 'true'

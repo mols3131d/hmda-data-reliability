@@ -57,7 +57,3 @@ compact-paths = true
 [MD060]
 style = "compact"
 loose-last-column = true
-
-[per-file-ignores]
-# Rulesync writes the heading directly after Copilot frontmatter.
-".github/instructions/*.instructions.md" = ["MD071"]

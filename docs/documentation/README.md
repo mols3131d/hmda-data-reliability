@@ -12,7 +12,7 @@ tags:
 
 이 디렉터리는 **`docs/**`의 일반 문서**를 만들고 배치할 때 적용하는 공통 문서 정책의 진입점이다.
 
-문서의 일반적인 품질과 ownership 판단은 [Documentation Principles](principles.md)가 소유한다. Frontmatter와 README처럼 특정 surface의 작성 기준은 각각의 문서가 소유한다. `docs/**`의 trust boundary와 phase lifecycle은 상위 [`AGENTS.md`](../AGENTS.md)가 계속 소유한다.
+문서의 일반적인 품질과 ownership 판단은 [Documentation Principles](principles.md)가 소유한다. Frontmatter와 README처럼 특정 surface의 작성 기준은 각각의 문서가 소유한다. `docs/**`의 trust boundary와 phase lifecycle은 [문서 작업 지침](../../.rulesync/rules/docs.md)이 계속 소유한다.
 
 ## Policies
 
