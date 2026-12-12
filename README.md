@@ -52,14 +52,14 @@ flowchart TB
 
 ## Toolchain
 
-| Area | Stack | Use |
-| --- | --- | --- |
-| Runtime | `Python 3.13`, `uv` | local 환경과 dependency 관리 |
-| Data | `DuckDB`, `dbt Core`, `Polars`, `PyArrow` | ingestion, query, transform |
-| Orchestration | `Apache Airflow 3.3.0` | data-plane DAG 실행 |
-| Contracts | `Pydantic` | reliability contract와 AI review model |
-| Remediation | `LangGraph` | deterministic remediation draft workflow |
-| AI runtime | `OpenAI` Python SDK | OpenAI-compatible bounded provider invocation |
+| Area          | Stack                                     | Use                                           |
+| ------------- | ----------------------------------------- | --------------------------------------------- |
+| Runtime       | `Python 3.13`, `uv`                       | local 환경과 dependency 관리                  |
+| Data          | `DuckDB`, `dbt Core`, `Polars`, `PyArrow` | ingestion, query, transform                   |
+| Orchestration | `Apache Airflow 3.3.0`                    | data-plane DAG 실행                           |
+| Contracts     | `Pydantic`                                | reliability contract와 AI review model        |
+| Remediation   | `LangGraph`                               | deterministic remediation draft workflow      |
+| AI runtime    | `OpenAI` Python SDK                       | OpenAI-compatible bounded provider invocation |
 
 세부 tool choice와 layer별 책임은 [`DEVELOPMENT.md`](DEVELOPMENT.md)에 정리되어 있다.
 
@@ -76,12 +76,12 @@ uv run pytest -m "unit and not memory and not stress and not benchmark"
 
 ## Documentation
 
-| 찾고 싶은 내용 | 문서 |
-| --- | --- |
-| 장기 방향과 AI delegation boundary | [Vision](docs/VISION.md) |
-| 현재 MVP scope와 acceptance | [MVP](docs/mvp.md) |
-| 시스템 구조와 execution boundary | [Architecture](docs/ARCHITECTURE.md) |
-| capability의 canonical contract | [OpenSpec Specs](openspec/specs) |
-| domain별 책임과 공개 surface | [Domain Guides](docs/domains/OVERVIEW.md) |
-| 개발 환경과 workflow | [Development Guides](docs/development/README.md) |
+| 찾고 싶은 내용                                           | 문서                                                   |
+| -------------------------------------------------------- | ------------------------------------------------------ |
+| 장기 방향과 AI delegation boundary                       | [Vision](docs/VISION.md)                               |
+| 현재 MVP scope와 acceptance                              | [MVP](docs/mvp.md)                                     |
+| 시스템 구조와 execution boundary                         | [Architecture](docs/ARCHITECTURE.md)                   |
+| capability의 canonical contract                          | [OpenSpec Specs](openspec/specs)                       |
+| domain별 책임과 공개 surface                             | [Domain Guides](docs/domains/OVERVIEW.md)              |
+| 개발 환경과 workflow                                     | [Development Guides](docs/development/README.md)       |
 | 사람이 보는 진행 상태 snapshot (canonical evidence 아님) | [Development Dashboard](docs/development/dashboard.md) |

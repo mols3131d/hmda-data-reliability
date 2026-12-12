@@ -47,7 +47,7 @@ if name == "python3" and len(sys.argv) > 1 and sys.argv[1].startswith("scripts/c
 args = [name, *sys.argv[1:]]
 with Path(os.environ["CI_LOG"]).open("a", encoding="utf-8") as log:
     log.write(json.dumps(args) + "\\n")
-if args[:2] == ["rumdl", "fmt"]:
+if args[:2] == ["biome", "format"]:
     print(os.environ.get("FORMAT_OUTPUT", ""))
     if os.environ.get("FORMAT_FILE"):
         with Path(os.environ["FORMAT_FILE"]).open("a", encoding="utf-8") as doc:
@@ -57,7 +57,7 @@ if failure and args[:len(failure)] == failure:
     sys.exit(17)
 """
     )
-    for name in ("rumdl", "uv", "mise", "python", "python3", "zizmor", "actionlint"):
+    for name in ("biome", "uv", "mise", "python", "python3", "zizmor", "actionlint"):
         path = bin_dir / name
         path.write_text(fake_tool, encoding="utf-8")
         path.chmod(0o755)

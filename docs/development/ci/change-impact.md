@@ -23,20 +23,20 @@ tags:
 
 아래는 적용 예시이며 정확한 경로별 target과 실행 명령을 대신하지 않는다.
 
-| Change | Expected Result |
-| --- | --- |
+| Change                                                   | Expected Result                                                                                       |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | 에이전트 원본, Rulesync 설정·버전 또는 `.gitignore` 변경 | [Rulesync](../tooling/rulesync.md)로 다시 생성하고 모든 출력 경로가 Git 추적에서 제외되는지 확인한다. |
-| 영향이 해당 CI script에 한정 | 대응 contract test로 검증한다. |
-| CI script와 소스 또는 의존성을 함께 변경 | CI 계약 검사로 다른 변경의 검증을 대체하지 않고 각 영향을 검증한다. |
-| 공용 영역 또는 영향 불명확 | 검증을 넓히거나 선택을 실패시킨다. 모르는 범위를 제외하지 않는다. |
+| 영향이 해당 CI script에 한정                             | 대응 contract test로 검증한다.                                                                        |
+| CI script와 소스 또는 의존성을 함께 변경                 | CI 계약 검사로 다른 변경의 검증을 대체하지 않고 각 영향을 검증한다.                                   |
+| 공용 영역 또는 영향 불명확                               | 검증을 넓히거나 선택을 실패시킨다. 모르는 범위를 제외하지 않는다.                                     |
 
 ## Implementation Boundary
 
-| Source | Responsibility |
-| --- | --- |
-| [`classify_changes.py`](../../../scripts/ci/classify_changes.py) | 경로별 검사 선택과 directory/full-suite 범위 |
-| [`classify_openspec.py`](../../../scripts/ci/classify_openspec.py) | OpenSpec 구조 검증 대상·연관 Change 탐색과 Canonical Spec의 전체 실행 검사 선택 |
-| [Testing Guide](../testing.md#pull-request-ci), [`run_checks.py`](../../../scripts/ci/run_checks.py) | 선택된 검사 실행과 전체·범위 검사 계약 |
-| [CI 계약 테스트](../../../tests/scripts/ci/) | 검증 선택과 실행의 회귀 검증 |
+| Source                                                                                               | Responsibility                                                                  |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [`classify_changes.py`](../../../scripts/ci/classify_changes.py)                                     | 경로별 검사 선택과 directory/full-suite 범위                                    |
+| [`classify_openspec.py`](../../../scripts/ci/classify_openspec.py)                                   | OpenSpec 구조 검증 대상·연관 Change 탐색과 Canonical Spec의 전체 실행 검사 선택 |
+| [Testing Guide](../testing.md#pull-request-ci), [`run_checks.py`](../../../scripts/ci/run_checks.py) | 선택된 검사 실행과 전체·범위 검사 계약                                          |
+| [CI 계약 테스트](../../../tests/scripts/ci/)                                                         | 검증 선택과 실행의 회귀 검증                                                    |
 
 선택값이나 호출 계약을 검증했다고 해서 실제 domain runtime까지 통과했다고 주장하지 않는다.

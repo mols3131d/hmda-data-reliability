@@ -16,22 +16,22 @@ tags:
 
 ## Core Documents
 
-| Document | Role |
-| --- | --- |
-| [Vision](VISION.md) | 장기 방향, 제품 철학과 불변 원칙 |
-| [Architecture](ARCHITECTURE.md) | 시스템 흐름과 cross-domain boundary guidance |
-| [Domain Guides](domains/OVERVIEW.md) | domain별 책임·비책임과 reading path를 설명하는 guide |
-| [Canonical Capability Specs](../openspec/specs/) | 현재 capability의 normative OpenSpec contract |
-| [Active MVP](mvp.md) | 현재 MVP 목표, scope와 acceptance |
+| Document                                         | Role                                                 |
+| ------------------------------------------------ | ---------------------------------------------------- |
+| [Vision](VISION.md)                              | 장기 방향, 제품 철학과 불변 원칙                     |
+| [Architecture](ARCHITECTURE.md)                  | 시스템 흐름과 cross-domain boundary guidance         |
+| [Domain Guides](domains/OVERVIEW.md)             | domain별 책임·비책임과 reading path를 설명하는 guide |
+| [Canonical Capability Specs](../openspec/specs/) | 현재 capability의 normative OpenSpec contract        |
+| [Active MVP](mvp.md)                             | 현재 MVP 목표, scope와 acceptance                    |
 
 ## Documentation And Development
 
-| Document | Role |
-| --- | --- |
-| [Documentation Policies](documentation/README.md) | 문서의 공통 원칙, frontmatter와 README 작성 기준 |
-| [Development Guides](development/README.md) | 개발·테스트·VCS 작업의 진입점 |
+| Document                                             | Role                                                       |
+| ---------------------------------------------------- | ---------------------------------------------------------- |
+| [Documentation Policies](documentation/README.md)    | 문서의 공통 원칙, frontmatter와 README 작성 기준           |
+| [Development Guides](development/README.md)          | 개발·테스트·VCS 작업의 진입점                              |
 | [Agent Instructions](development/ai-agent/README.md) | `AGENTS.md`, Rulesync Rule, `SKILL.md`의 scope와 관리 기준 |
-| [References](references) | 외부 규격과 supporting reference |
+| [References](references)                             | 외부 규격과 supporting reference                           |
 
 ## Human Projection
 

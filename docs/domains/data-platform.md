@@ -18,13 +18,13 @@ tags:
 
 ## Scope
 
-| In scope | Out of scope |
-| --- | --- |
-| DuckDB connection·schema·metadata helper | HMDA source discovery와 ingestion |
+| In scope                                     | Out of scope                            |
+| -------------------------------------------- | --------------------------------------- |
+| DuckDB connection·schema·metadata helper     | HMDA source discovery와 ingestion       |
 | file DuckDB mutation serialization primitive | external/multi-host writer coordination |
-| SQL identifier/literal helper | application-level execution sequencing |
-| dbt source·staging·mart·test·lineage | `dbt build` subprocess 실행 |
-| dbt artifact pair identity와 projection lock | candidate selection과 promotion policy |
+| SQL identifier/literal helper                | application-level execution sequencing  |
+| dbt source·staging·mart·test·lineage         | `dbt build` subprocess 실행             |
+| dbt artifact pair identity와 projection lock | candidate selection과 promotion policy  |
 
 Normative behavior는 [`../../openspec/specs/data-platform-duckdb-access/spec.md`](../../openspec/specs/data-platform-duckdb-access/spec.md)와 [`../../openspec/specs/data-platform-dbt-analytics/spec.md`](../../openspec/specs/data-platform-dbt-analytics/spec.md)가 소유한다.
 
@@ -51,12 +51,12 @@ Bronze는 ingestion owner가 만들고, dbt는 분석용 staging/mart와 lineage
 
 ## Public Surface
 
-| Area | Surface |
-| --- | --- |
-| DuckDB | connection manager, schema/table metadata, database mutation lock |
-| SQL | identifier qualification과 literal quoting helper |
-| dbt analytics | source, staging, mart, schema tests와 lineage |
-| Artifact projection | artifact pair identity와 shared/exclusive projection lock |
+| Area                | Surface                                                           |
+| ------------------- | ----------------------------------------------------------------- |
+| DuckDB              | connection manager, schema/table metadata, database mutation lock |
+| SQL                 | identifier qualification과 literal quoting helper                 |
+| dbt analytics       | source, staging, mart, schema tests와 lineage                     |
+| Artifact projection | artifact pair identity와 shared/exclusive projection lock         |
 
 정확한 API signature, model column, metric formula와 failure scenario는 canonical Spec, source와 tests에서 확인한다.
 

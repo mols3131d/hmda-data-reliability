@@ -16,11 +16,11 @@ tags:
 
 ## Scope
 
-| In scope | Out of scope |
-| --- | --- |
-| provider-neutral message/request/response contract | review prompt 내용과 policy |
-| `RuntimeAISettings`와 sanitized runtime configuration | Reliability incident/evidence contract |
-| OpenAI-compatible invocation adapter | approval, recovery 또는 mutation |
+| In scope                                                   | Out of scope                                           |
+| ---------------------------------------------------------- | ------------------------------------------------------ |
+| provider-neutral message/request/response contract         | review prompt 내용과 policy                            |
+| `RuntimeAISettings`와 sanitized runtime configuration      | Reliability incident/evidence contract                 |
+| OpenAI-compatible invocation adapter                       | approval, recovery 또는 mutation                       |
 | timeout, bounded retry, output limit, usage/trace metadata | 범용 model router, fallback graph, agent orchestration |
 
 Current provider-compatible bounded invocation의 normative behavior는 [`reliability-agentic-review`](../../openspec/specs/reliability-agentic-review/spec.md) Spec이 소유한다. Source는 current adapter와 configuration implementation을, tests는 executable expectation을 제공한다. Passing evidence는 matching repository revision의 command, CI result 또는 보존된 runtime evidence에서 확인한다.

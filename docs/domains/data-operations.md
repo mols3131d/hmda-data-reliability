@@ -20,12 +20,12 @@ tags:
 
 ## Scope
 
-| In scope | Out of scope |
-| --- | --- |
-| `DataOperationRequest`와 실행 결과 model | HMDA parsing·validation algorithm |
-| raw load, quality gate와 dbt build의 application 호출 경계 | DuckDB helper와 dbt model 구현 |
-| candidate/current artifact adoption boundary | reliability detection/remediation rule |
-| read-only reliability lifecycle와 quality gate 실행 조합 | reliability policy, approval, recovery와 evaluation 실행 |
+| In scope                                                   | Out of scope                                             |
+| ---------------------------------------------------------- | -------------------------------------------------------- |
+| `DataOperationRequest`와 실행 결과 model                   | HMDA parsing·validation algorithm                        |
+| raw load, quality gate와 dbt build의 application 호출 경계 | DuckDB helper와 dbt model 구현                           |
+| candidate/current artifact adoption boundary               | reliability detection/remediation rule                   |
+| read-only reliability lifecycle와 quality gate 실행 조합   | reliability policy, approval, recovery와 evaluation 실행 |
 
 Normative stage execution과 lifecycle contract는 [`data-operations-stage-execution`](../../openspec/specs/data-operations-stage-execution/spec.md)과 [`data-operations-incident-lifecycle`](../../openspec/specs/data-operations-incident-lifecycle/spec.md)이 소유한다.
 
@@ -52,14 +52,14 @@ Data Operations의 각 entry point는 application 조합 경계이며 full-pipel
 
 ## Public Entry Points
 
-| API | Role |
-| --- | --- |
-| `load_raw_data()` | HMDA ingestion owner를 호출하고 raw load result를 반환한다. |
-| `run_dbt_build()` | 독립 run-scoped candidate dbt build를 실행하고 artifact identity를 반환한다. |
-| `run_quality_gated_dbt_build()` | mutation lock 안에서 전체 Bronze gate를 재검증하고 같은 lock에서 dbt build를 실행한다. |
-| `promote_dbt_artifacts()` | 검증된 candidate를 current projection으로 명시적으로 채택한다. |
-| `evaluate_quality_gate()` | dbt source가 소비할 전체 Bronze partition profile을 구성하고 Reliability quality policy에 위임한다. |
-| `run_incident_lifecycle()` | baseline/current evidence를 연결해 read-only reliability analysis를 실행한다. |
+| API                             | Role                                                                                                |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `load_raw_data()`               | HMDA ingestion owner를 호출하고 raw load result를 반환한다.                                         |
+| `run_dbt_build()`               | 독립 run-scoped candidate dbt build를 실행하고 artifact identity를 반환한다.                        |
+| `run_quality_gated_dbt_build()` | mutation lock 안에서 전체 Bronze gate를 재검증하고 같은 lock에서 dbt build를 실행한다.              |
+| `promote_dbt_artifacts()`       | 검증된 candidate를 current projection으로 명시적으로 채택한다.                                      |
+| `evaluate_quality_gate()`       | dbt source가 소비할 전체 Bronze partition profile을 구성하고 Reliability quality policy에 위임한다. |
+| `run_incident_lifecycle()`      | baseline/current evidence를 연결해 read-only reliability analysis를 실행한다.                       |
 
 정확한 request field, return shape, threshold/default와 failure semantics는 canonical Spec과 public source를 확인한다.
 

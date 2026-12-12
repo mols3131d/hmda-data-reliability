@@ -21,12 +21,12 @@ tags:
 
 ## Scope
 
-| In scope | Out of scope |
-| --- | --- |
-| CSV/Parquet source discovery와 structural validation | 원천 데이터 다운로드와 publication freshness |
-| `raw.hmda_loans` 전체·partition 적재와 provenance | dbt Silver/Gold 변환 |
-| read-only descriptive EDA evidence | incident verdict와 remediation |
-| deterministic synthetic defect fixture | approval, recovery와 evaluation orchestration |
+| In scope                                             | Out of scope                                  |
+| ---------------------------------------------------- | --------------------------------------------- |
+| CSV/Parquet source discovery와 structural validation | 원천 데이터 다운로드와 publication freshness  |
+| `raw.hmda_loans` 전체·partition 적재와 provenance    | dbt Silver/Gold 변환                          |
+| read-only descriptive EDA evidence                   | incident verdict와 remediation                |
+| deterministic synthetic defect fixture               | approval, recovery와 evaluation orchestration |
 
 Normative ingestion, EDA와 synthetic behavior는 [`../../openspec/specs/`](../../openspec/specs/)의 corresponding HMDA capability Spec이 소유한다.
 
@@ -44,12 +44,12 @@ Bronze는 원천의 null, code와 outlier를 reliability 판단으로 정제하�
 
 ## Public Surface
 
-| Area | Public surface |
-| --- | --- |
-| Discovery / load | `discover_hmda_files`, `load_hmda_loans`, `load_hmda_loans_partition` |
-| Target state | `partition_content_identity`, `partition_max_ingested_at`, `validate_required_columns` |
-| Descriptive EDA | `hmda_data.eda` public exports |
-| Synthetic fixtures | `row_count_drop`, `null_spike`, `schema_drift` |
+| Area               | Public surface                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| Discovery / load   | `discover_hmda_files`, `load_hmda_loans`, `load_hmda_loans_partition`                  |
+| Target state       | `partition_content_identity`, `partition_max_ingested_at`, `validate_required_columns` |
+| Descriptive EDA    | `hmda_data.eda` public exports                                                         |
+| Synthetic fixtures | `row_count_drop`, `null_spike`, `schema_drift`                                         |
 
 정확한 signature, required field, default와 failure scenario는 public code와 canonical Spec을 확인한다. 공개 import surface는 [`hmda_data/__init__.py`](../../src/hmda_reliability/hmda_data/__init__.py)다.
 

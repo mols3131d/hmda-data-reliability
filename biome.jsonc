@@ -4,6 +4,10 @@
     "includes": [
       "**/*.json",
       "**/*.jsonc",
+      "**/*.md",
+      "!**/archive/**/*.md",
+      "!**/generated/**/*.md",
+      "!**/docs/development/dashboard.md",
       "!!**/.mise/locks",
       "!**/docs/references/hmda_eda_reference.json"
     ]
@@ -13,6 +17,14 @@
     "indentStyle": "space",
     "indentWidth": 2,
     "lineWidth": 88
+  },
+  "markdown": {
+    "parser": { "frontmatter": true },
+    "formatter": {
+      "enabled": true,
+      "formatEmbeds": false,
+      "proseWrap": "preserve"
+    }
   },
   "linter": {
     "enabled": false

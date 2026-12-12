@@ -19,12 +19,12 @@ tags:
 
 ## Scope
 
-| In scope | Out of scope |
-| --- | --- |
-| Airflow `DAG`, TaskFlow task와 logical `Asset` 등록 | 원천 파일 파싱과 DuckDB 적재 구현 |
-| 지원된 runtime override를 `DataOperationRequest`로 변환 | dbt 모델 구현과 artifact 검증 |
-| task dependency, task state와 asset update evidence | quality policy, reliability lifecycle, approval, backfill, evaluation |
-| Bronze → quality gate → Silver/Gold 실행 순서 | schedule, automatic retry, sensor, dynamic mapping, custom operator/plugin/executor |
+| In scope                                                | Out of scope                                                                        |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Airflow `DAG`, TaskFlow task와 logical `Asset` 등록     | 원천 파일 파싱과 DuckDB 적재 구현                                                   |
+| 지원된 runtime override를 `DataOperationRequest`로 변환 | dbt 모델 구현과 artifact 검증                                                       |
+| task dependency, task state와 asset update evidence     | quality policy, reliability lifecycle, approval, backfill, evaluation               |
+| Bronze → quality gate → Silver/Gold 실행 순서           | schedule, automatic retry, sensor, dynamic mapping, custom operator/plugin/executor |
 
 데이터 실행의 application boundary는 [`data-operations.md`](data-operations.md)다. data 계약은 [`hmda-data.md`](hmda-data.md), [`data-platform.md`](data-platform.md)에 있다.
 
@@ -63,11 +63,11 @@ Airflow가 전체 data-plane 순서를 유일하게 소유한다. `DataOperation
 
 ## Tasks And Evidence
 
-| Task | Delegated API | Successful asset evidence |
-| --- | --- | --- |
-| `load_raw_hmda_loans` | `load_raw_data()` | database path, source root, file count, year, HMDA row count |
-| `evaluate_quality_gate` | `evaluate_quality_gate()` → `evaluate_profile_quality_gate()` | `status: clean` log; blocking incident는 task failure와 detected incident log |
-| `build_dbt_loan_analytics` | `run_quality_gated_dbt_build()` → `promote_dbt_artifacts()` | return code, manifest path, run results path, projection identity |
+| Task                       | Delegated API                                                 | Successful asset evidence                                                     |
+| -------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `load_raw_hmda_loans`      | `load_raw_data()`                                             | database path, source root, file count, year, HMDA row count                  |
+| `evaluate_quality_gate`    | `evaluate_quality_gate()` → `evaluate_profile_quality_gate()` | `status: clean` log; blocking incident는 task failure와 detected incident log |
+| `build_dbt_loan_analytics` | `run_quality_gated_dbt_build()` → `promote_dbt_artifacts()`   | return code, manifest path, run results path, projection identity             |
 
 Task execution state와 data update evidence는 별개다. 성공한 raw task는 raw logical asset event를 기록하고, analytics task는 dbt candidate가 promotion된 뒤에만 analytics asset event를 기록한다. 실패하거나 skip된 analytics task는 성공 update evidence를 남기지 않는다.
 

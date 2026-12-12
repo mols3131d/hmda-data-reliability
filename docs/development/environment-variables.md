@@ -31,14 +31,14 @@ uv run --env-file .env <command>
 
 세부 변수명과 기본값은 [`.env.example`](../../.env.example)을 따르고, 여기서는 도메인별 소유권과 수정 시점만 구분한다.
 
-| Scope | Variables | Owner / Consumer | When to change |
-| --- | --- | --- | --- |
-| Langfuse | `LANGFUSE_*` | Langfuse Python SDK | 원격 Prompt 등록·Dataset 실험 시 인증 키(`PUBLIC_KEY`, `SECRET_KEY`)와 대상 서버(`BASE_URL`) 설정 |
-| Model Provider | `OPENAI_*` | [`RuntimeAISettings`](../../src/hmda_reliability/runtime_ai/settings.py), [`experiment.py`](../../src/hmda_reliability/reliability_ai/evaluation/experiment.py) | 로컬 Ollama 외 다른 OpenAI-compatible 엔드포인트·게이트웨이를 호출할 때 |
-| Data Pipeline | `HMDA_RELIABILITY_DUCKDB_PATH`, `HMDA_RELIABILITY_SOURCE_ROOT` | [`data_operations/request.py`](../../src/hmda_reliability/data_operations/request.py), [`orchestration/config.py`](../../src/hmda_reliability/orchestration/config.py) | 기본 DuckDB 파일이나 HMDA 원본 데이터 경로를 바꿀 때 |
-| Artifacts | `HMDA_RELIABILITY_ARTIFACTS_DIR` | [`reliability_ai` 평가](../../src/hmda_reliability/reliability_ai/evaluation/experiment.py) | 로컬 실행 증거 및 평가 산출물 루트(`.local/artifacts`)를 분리할 때 |
-| System & Cache | `LOG_LEVEL`, `TZ`, `PYTHONPATH`, `UV_CACHE_DIR`, `TMPDIR`, `TEMP`, `TMP` | Python 런타임, `uv` CLI, `tempfile` | 기본값 유지 권장. `TEMP`·`TMP`는 Windows 임시파일 격리를 위해 `TMPDIR`과 함께 유지 |
-| dbt & Airflow | `DBT_*`, `AIRFLOW_HOME`, `AIRFLOW__*` | dbt Core, Apache Airflow | 로컬 프로필 위치나 Airflow 런타임 경로를 변경할 때 |
+| Scope          | Variables                                                                | Owner / Consumer                                                                                                                                                       | When to change                                                                                    |
+| -------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Langfuse       | `LANGFUSE_*`                                                             | Langfuse Python SDK                                                                                                                                                    | 원격 Prompt 등록·Dataset 실험 시 인증 키(`PUBLIC_KEY`, `SECRET_KEY`)와 대상 서버(`BASE_URL`) 설정 |
+| Model Provider | `OPENAI_*`                                                               | [`RuntimeAISettings`](../../src/hmda_reliability/runtime_ai/settings.py), [`experiment.py`](../../src/hmda_reliability/reliability_ai/evaluation/experiment.py)        | 로컬 Ollama 외 다른 OpenAI-compatible 엔드포인트·게이트웨이를 호출할 때                           |
+| Data Pipeline  | `HMDA_RELIABILITY_DUCKDB_PATH`, `HMDA_RELIABILITY_SOURCE_ROOT`           | [`data_operations/request.py`](../../src/hmda_reliability/data_operations/request.py), [`orchestration/config.py`](../../src/hmda_reliability/orchestration/config.py) | 기본 DuckDB 파일이나 HMDA 원본 데이터 경로를 바꿀 때                                              |
+| Artifacts      | `HMDA_RELIABILITY_ARTIFACTS_DIR`                                         | [`reliability_ai` 평가](../../src/hmda_reliability/reliability_ai/evaluation/experiment.py)                                                                            | 로컬 실행 증거 및 평가 산출물 루트(`.local/artifacts`)를 분리할 때                                |
+| System & Cache | `LOG_LEVEL`, `TZ`, `PYTHONPATH`, `UV_CACHE_DIR`, `TMPDIR`, `TEMP`, `TMP` | Python 런타임, `uv` CLI, `tempfile`                                                                                                                                    | 기본값 유지 권장. `TEMP`·`TMP`는 Windows 임시파일 격리를 위해 `TMPDIR`과 함께 유지                |
+| dbt & Airflow  | `DBT_*`, `AIRFLOW_HOME`, `AIRFLOW__*`                                    | dbt Core, Apache Airflow                                                                                                                                               | 로컬 프로필 위치나 Airflow 런타임 경로를 변경할 때                                                |
 
 HMDA 원본 데이터의 연도는 실행마다 `DataOperationRequest.source_year` 또는 [Airflow DAG의 `source_year` 실행 인자](../domains/orchestration.md#runtime-configuration)로 지정한다. 연도를 생략한 경우의 동작은 [Data Operations 명세](../../openspec/specs/data-operations-stage-execution/spec.md#requirement-independent-stage-execution)를 따른다.
 
@@ -48,12 +48,12 @@ Reliability AI의 원격 등록·실험은 [Evaluation](review-ai-evaluation.md)
 
 [`.env.example`](../../.env.example)과 로컬 `.env`를 편집할 때는 다음 표기 규칙을 적용한다.
 
-| Value type | Rule | Example | Reason |
-| --- | --- | --- | --- |
-| 문자열·경로·URL | 큰따옴표(`"..."`)로 감싼다 | `PYTHONPATH="src"` | 공백·`#` 주석 오인 방지 및 값 경계 명확화 |
-| 빈 문자열 | `""`로 명시한다 | `LANGFUSE_PUBLIC_KEY=""` | 누락이 아닌 의도된 빈 기본값임을 표시 |
-| 변수 치환 경로 | 큰따옴표(`"..."`)를 유지한다 | `AIRFLOW_HOME="${PWD}/.local/airflow"` | 작은따옴표(`'...'`) 사용 시 `${PWD}` 치환이 비활성화됨 |
-| 숫자·불리언 | 따옴표 없는 리터럴로 표기한다 | `LANGFUSE_TIMEOUT=30`, `AIRFLOW__CORE__LOAD_EXAMPLES=false` | 문자열과 숫자·불리언 타입 의도 구분 |
+| Value type      | Rule                          | Example                                                     | Reason                                                 |
+| --------------- | ----------------------------- | ----------------------------------------------------------- | ------------------------------------------------------ |
+| 문자열·경로·URL | 큰따옴표(`"..."`)로 감싼다    | `PYTHONPATH="src"`                                          | 공백·`#` 주석 오인 방지 및 값 경계 명확화              |
+| 빈 문자열       | `""`로 명시한다               | `LANGFUSE_PUBLIC_KEY=""`                                    | 누락이 아닌 의도된 빈 기본값임을 표시                  |
+| 변수 치환 경로  | 큰따옴표(`"..."`)를 유지한다  | `AIRFLOW_HOME="${PWD}/.local/airflow"`                      | 작은따옴표(`'...'`) 사용 시 `${PWD}` 치환이 비활성화됨 |
+| 숫자·불리언     | 따옴표 없는 리터럴로 표기한다 | `LANGFUSE_TIMEOUT=30`, `AIRFLOW__CORE__LOAD_EXAMPLES=false` | 문자열과 숫자·불리언 타입 의도 구분                    |
 
 ## Extensibility Rules
 
