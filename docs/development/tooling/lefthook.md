@@ -54,10 +54,10 @@ Hook bypass는 정상 workflow가 아니라 예외적인 escape hatch다. 환경
 
 현재 hook의 상세 command와 glob은 [`lefthook.yml`](../../../lefthook.yml)을 canonical source로 확인한다. 사람이 알아야 할 동작은 다음 정도다.
 
-| Hook | Repository behavior |
-| --- | --- |
-| `pre-commit` | staged JSON/JSONC, Markdown, Python, TOML을 각 repository formatter로 고치고 수정된 파일을 다시 stage |
-| `pre-push` | 변경된 JSON/JSONC, Python, TOML을 검사하고 Python 변경에는 affected pytest, dbt SQL/YAML 변경에는 dbt test suite 실행 |
+| Hook         | Repository behavior                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `pre-commit` | staged JSON/JSONC, Markdown, Python, TOML을 각 repository formatter로 고치고 수정된 파일을 다시 stage                 |
+| `pre-push`   | 변경된 JSON/JSONC, Python, TOML을 검사하고 Python 변경에는 affected pytest, dbt SQL/YAML 변경에는 dbt test suite 실행 |
 
 Hook 내부 command를 문서에 전체 복제하지 않는다. Formatter와 linter를 직접 실행해야 하면 [Formatting](formatting.md)의 repository command를 사용한다.
 

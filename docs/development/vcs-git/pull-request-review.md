@@ -37,12 +37,12 @@ Finding은 root cause별로 독립적인 ID를 부여하고 location, evidence, 
 
 중요도는 impact와 urgency를 기준으로 표시한다. 색상만으로 의미를 전달하지 않고 text label을 함께 사용한다.
 
-| Importance | Meaning |
-| --- | --- |
-| `🔴 Critical` | merge 또는 운영을 중단해야 할 수준의 치명적 영향 |
-| `🟠 High` | correctness, data integrity 또는 주요 contract에 큰 영향을 주는 문제 |
-| `🟡 Medium` | 영향이 제한적이지만 현재 변경에서 명확히 다룰 가치가 있는 문제 |
-| `🔵 Low` | 영향이 작지만 구체적이고 재현 가능한 개선 필요 사항 |
+| Importance    | Meaning                                                              |
+| ------------- | -------------------------------------------------------------------- |
+| `🔴 Critical` | merge 또는 운영을 중단해야 할 수준의 치명적 영향                     |
+| `🟠 High`     | correctness, data integrity 또는 주요 contract에 큰 영향을 주는 문제 |
+| `🟡 Medium`   | 영향이 제한적이지만 현재 변경에서 명확히 다룰 가치가 있는 문제       |
+| `🔵 Low`      | 영향이 작지만 구체적이고 재현 가능한 개선 필요 사항                  |
 
 중요도는 확신도를 의미하지 않는다. 확인되지 않은 전제나 validation 한계가 finding의 확실성에 영향을 주면 `Uncertainty`로 별도 기록한다.
 

@@ -19,18 +19,18 @@ tags:
 
 ## Documents
 
-| Document | Role | Use when |
-| --- | --- | --- |
-| [Development Dashboard](dashboard.md) | human-only development status snapshot | 사람이 개발 진행 상태와 gap을 빠르게 확인할 때 |
-| [Environment Variables](environment-variables.md) | `.env` 설정, 표기 규칙, 도메인별 환경변수 소유권과 확장 원칙 | 로컬 환경변수를 설정하거나 새 환경변수를 추가·검토할 때 |
-| [AI Agent](ai-agent/README.md) | instruction surface 선택과 agent asset 관리 정책 | Agent instruction 또는 asset의 owner와 관리 경로를 결정할 때 |
-| [Tooling](tooling/README.md) | repository workflow를 지원하는 개발 도구의 project-specific usage | bootstrap, OpenSpec, Rulesync, Git hook 또는 formatter 사용 경로를 확인할 때 |
-| [Continuous Integration](ci/README.md) | CI의 목적·원칙·패턴과 책임별 운영 계약의 진입점 | CI scope, change-impact routing 또는 merge gate를 설계·변경할 때 |
-| [Testing Guide](testing.md) | pytest command, marker, report, coverage, tracing | 일반 test를 실행하거나 결과를 확인할 때 |
-| [Reliability AI Prompt Management](review-ai-prompts.md) | Native 조사 Prompt·history·모델 전달 경로 | Prompt를 편집하거나 실제 메시지·version·예산을 확인할 때 |
-| [Reliability AI Evaluation](review-ai-evaluation.md) | Offline 회귀·native Dataset 실험·사람 평가 | 실제 출력·실패·원격 관측과 품질 근거를 실행하거나 해석할 때 |
-| [Test Design](test-design.md) | requirement를 observable contract, scenario와 oracle로 변환하는 기준 | test를 설계하거나 requirement를 추적할 때 |
-| [Version Control and GitHub](vcs-git/README.md) | branch, commit, Pull Request와 review 운영 규칙 | Git/GitHub 작업을 수행할 때 |
+| Document                                                 | Role                                                                 | Use when                                                                     |
+| -------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [Development Dashboard](dashboard.md)                    | human-only development status snapshot                               | 사람이 개발 진행 상태와 gap을 빠르게 확인할 때                               |
+| [Environment Variables](environment-variables.md)        | `.env` 설정, 표기 규칙, 도메인별 환경변수 소유권과 확장 원칙         | 로컬 환경변수를 설정하거나 새 환경변수를 추가·검토할 때                      |
+| [AI Agent](ai-agent/README.md)                           | instruction surface 선택과 agent asset 관리 정책                     | Agent instruction 또는 asset의 owner와 관리 경로를 결정할 때                 |
+| [Tooling](tooling/README.md)                             | repository workflow를 지원하는 개발 도구의 project-specific usage    | bootstrap, OpenSpec, Rulesync, Git hook 또는 formatter 사용 경로를 확인할 때 |
+| [Continuous Integration](ci/README.md)                   | CI의 목적·원칙·패턴과 책임별 운영 계약의 진입점                      | CI scope, change-impact routing 또는 merge gate를 설계·변경할 때             |
+| [Testing Guide](testing.md)                              | pytest command, marker, report, coverage, tracing                    | 일반 test를 실행하거나 결과를 확인할 때                                      |
+| [Reliability AI Prompt Management](review-ai-prompts.md) | Native 조사 Prompt·history·모델 전달 경로                            | Prompt를 편집하거나 실제 메시지·version·예산을 확인할 때                     |
+| [Reliability AI Evaluation](review-ai-evaluation.md)     | Offline 회귀·native Dataset 실험·사람 평가                           | 실제 출력·실패·원격 관측과 품질 근거를 실행하거나 해석할 때                  |
+| [Test Design](test-design.md)                            | requirement를 observable contract, scenario와 oracle로 변환하는 기준 | test를 설계하거나 requirement를 추적할 때                                    |
+| [Version Control and GitHub](vcs-git/README.md)          | branch, commit, Pull Request와 review 운영 규칙                      | Git/GitHub 작업을 수행할 때                                                  |
 
 ## Boundary
 

@@ -75,17 +75,17 @@ Partition/freshness recovery는 `RecoveryProposal`, schema/table recovery는 별
 
 ## Execution Boundaries
 
-| Area | Rule |
-| --- | --- |
-| Pipeline | Airflow `hmda_data_plane` DAG은 Bronze 적재 후 read-only quality gate를 실행하고, 통과한 경우에만 dbt 분석을 실행한다. |
-| Quality gate | Data Operations가 전체 Bronze partition profile과 lock-bound dbt build를 조합하고 Reliability가 baseline, threshold, detector와 blocking 판정을 소유한다. Airflow는 task state만 조율한다. |
-| Reliability lifecycle | Read-only다. approval, recovery, evaluation 또는 report write를 수행하지 않는다. |
-| Reliability AI | 불변 사건의 제한된 조회·native Prompt·보고·로컬 근거를 소유한다. 위임 실행은 Task와 별도 approved request를 대조하고 기존 deterministic executor만 사용한다. 모델이 승인·mutation 권한을 만들지 않는다. |
-| Runtime AI | Review semantics를 알지 않고 provider-neutral settings, bounded invocation과 runtime error normalization만 소유한다. |
-| Recovery proposal | Incident evidence, 검증된 candidate와 target state를 mutation 전에 immutable contract로 묶는다. Concrete contract는 recovery scope에 따라 달라진다. |
-| Approval | Lifecycle 밖에서 결정하며 exact validated proposal에 결합된다. |
-| Recovery | Approved proposal의 target/action/state를 다시 확인한 뒤 별도 API로 실행하고 재검증한다. |
-| Evaluation | Synthetic case 결과와 recovery/replay evidence를 별도 API로 집계한다. |
+| Area                  | Rule                                                                                                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pipeline              | Airflow `hmda_data_plane` DAG은 Bronze 적재 후 read-only quality gate를 실행하고, 통과한 경우에만 dbt 분석을 실행한다.                                                                                  |
+| Quality gate          | Data Operations가 전체 Bronze partition profile과 lock-bound dbt build를 조합하고 Reliability가 baseline, threshold, detector와 blocking 판정을 소유한다. Airflow는 task state만 조율한다.              |
+| Reliability lifecycle | Read-only다. approval, recovery, evaluation 또는 report write를 수행하지 않는다.                                                                                                                        |
+| Reliability AI        | 불변 사건의 제한된 조회·native Prompt·보고·로컬 근거를 소유한다. 위임 실행은 Task와 별도 approved request를 대조하고 기존 deterministic executor만 사용한다. 모델이 승인·mutation 권한을 만들지 않는다. |
+| Runtime AI            | Review semantics를 알지 않고 provider-neutral settings, bounded invocation과 runtime error normalization만 소유한다.                                                                                    |
+| Recovery proposal     | Incident evidence, 검증된 candidate와 target state를 mutation 전에 immutable contract로 묶는다. Concrete contract는 recovery scope에 따라 달라진다.                                                     |
+| Approval              | Lifecycle 밖에서 결정하며 exact validated proposal에 결합된다.                                                                                                                                          |
+| Recovery              | Approved proposal의 target/action/state를 다시 확인한 뒤 별도 API로 실행하고 재검증한다.                                                                                                                |
+| Evaluation            | Synthetic case 결과와 recovery/replay evidence를 별도 API로 집계한다.                                                                                                                                   |
 
 ## Design Constraints
 
@@ -102,21 +102,21 @@ Partition/freshness recovery는 `RecoveryProposal`, schema/table recovery는 별
 
 Current capability의 normative contract는 [`../openspec/specs/`](../openspec/specs/)가 소유한다. 아래 domain 문서는 시스템 책임, 공개 surface와 비책임을 설명하는 durable guide이며 OpenSpec Spec을 대체하지 않는다.
 
-| Need | Document |
-| --- | --- |
-| 원천 파일, Bronze 적재, descriptive EDA, 합성 결함 | [`HMDA Data`](domains/hmda-data.md) |
-| 실행 request, 결과, dbt build와 promotion | [`Data Operations`](domains/data-operations.md) |
-| DuckDB, dbt model·lineage, artifact projection primitive | [`Data Platform`](domains/data-platform.md) |
-| Incident, impact, remediation, recovery, evaluation | [`Reliability`](domains/reliability.md) |
-| Bounded investigation·위임 보고·provenance | [`Reliability AI`](domains/review-ai.md) |
-| Provider-neutral AI invocation과 settings | [`Runtime AI`](domains/runtime-ai.md) |
-| Airflow DAG와 runtime config | [`Orchestration`](domains/orchestration.md) |
+| Need                                                     | Document                                        |
+| -------------------------------------------------------- | ----------------------------------------------- |
+| 원천 파일, Bronze 적재, descriptive EDA, 합성 결함       | [`HMDA Data`](domains/hmda-data.md)             |
+| 실행 request, 결과, dbt build와 promotion                | [`Data Operations`](domains/data-operations.md) |
+| DuckDB, dbt model·lineage, artifact projection primitive | [`Data Platform`](domains/data-platform.md)     |
+| Incident, impact, remediation, recovery, evaluation      | [`Reliability`](domains/reliability.md)         |
+| Bounded investigation·위임 보고·provenance               | [`Reliability AI`](domains/review-ai.md)        |
+| Provider-neutral AI invocation과 settings                | [`Runtime AI`](domains/runtime-ai.md)           |
+| Airflow DAG와 runtime config                             | [`Orchestration`](domains/orchestration.md)     |
 
 ## Project Scope
 
-| In scope | Out of scope |
-| --- | --- |
-| 로컬 DuckDB, HMDA 적재, dbt model, reliability control plane | 원천 다운로드, lakehouse, 분산 처리 |
-| 승인된 recovery와 deterministic re-validation/evaluation | human approval UI, 범용 자율 복구, 감사 시스템 |
-| bounded AI 조사·승인 요청의 위임 조합·provider runtime | 범용 autonomous agent, model gateway/router, AI가 생성한 mutation 권한 |
-| 로컬 Airflow data plane | schedule, automatic retry, distributed executor, cloud 배포, production SLO, 장기 모니터링 |
+| In scope                                                     | Out of scope                                                                               |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| 로컬 DuckDB, HMDA 적재, dbt model, reliability control plane | 원천 다운로드, lakehouse, 분산 처리                                                        |
+| 승인된 recovery와 deterministic re-validation/evaluation     | human approval UI, 범용 자율 복구, 감사 시스템                                             |
+| bounded AI 조사·승인 요청의 위임 조합·provider runtime       | 범용 autonomous agent, model gateway/router, AI가 생성한 mutation 권한                     |
+| 로컬 Airflow data plane                                      | schedule, automatic retry, distributed executor, cloud 배포, production SLO, 장기 모니터링 |

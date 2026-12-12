@@ -20,12 +20,12 @@ Formatter와 linter의 일반 option과 기능 설명은 각 공식 문서를 �
 
 전체 표준 포맷은 `mise run format`, 기본 검사는 `mise run lint`를 사용한다. 특정 파일만 처리할 때는 아래 명령을 사용한다.
 
-| File type | Fix | Check | Config / wrapper |
-| --- | --- | --- | --- |
-| Python | `uv run ruff check --fix <paths>` → `uv run ruff format <paths>` | `uv run ruff check <paths>` + `uv run ruff format --check <paths>` | [`pyproject.toml`](../../../pyproject.toml) |
-| Markdown | `uv run --no-sync python scripts/dev_tool.py rumdl fmt <paths>` | `uv run --no-sync python scripts/dev_tool.py rumdl check <paths>` | [`.rumdl.toml`](../../../.rumdl.toml) |
-| JSON / JSONC | `uv run python scripts/biome.py format --write <paths>` | `uv run python scripts/biome.py check <paths>` | [`scripts/biome.py`](../../../scripts/biome.py) |
-| TOML | `uv run python scripts/tombi.py format <paths>` | `uv run python scripts/tombi.py format --check <paths>` + `uv run python scripts/tombi.py lint <paths>` | [`scripts/tombi.py`](../../../scripts/tombi.py) |
+| File type    | Fix                                                              | Check                                                                                                   | Config / wrapper                                |
+| ------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Python       | `uv run ruff check --fix <paths>` → `uv run ruff format <paths>` | `uv run ruff check <paths>` + `uv run ruff format --check <paths>`                                      | [`pyproject.toml`](../../../pyproject.toml)     |
+| Markdown     | `uv run --no-sync python scripts/dev_tool.py rumdl fmt <paths>`  | `uv run --no-sync python scripts/dev_tool.py rumdl check <paths>`                                       | [`.rumdl.toml`](../../../.rumdl.toml)           |
+| JSON / JSONC | `uv run python scripts/biome.py format --write <paths>`          | `uv run python scripts/biome.py check <paths>`                                                          | [`scripts/biome.py`](../../../scripts/biome.py) |
+| TOML         | `uv run python scripts/tombi.py format <paths>`                  | `uv run python scripts/tombi.py format --check <paths>` + `uv run python scripts/tombi.py lint <paths>` | [`scripts/tombi.py`](../../../scripts/tombi.py) |
 
 `<paths>`에는 가능한 한 필요한 file만 넘긴다. Directory나 `.`은 의도적으로 해당 tree 전체를 대상으로 할 때만 사용한다. Biome에는 JSON/JSONC file을 직접 넘기는 것을 기본으로 하고, repository 전체 JSON/JSONC formatting은 [`DEVELOPMENT.md`](../../../DEVELOPMENT.md)의 quick command를 사용한다.
 

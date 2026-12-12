@@ -16,10 +16,10 @@ tags:
 
 ## Policies
 
-| Document | Use When |
-| --- | --- |
-| [Documentation Principles](principles.md) | 문서의 목적, ownership, 정본, 탐색성, 현재성과 유지보수성을 판단할 때 |
-| [Frontmatter](frontmatter.md) | 일반 문서의 frontmatter 필드, 적용 범위와 `description` 작성 기준을 확인할 때 |
-| [README Authoring](readme-authoring.md) | 디렉터리나 문서 묶음에 README가 필요한지, 무엇을 담을지 판단할 때 |
+| Document                                  | Use When                                                                      |
+| ----------------------------------------- | ----------------------------------------------------------------------------- |
+| [Documentation Principles](principles.md) | 문서의 목적, ownership, 정본, 탐색성, 현재성과 유지보수성을 판단할 때         |
+| [Frontmatter](frontmatter.md)             | 일반 문서의 frontmatter 필드, 적용 범위와 `description` 작성 기준을 확인할 때 |
+| [README Authoring](readme-authoring.md)   | 디렉터리나 문서 묶음에 README가 필요한지, 무엇을 담을지 판단할 때             |
 
 Generated `INDEX.tsv`와 같은 파생 목록의 동작은 해당 generator와 tooling guide가 소유한다.

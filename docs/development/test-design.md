@@ -36,25 +36,25 @@ flowchart TB
     framing -->|Risk to Scenario| verification
 ```
 
-| Element | Answer | Example |
-| --- | --- | --- |
-| Requirement | 무엇이 필요하나 | row count 감소를 incident로 식별한다. |
-| Observable contract | 외부에서 무엇을 확인하나 | 반환된 evidence에 incident와 measured count가 있다. |
-| Risk | 무엇이 깨지기 쉬운가 | threshold 경계에서 false positive가 난다. |
-| Scenario | 어떤 조건으로 확인하나 | 변화율이 threshold와 정확히 같은 입력이다. |
-| Oracle | 성공·실패를 무엇으로 판정하나 | incident가 없고 measured value가 보존된다. |
-| Test level | 가장 싼 신뢰성 있는 경계는 무엇인가 | `unit` |
+| Element             | Answer                              | Example                                             |
+| ------------------- | ----------------------------------- | --------------------------------------------------- |
+| Requirement         | 무엇이 필요하나                     | row count 감소를 incident로 식별한다.               |
+| Observable contract | 외부에서 무엇을 확인하나            | 반환된 evidence에 incident와 measured count가 있다. |
+| Risk                | 무엇이 깨지기 쉬운가                | threshold 경계에서 false positive가 난다.           |
+| Scenario            | 어떤 조건으로 확인하나              | 변화율이 threshold와 정확히 같은 입력이다.          |
+| Oracle              | 성공·실패를 무엇으로 판정하나       | incident가 없고 measured value가 보존된다.          |
+| Test level          | 가장 싼 신뢰성 있는 경계는 무엇인가 | `unit`                                              |
 
 ## Start From The Behavior Contract
 
 먼저 test가 증명할 requirement 또는 observable behavior contract를 확인한다. OpenSpec change가 현재 작업을 소유하면 artifact를 다음 순서로 읽는다.
 
-| Priority | Artifact | Test에서 확인할 내용 |
-| ---: | --- | --- |
-| 1 | Spec | requirement, scenario, observable behavior |
-| 2 | Design | public boundary, constraint, intentional exclusion |
-| 3 | Tasks | 이번 구현에서 다룰 범위 |
-| 4 | Proposal | 목적과 용어의 맥락 |
+| Priority | Artifact | Test에서 확인할 내용                               |
+| -------: | -------- | -------------------------------------------------- |
+|        1 | Spec     | requirement, scenario, observable behavior         |
+|        2 | Design   | public boundary, constraint, intentional exclusion |
+|        3 | Tasks    | 이번 구현에서 다룰 범위                            |
+|        4 | Proposal | 목적과 용어의 맥락                                 |
 
 OpenSpec에서는 Spec이 **무엇을** 해야 하는지, Design이 필요한 **경계와 제약**을, Tasks가 **이번 작업 범위**를 정한다. 기존 code나 test가 governing contract를 조용히 바꾸는 근거가 되지는 않는다.
 
@@ -71,14 +71,14 @@ OpenSpec에서는 Spec이 **무엇을** 해야 하는지, Design이 필요한 **
 
 각 in-scope contract에 최소 하나의 scenario 또는 명시적인 exclusion을 연결한다. Happy path를 기계적으로 복제하지 말고 실패 영향과 회귀 위험이 있는 case를 선택한다.
 
-| Scenario kind | 확인할 질문 |
-| --- | --- |
-| Normal | 대표 입력에서 contract가 성립하는가? |
-| Boundary | 빈 값, 임계값, 전환점에서 규칙이 유지되는가? |
-| Failure | invalid input 또는 dependency failure가 관찰 가능하게 처리되는가? |
-| Regression | 이번 변경이 깨뜨리기 쉬운 기존 behavior는 무엇인가? |
-| Invariant | 다양한 입력에도 항상 성립해야 하는 성질은 무엇인가? |
-| Integration | 실제 boundary를 연결해야만 입증할 수 있는가? |
+| Scenario kind | 확인할 질문                                                       |
+| ------------- | ----------------------------------------------------------------- |
+| Normal        | 대표 입력에서 contract가 성립하는가?                              |
+| Boundary      | 빈 값, 임계값, 전환점에서 규칙이 유지되는가?                      |
+| Failure       | invalid input 또는 dependency failure가 관찰 가능하게 처리되는가? |
+| Regression    | 이번 변경이 깨뜨리기 쉬운 기존 behavior는 무엇인가?               |
+| Invariant     | 다양한 입력에도 항상 성립해야 하는 성질은 무엇인가?               |
+| Integration   | 실제 boundary를 연결해야만 입증할 수 있는가?                      |
 
 Scenario는 다음 문장으로 적을 수 있어야 한다.
 
@@ -101,19 +101,19 @@ Mock은 network, clock, file system, external service처럼 test가 통제해야
 
 가장 낮은 비용으로 contract를 신뢰성 있게 입증하는 primary level marker 하나를 선택한다.
 
-| Level | Best for | Avoid when |
-| --- | --- | --- |
-| `unit` | real I/O가 없는 isolated rule, calculation, validation | 실제 resource boundary가 contract일 때 |
-| `component` | 하나의 component와 real local file, database 또는 tool boundary | 여러 project component를 반드시 연결해야 할 때 |
-| `integration` | 여러 project component 또는 system을 연결한 behavior | 더 낮은 경계에서 같은 contract를 입증할 수 있을 때 |
+| Level         | Best for                                                        | Avoid when                                         |
+| ------------- | --------------------------------------------------------------- | -------------------------------------------------- |
+| `unit`        | real I/O가 없는 isolated rule, calculation, validation          | 실제 resource boundary가 contract일 때             |
+| `component`   | 하나의 component와 real local file, database 또는 tool boundary | 여러 project component를 반드시 연결해야 할 때     |
+| `integration` | 여러 project component 또는 system을 연결한 behavior            | 더 낮은 경계에서 같은 contract를 입증할 수 있을 때 |
 
 Resource contract가 있으면 primary level을 유지한 채 별도 marker를 추가한다.
 
-| Resource marker | Best for |
-| --- | --- |
-| `memory` | 대표 input의 process memory-budget contract |
-| `stress` | 의도적으로 고비용인 worst-case resource behavior |
-| `benchmark` | `pytest-benchmark` 기반 opt-in 성능 측정 |
+| Resource marker | Best for                                         |
+| --------------- | ------------------------------------------------ |
+| `memory`        | 대표 input의 process memory-budget contract      |
+| `stress`        | 의도적으로 고비용인 worst-case resource behavior |
+| `benchmark`     | `pytest-benchmark` 기반 opt-in 성능 측정         |
 
 실행 방법과 marker의 전체 설명은 [Testing Guide](testing.md)에 있다.
 

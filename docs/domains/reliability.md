@@ -24,12 +24,12 @@ tags:
 
 ## Scope
 
-| In scope | Out of scope |
-| --- | --- |
-| metadata/profile evidence, incident detection과 read-only quality policy | source acquisition과 dbt model 작성 |
-| dbt lineage impact와 deterministic remediation draft | Airflow data-plane orchestration |
-| validated recovery proposal과 approved recovery | AI review와 provider runtime |
-| deterministic recovery/replay evaluation | automatic approval, human approval UI와 production monitoring |
+| In scope                                                                 | Out of scope                                                  |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| metadata/profile evidence, incident detection과 read-only quality policy | source acquisition과 dbt model 작성                           |
+| dbt lineage impact와 deterministic remediation draft                     | Airflow data-plane orchestration                              |
+| validated recovery proposal과 approved recovery                          | AI review와 provider runtime                                  |
+| deterministic recovery/replay evaluation                                 | automatic approval, human approval UI와 production monitoring |
 
 Normative behavior는 [`../../openspec/specs/`](../../openspec/specs/)의 Reliability capability Specs가 소유한다. Bounded 조사·외부 승인 요청의 위임 조합은 [Reliability AI](review-ai.md), provider invocation mechanics는 [Runtime AI](runtime-ai.md)가 소유한다.
 
@@ -84,14 +84,14 @@ Partition content와 freshness recovery는 `RecoveryProposal`과 `Approval`을 �
 
 ## Public Surface
 
-| Area | Surface |
-| --- | --- |
-| Evidence / profile | table metadata, profile snapshot, table-state identity |
-| Detection / impact | basic incident detection, dbt impact analysis |
-| Remediation | deterministic `RemediationDraft` creation |
-| Partition recovery | `RecoveryProposal`과 approval-bound backfill/re-validation |
-| Schema recovery | `SchemaRecoveryProposal`과 complete candidate 기반 exact table restoration |
-| Evaluation | volume/null/freshness/schema recovery vertical slices와 evaluation report |
+| Area               | Surface                                                                    |
+| ------------------ | -------------------------------------------------------------------------- |
+| Evidence / profile | table metadata, profile snapshot, table-state identity                     |
+| Detection / impact | basic incident detection, dbt impact analysis                              |
+| Remediation        | deterministic `RemediationDraft` creation                                  |
+| Partition recovery | `RecoveryProposal`과 approval-bound backfill/re-validation                 |
+| Schema recovery    | `SchemaRecoveryProposal`과 complete candidate 기반 exact table restoration |
+| Evaluation         | volume/null/freshness/schema recovery vertical slices와 evaluation report  |
 
 정확한 model field, API signature, threshold, serialization과 failure scenario는 canonical Spec과 [`reliability/__init__.py`](../../src/hmda_reliability/reliability/__init__.py)를 확인한다.
 

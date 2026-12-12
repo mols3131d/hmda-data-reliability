@@ -14,10 +14,10 @@ tags:
 
 ## Formatting and Lint
 
-| Changed Markdown | Formatting | Lint | Merge Gate |
-| --- | --- | --- | --- |
-| `docs/**` | `rumdl fmt` | 포맷 수정 후 `rumdl check` | 남은 lint 위반은 병합 차단 |
-| `docs/**` 밖 | `rumdl fmt` | `rumdl check` 미실행 | Markdown lint로 병합을 막지 않음 |
+| Changed Markdown | Formatting  | Lint                       | Merge Gate                       |
+| ---------------- | ----------- | -------------------------- | -------------------------------- |
+| `docs/**`        | `rumdl fmt` | 포맷 수정 후 `rumdl check` | 남은 lint 위반은 병합 차단       |
+| `docs/**` 밖     | `rumdl fmt` | `rumdl check` 미실행       | Markdown lint로 병합을 막지 않음 |
 
 포맷 수정은 일회성 CI 작업 공간에서 실행한다. 차이는 비차단 수정 제안으로 제공하며 **branch에 반영(write-back)하지 않는다.**
 

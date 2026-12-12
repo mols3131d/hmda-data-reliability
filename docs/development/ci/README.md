@@ -17,10 +17,10 @@ CI를 추가하거나 바꾸고, 병합 검증을 판단할 때 여기서 시작
 
 ## Read Next
 
-| Question | Contract |
-| --- | --- |
-| 병합 전 필수 검증과 대상 상태는? | [Admission Boundary](admission.md) |
-| 검증 선택과 불확실한 영향 범위의 처리는? | [Change Impact](change-impact.md) |
+| Question                                 | Contract                                      |
+| ---------------------------------------- | --------------------------------------------- |
+| 병합 전 필수 검증과 대상 상태는?         | [Admission Boundary](admission.md)            |
+| 검증 선택과 불확실한 영향 범위의 처리는? | [Change Impact](change-impact.md)             |
 | Markdown의 포맷 수정과 차단 lint 범위는? | [Markdown Validation](markdown-validation.md) |
 
 ## Goal
@@ -45,13 +45,13 @@ CI를 추가하거나 바꾸고, 병합 검증을 판단할 때 여기서 시작
 
 필요한 주장을 증명할 수 있는 가장 낮은 검증 수준부터 선택한다.
 
-| Level | Purpose | Examples |
-| --- | --- | --- |
-| Static | 표현과 구조의 유효성 | 문법, schema, frontmatter, parseability |
-| Deterministic | 재현 가능한 규칙 유지 | script, generator, contract/regression test |
-| Transformation | 의도한 생성 및 변환 경계 유지 | projection, adapter, round-trip check |
-| Semantic | 결정론적 assertion만으로 확인하기 어려운 동작 | routing, instruction following, adversarial case |
-| Live runtime | 실제 provider와 tool 환경의 동작 | live invocation, integration, latency/cost |
+| Level          | Purpose                                       | Examples                                         |
+| -------------- | --------------------------------------------- | ------------------------------------------------ |
+| Static         | 표현과 구조의 유효성                          | 문법, schema, frontmatter, parseability          |
+| Deterministic  | 재현 가능한 규칙 유지                         | script, generator, contract/regression test      |
+| Transformation | 의도한 생성 및 변환 경계 유지                 | projection, adapter, round-trip check            |
+| Semantic       | 결정론적 assertion만으로 확인하기 어려운 동작 | routing, instruction following, adversarial case |
+| Live runtime   | 실제 provider와 tool 환경의 동작              | live invocation, integration, latency/cost       |
 
 낮은 수준으로 충분하면 더 비싼 검증을 추가하지 않는다. 확률적 결과를 병합 판단에 쓰려면 threshold, baseline, sample 또는 retry 기준을 먼저 정한다.
 
@@ -65,14 +65,14 @@ CI를 추가하거나 바꾸고, 병합 검증을 판단할 때 여기서 시작
 
 불필요한 검사 중복을 줄이고 단계별 역할에 집중한다.
 
-| Surface | Role |
-| --- | --- |
-| pre-commit | 빠른 포맷 수정과 안전한 자동 수정 |
-| pre-push | push 전에 관련 lint, 포맷 검사와 테스트 확인 |
-| PR CI | 병합 여부를 판단하는 필수 검증 |
-| main / post-merge | 더 넓은 회귀 검사와 진단 |
-| scheduled / manual | 비싸거나 특수한 검증 |
-| maintenance | 포맷 수정, 재생성과 동기화의 자동 반영 |
+| Surface            | Role                                         |
+| ------------------ | -------------------------------------------- |
+| pre-commit         | 빠른 포맷 수정과 안전한 자동 수정            |
+| pre-push           | push 전에 관련 lint, 포맷 검사와 테스트 확인 |
+| PR CI              | 병합 여부를 판단하는 필수 검증               |
+| main / post-merge  | 더 넓은 회귀 검사와 진단                     |
+| scheduled / manual | 비싸거나 특수한 검증                         |
+| maintenance        | 포맷 수정, 재생성과 동기화의 자동 반영       |
 
 로컬 hook은 빠른 피드백과 자동 수정용이다. 우회되거나 환경이 다를 수 있으므로 **병합 필수 검증은 CI가 다시 확인한다.**
 
@@ -80,10 +80,10 @@ Hook 동작은 [Lefthook](../tooling/lefthook.md), 테스트 실행 기준은 [T
 
 ### Contributor Environments
 
-| Environment | Workflow |
-| --- | --- |
-| 로컬 runtime과 shell 사용 가능 | 변경 범위에 맞는 테스트, formatter와 hook으로 빠르게 수정하고 검증한다. |
-| 로컬 runtime 사용 불가 | 필수 병합 판단과 복구 경로를 보장한다. CI와 저장소 측 자동화가 검증 근거와 실행 가능한 실패 정보를 제공한다. |
+| Environment                    | Workflow                                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| 로컬 runtime과 shell 사용 가능 | 변경 범위에 맞는 테스트, formatter와 hook으로 빠르게 수정하고 검증한다.                                      |
+| 로컬 runtime 사용 불가         | 필수 병합 판단과 복구 경로를 보장한다. CI와 저장소 측 자동화가 검증 근거와 실행 가능한 실패 정보를 제공한다. |
 
 **결과와 계약은 공통으로, 실행 경로는 환경에 맞게 유지한다.** 일부 환경에 기능이 없다는 이유로 다른 환경의 빠른 피드백을 없애지 않는다.
 
@@ -127,13 +127,13 @@ CI와 자동화에 권한을 주거나 외부 도구와 API를 연결할 때 적
 
 ## Ownership
 
-| Source | Responsibility |
-| --- | --- |
-| 이 README | 목적, 원칙, 패턴, 공통 권한과 신뢰 경계, 탐색 안내 |
-| Read Next의 문서 | 검증별 계약 |
-| [`.github/workflows/`](../../../.github/workflows/) | 정확한 trigger, job, setup과 step 조건 |
-| [`scripts/ci/`](../../../scripts/ci/) | 변경 경로별 검증 선택, step 명령과 분기, 변경 파일 수집 |
-| [Testing Guide](../testing.md) | 테스트 실행 방법과 현재 CI 테스트 동작의 사용자 안내 |
-| [Lefthook](../tooling/lefthook.md) | pre-commit과 pre-push 기준 |
+| Source                                              | Responsibility                                          |
+| --------------------------------------------------- | ------------------------------------------------------- |
+| 이 README                                           | 목적, 원칙, 패턴, 공통 권한과 신뢰 경계, 탐색 안내      |
+| Read Next의 문서                                    | 검증별 계약                                             |
+| [`.github/workflows/`](../../../.github/workflows/) | 정확한 trigger, job, setup과 step 조건                  |
+| [`scripts/ci/`](../../../scripts/ci/)               | 변경 경로별 검증 선택, step 명령과 분기, 변경 파일 수집 |
+| [Testing Guide](../testing.md)                      | 테스트 실행 방법과 현재 CI 테스트 동작의 사용자 안내    |
+| [Lefthook](../tooling/lefthook.md)                  | pre-commit과 pre-push 기준                              |
 
 패턴과 계약은 구현 및 운영 경험에 맞춰 바꿀 수 있지만 이 번들의 목적과 원칙을 따른다. **실제 통과 여부는 해당 revision의 실행 결과로 확인한다.** 계약이나 테스트가 있다는 사실만으로 통과했다고 보지 않는다.
