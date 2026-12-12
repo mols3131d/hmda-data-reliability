@@ -156,7 +156,12 @@ def benchmark_rejection[Error: Exception](
                 raise AssertionError(f"expected {error_type.__name__}")
 
         def teardown() -> None:
-            verify(failure)
-            rmtree(directory)
+            nonlocal failure
+            try:
+                verify(failure)
+            finally:
+                # 이전 traceback 해제 비용이 다음 라운드의 포착 시간에 섞이지 않게 한다.
+                del failure
+                rmtree(directory)
 
         run_rounds(benchmark, target, setup=setup, teardown=teardown)
