@@ -45,7 +45,7 @@ def test_detector_evidence_identifies_the_null_spike_rule() -> None:
     )
     review_input = AgenticReviewInput(
         incident=detection.incident,
-        evidence=[detection.evidence],
+        evidence=(detection.evidence,),
         draft=draft,
         project_revision="detection-integration",
     )
