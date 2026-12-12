@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -33,6 +34,7 @@ from hmda_reliability.reliability_ai import (
     TaskEnvelope,
     execute_delegated_task,
 )
+from hmda_reliability.reliability_ai.investigation.contracts import InvestigationResult
 from hmda_reliability.runtime_ai.contracts import (
     ChatCompletionRequest,
     ToolCall,
@@ -69,6 +71,17 @@ class ScriptedTransport:
                 content='{"findings":[],"hypotheses":[],"uncertainties":[]}'
             )
         return self.responses.pop(0)
+
+
+def _assert_investigation_artifacts(result: InvestigationResult, root: Path) -> None:
+    manifest = result.manifest_path
+    assert manifest is not None and manifest.is_relative_to(root)
+    record = json.loads(manifest.read_text(encoding="utf-8"))
+    assert record["result"]["status"] == result.status
+    observations = Path(record["observation_record_path"])
+    assert observations.is_relative_to(root) and observations.is_file()
+    for response in result.response_paths:
+        assert response.is_relative_to(root) and response.is_file()
 
 
 def _bound_request(
@@ -155,10 +168,15 @@ def test_delegated_task_rejects_conflicting_inputs_before_investigation(
     recover.assert_not_called()
 
 
-@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_delegated_task_unapproved_remediation_generates_action_proposal(
     null_spike_review_material: NullSpikeReviewMaterial,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "evidence"
     material = null_spike_review_material
     # backfill action이 있는 draft 생성
     draft = material.draft.model_copy(
@@ -197,6 +215,7 @@ def test_delegated_task_unapproved_remediation_generates_action_proposal(
         review_input,
         settings=_settings(),
         provider=adapter,
+        artifact_root=root,
     )
 
     assert report.task_id == "task_1"
@@ -206,11 +225,16 @@ def test_delegated_task_unapproved_remediation_generates_action_proposal(
     assert report.proposed_actions[0].status == "awaiting_approval"
     assert report.proposed_actions[0].requires_approval is True
     assert len(report.execution_receipts) == 0
+    assert report.investigation is not None
+    assert len(report.investigation.response_paths) == 1
+    _assert_investigation_artifacts(report.investigation, root)
+    assert not (tmp_path / ".local" / "artifacts").exists()
 
 
 @pytest.mark.unit
 def test_delegated_task_blocks_unauthorized_action(
     null_spike_review_material: NullSpikeReviewMaterial,
+    tmp_path: Path,
 ) -> None:
     material = null_spike_review_material
     review_input = AgenticReviewInput(
@@ -237,6 +261,7 @@ def test_delegated_task_blocks_unauthorized_action(
         settings=_settings(),
         provider=OpenAICompatibleAdapter(_settings(), transport=ScriptedTransport([])),
         approved_backfill_request=fake_backfill_req,
+        artifact_root=tmp_path,
     )
 
     assert report.status == "blocked"
@@ -245,7 +270,8 @@ def test_delegated_task_blocks_unauthorized_action(
 
 
 @pytest.mark.parametrize("freshness_validated", [None, True, False])
-@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_delegated_task_preserves_backfill_validation_outcome(
     null_spike_review_material: NullSpikeReviewMaterial,
     monkeypatch: pytest.MonkeyPatch,
@@ -316,7 +342,8 @@ def test_delegated_task_preserves_backfill_validation_outcome(
     assert receipt.details["actual_freshness"] == {"freshness_status": "unavailable"}
 
 
-@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_delegated_task_enforces_empty_tool_allowlist_and_timeout(
     null_spike_review_material: NullSpikeReviewMaterial, tmp_path: Path
 ) -> None:
@@ -368,7 +395,8 @@ def test_delegated_task_enforces_empty_tool_allowlist_and_timeout(
     assert report.execution_receipts == ()
 
 
-@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_provider_failure_is_not_reported_as_completed(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -376,6 +404,8 @@ def test_provider_failure_is_not_reported_as_completed(
 ) -> None:
     from hmda_reliability.reliability_ai.execution import service
 
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "evidence"
     material = null_spike_review_material
     recover = MagicMock()
     monkeypatch.setattr(service, "execute_approved_backfill", recover)
@@ -399,7 +429,7 @@ def test_provider_failure_is_not_reported_as_completed(
         ),
         settings=_settings(),
         provider=provider,
-        artifact_root=tmp_path,
+        artifact_root=root,
         connection=object(),
         approved_backfill_request=_bound_request(material),
     )
@@ -409,6 +439,8 @@ def test_provider_failure_is_not_reported_as_completed(
     assert report.blocked_or_unknown
     assert not report.execution_receipts
     recover.assert_not_called()
+    _assert_investigation_artifacts(report.investigation, root)
+    assert not (tmp_path / ".local" / "artifacts").exists()
 
 
 @pytest.mark.parametrize(
@@ -423,7 +455,8 @@ def test_provider_failure_is_not_reported_as_completed(
         ),
     ],
 )
-@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_post_mutation_failure_preserves_reconciliation_evidence(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -481,7 +514,8 @@ def test_post_mutation_failure_preserves_reconciliation_evidence(
     ("mutation_state", "expected_status"),
     [("rolled_back", "failed"), ("table_replaced", "partial")],
 )
-@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_schema_recovery_failure_preserves_stage_and_mutation_state(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -533,7 +567,8 @@ def test_schema_recovery_failure_preserves_stage_and_mutation_state(
 
 
 @pytest.mark.parametrize("failure_type", ["candidate", "os"])
-@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_schema_preflight_failure_preserves_known_or_unknown_mutation_state(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -589,7 +624,8 @@ def test_schema_preflight_failure_preserves_known_or_unknown_mutation_state(
         assert any("실제 상태" in request for request in report.next_requests)
 
 
-@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_schema_recovery_report_preserves_profile_evidence(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -635,7 +671,8 @@ def test_schema_recovery_report_preserves_profile_evidence(
     assert report.execution_receipts[0].details == evidence
 
 
-@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_backfill_database_error_preserves_unknown_state_and_approval(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -681,6 +718,7 @@ def test_backfill_database_error_preserves_unknown_state_and_approval(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_delegated_task_reports_real_backfill_and_domain_approval_block(
     null_spike_review_material: NullSpikeReviewMaterial, tmp_path: Path
 ) -> None:

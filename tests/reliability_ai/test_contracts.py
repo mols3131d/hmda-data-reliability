@@ -43,12 +43,6 @@ def _review_input(
     )
 
 
-def test_detector_evidence_identifies_the_null_spike_rule(
-    null_spike_review_material: NullSpikeReviewMaterial,
-) -> None:
-    assert null_spike_review_material.detection.evidence.payload["rule"] == "null_spike"
-
-
 def test_input_derives_one_canonical_target_and_snapshots_nested_values(
     null_spike_review_material: NullSpikeReviewMaterial,
 ) -> None:

@@ -12,14 +12,13 @@ from langfuse.api.prompts.types.prompt import Prompt_Chat
 from langfuse.model import ChatPromptClient
 
 from hmda_reliability.reliability import (
-    DetectionRequest,
     DetectionResult,
-    FreshnessMeasurementStatus,
-    ProfileSnapshot,
+    Evidence,
+    EvidenceSource,
+    Incident,
+    IncidentSeverity,
+    IncidentStatus,
     RemediationDraft,
-    RemediationDraftRequest,
-    create_remediation_draft,
-    detect_basic_incidents,
 )
 
 
@@ -28,10 +27,17 @@ class NullSpikeReviewMaterial(NamedTuple):
     draft: RemediationDraft
 
 
-@pytest.fixture(autouse=True)
-def native_prompt_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+@pytest.fixture
+def prompt_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     from hmda_reliability.reliability_ai.investigation import service
 
+    client = MagicMock()
+    monkeypatch.setattr(service, "get_client", lambda: client)
+    return client
+
+
+@pytest.fixture
+def native_prompt_client(prompt_client: MagicMock) -> MagicMock:
     resources = files("hmda_reliability.reliability_ai.prompt")
     system = "\n\n".join(
         resources.joinpath(path).read_text(encoding="utf-8")
@@ -57,46 +63,51 @@ def native_prompt_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
             tags=[],
         )
     )
-    client = MagicMock()
-    client.get_prompt.return_value = native
-    client.start_observation.return_value.trace_id = "a" * 32
-    client.start_observation.return_value.id = "b" * 16
-    monkeypatch.setattr(service, "get_client", lambda: client, raising=False)
-    return client
+    prompt_client.get_prompt.return_value = native
+    prompt_client.start_observation.return_value.trace_id = "a" * 32
+    prompt_client.start_observation.return_value.id = "b" * 16
+    return prompt_client
 
 
 @pytest.fixture
 def null_spike_review_material() -> NullSpikeReviewMaterial:
-    observed_at = datetime(2026, 8, 27, 0, 0, tzinfo=UTC)
-    baseline = ProfileSnapshot(
-        snapshot_id="profile-baseline-2025",
+    evidence = Evidence(
+        evidence_id="income-profile",
+        source=EvidenceSource.PROFILE,
         asset_name="raw.hmda_loans",
         partition="2025",
-        observed_at=observed_at,
-        row_count=100,
-        null_rates={"income": 0.01},
-        schema_hash="sha256:stable",
-        freshness_at=None,
-        freshness_status=FreshnessMeasurementStatus.UNAVAILABLE,
+        observed_at=datetime(2026, 8, 27, tzinfo=UTC),
+        summary="income 결측률 급증",
+        payload={
+            "rule": "null_spike",
+            "snapshot_id": "profile-current-2025",
+            "column": "income",
+            "baseline_null_rate": 0.01,
+            "current_null_rate": 0.21,
+            "delta": 0.21 - 0.01,
+            "threshold": 0.10,
+        },
     )
-    current = ProfileSnapshot(
-        snapshot_id="profile-current-2025",
-        asset_name="raw.hmda_loans",
-        partition="2025",
-        observed_at=observed_at,
-        row_count=100,
-        null_rates={"income": 0.21},
-        schema_hash="sha256:stable",
-        freshness_at=None,
-        freshness_status=FreshnessMeasurementStatus.UNAVAILABLE,
+    incident = Incident(
+        incident_id="income-null-spike",
+        asset_name=evidence.asset_name,
+        partition=evidence.partition,
+        incident_type="null_spike",
+        severity=IncidentSeverity.MEDIUM,
+        status=IncidentStatus.DETECTED,
+        owner="data-platform",
+        evidence_refs=[evidence.evidence_id],
     )
-    detection = detect_basic_incidents(
-        DetectionRequest(baseline=baseline, current=current)
-    )[0]
-    draft = create_remediation_draft(
-        RemediationDraftRequest(
-            incident=detection.incident,
-            evidence=detection.evidence,
-        )
+    draft = RemediationDraft(
+        incident_id=incident.incident_id,
+        incident_type=incident.incident_type,
+        asset_name=incident.asset_name,
+        partition=incident.partition,
+        rca_summary="income 결측률 변화 확인 필요",
+        evidence_refs=[evidence.evidence_id],
+        recommended_actions=["inspect_source_columns"],
+        requires_approval=False,
     )
-    return NullSpikeReviewMaterial(detection=detection, draft=draft)
+    return NullSpikeReviewMaterial(
+        detection=DetectionResult(incident=incident, evidence=evidence), draft=draft
+    )
