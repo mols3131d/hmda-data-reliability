@@ -150,13 +150,14 @@ def test_ci_and_dependency_changes_preserve_component_contract_targets(
 def test_ci_support_changes_select_all_contracts(path: str) -> None:
     out = run_classifier([path])
 
-    assert out["targets"].split() == [
-        "tests/scripts" if path == "tests/scripts/__init__.py" else "tests/scripts/ci"
-    ]
-    assert out["tests"] == "true"
-    assert out["python"] == "true"
-    for flag in ("tach", "full_tests", "full_type"):
-        assert out[flag] == "false", flag
+    assert out["tests"] == out["python"] == "true"
+    assert out["tach"] == "false"
+    if path == "tests/scripts/__init__.py":
+        assert out["full_tests"] == out["full_type"] == "true"
+        assert out["targets"] == ""
+    else:
+        assert out["targets"].split() == ["tests/scripts/ci"]
+        assert out["full_tests"] == out["full_type"] == "false"
 
 
 @pytest.mark.component
@@ -215,9 +216,8 @@ def test_script_test_rename() -> None:
     path = "tests/scripts/ci/test_ci_classifier.py"
     out = run_classifier(["tests/scripts/test_ci_classifier.py", path])
     assert out["tests"] == "true"
-    assert out["full_tests"] == "false"
-    assert out["targets"].split() == ["tests/scripts", "tests/scripts/ci"]
-    assert out["full_type"] == "false"
+    assert out["full_tests"] == out["full_type"] == "true"
+    assert out["targets"].split() == ["tests/scripts/ci"]
 
 
 @pytest.mark.component
@@ -317,3 +317,34 @@ def test_agent_sources_and_outputs_select_rulesync_even_on_deletion(
     path: str, expected: bool
 ) -> None:
     assert run_classifier([path])["rulesync"] == str(expected).lower()
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(
+    "path",
+    [
+        "tests/conftest.py",
+        "tests/reliability_ai/evaluation/fixtures/output_quality_staged_v1.json",
+        "tests/data_operations/benchmark/workload.py",
+        "tests/support/test_inputs.py",
+    ],
+)
+def test_shared_inputs_select_all_consumers(path: str, repo: Path) -> None:
+    target = repo / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.touch()
+    scope = run_classifier([path], repo_root=repo)
+    assert scope["tests"] == scope["full_tests"] == "true"
+    assert scope["python"] == scope["full_type"] == "true"
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("exists", [True, False])
+def test_markdown_input_uses_the_full_suite(repo: Path, exists: bool) -> None:
+    prompt = "tests/support/prompt.md"
+    (repo / "tests/support").mkdir(parents=True)
+    if exists:
+        (repo / prompt).touch()
+    scope = run_classifier([prompt], repo_root=repo)
+    assert scope["markdown"] == str(exists).lower()
+    assert scope["tests"] == scope["full_tests"] == "true"

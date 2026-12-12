@@ -40,9 +40,9 @@ flowchart TB
 | ------------------- | ----------------------------------- | --------------------------------------------------- |
 | Requirement         | 무엇이 필요하나                     | row count 감소를 incident로 식별한다.               |
 | Observable contract | 외부에서 무엇을 확인하나            | 반환된 evidence에 incident와 measured count가 있다. |
-| Risk                | 무엇이 깨지기 쉬운가                | threshold 경계에서 false positive가 난다.           |
-| Scenario            | 어떤 조건으로 확인하나              | 변화율이 threshold와 정확히 같은 입력이다.          |
-| Oracle              | 성공·실패를 무엇으로 판정하나       | incident가 없고 measured value가 보존된다.          |
+| Risk                | 무엇이 깨지기 쉬운가                | 양의 임계값에서 탐지를 누락한다.                    |
+| Scenario            | 어떤 조건으로 확인하나              | 100행에서 50행으로 줄고 임계값은 0.5다.             |
+| Oracle              | 성공·실패를 무엇으로 판정하나       | `volume_drop`과 감소율 0.5가 기록된다.              |
 | Test level          | 가장 싼 신뢰성 있는 경계는 무엇인가 | `unit`                                              |
 
 ## Start From The Behavior Contract
@@ -133,9 +133,11 @@ Scope:
 """
 
 
-def test_ignores_change_at_exact_threshold() -> None:
-    """The configured threshold is exclusive."""
+def test_positive_threshold_equality_remains_inclusive() -> None:
+    """양의 감소율이 임계값과 같아도 사고를 생성한다."""
 ```
+
+[행 수 감소 규칙](../../openspec/specs/reliability-incident-detection/spec.md#requirement-volume-drop-detection)은 기준 행 수가 양수이고 실제로 감소했을 때 감소율이 임계값 이상이면 탐지한다. 임계값이 0이어도 행 수가 같으면 탐지하지 않는다. [경계값 테스트](../../tests/reliability/test_basic_incident_detection.py)는 사고 유형과 근거 값을 함께 확인한다.
 
 여러 contract, 복잡한 상태 전이, scenario matrix, 긴 exclusion 또는 data flow가 있는 module에만 대응하는 `test_<subject>.design.md`를 같은 directory에 둔다. 이 문서는 scenario와 실제 test function을 연결하고, `.py`의 behavior가 바뀌면 함께 갱신한다. 일시적인 pass count와 실행 log는 design document에 넣지 않는다.
 
@@ -143,7 +145,7 @@ def test_ignores_change_at_exact_threshold() -> None:
 | Scenario | Test |
 | --- | --- |
 | 여러 incident를 독립적으로 보존 | `test_preserves_multiple_incidents` |
-| threshold와 동일한 값은 무시 | `test_ignores_change_at_exact_threshold` |
+| 양의 감소율이 임계값과 같으면 탐지 | `test_positive_threshold_equality_remains_inclusive` |
 ```
 
 Test 하나는 하나의 논리적 behavior가 실패하도록 작성한다. 의미 있는 반복만 parameterize하고, shared mutable state, test order dependency, 실제 network service 의존은 피한다. 넓은 입력 공간에서 invariant가 핵심일 때만 Hypothesis를 사용한다.

@@ -30,6 +30,20 @@ def repo(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
+def boundary_repo(repo: Path) -> Path:
+    (repo / "scripts").symlink_to(REPO_ROOT / "scripts", target_is_directory=True)
+    for path in (
+        "tests/scripts/test_tach.py",
+        "tests/scripts/test_tach_config.py",
+        "tests/architecture/test_dependency_boundaries.py",
+    ):
+        target = repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.touch()
+    return repo
+
+
+@pytest.fixture
 def tool_env(tmp_path: Path) -> dict[str, str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

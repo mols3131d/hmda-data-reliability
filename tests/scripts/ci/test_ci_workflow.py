@@ -291,7 +291,7 @@ def test_workflow_deduplicates_only_successful_prior_checks(
 
 
 def test_workflow_tach_step_runs_required_checks(
-    repo: Path,
+    boundary_repo: Path,
     tool_env: dict[str, str],
     workflow_steps: dict[str, dict[str, object]],
 ) -> None:
@@ -300,7 +300,7 @@ def test_workflow_tach_step_runs_required_checks(
 
     proc = subprocess.run(
         ["bash", "-c", str(step["run"])],
-        cwd=repo,
+        cwd=boundary_repo,
         env=tool_env,
         capture_output=True,
         text=True,
@@ -321,7 +321,7 @@ def test_workflow_tach_step_runs_required_checks(
             "--tb=short",
             "tests/scripts/test_tach.py",
             "tests/scripts/test_tach_config.py",
-            "tests/reliability_ai/test_dependency_boundaries.py",
+            "tests/architecture/test_dependency_boundaries.py",
         ],
     ]
 
@@ -334,7 +334,7 @@ def test_workflow_tach_step_runs_required_checks(
     ],
 )
 def test_workflow_tach_step_failure_propagates(
-    repo: Path,
+    boundary_repo: Path,
     tool_env: dict[str, str],
     workflow_steps: dict[str, dict[str, object]],
     command: str,
@@ -343,7 +343,7 @@ def test_workflow_tach_step_failure_propagates(
     step = workflow_steps["Check Python dependency boundaries"]
     proc = subprocess.run(
         ["bash", "-c", str(step["run"])],
-        cwd=repo,
+        cwd=boundary_repo,
         env=tool_env | {"FAIL_COMMAND": command},
         capture_output=True,
         text=True,

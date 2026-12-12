@@ -9,6 +9,7 @@ import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from boundaries import boundary_tests
 from changed_files import collect_changed_files, entrypoint, environment_targets, run
 
 
@@ -74,6 +75,22 @@ def openspec() -> None:
 _NON_RESOURCE_MARKER_EXPRESSION = "not memory and not stress and not benchmark"
 
 
+def boundaries() -> None:
+    run(
+        [
+            "uv",
+            "run",
+            "--no-sync",
+            "pytest",
+            "-q",
+            "-p",
+            "no:sugar",
+            "--tb=short",
+            *boundary_tests(),
+        ]
+    )
+
+
 def pytest() -> None:
     common = [
         "uv",
@@ -87,38 +104,21 @@ def pytest() -> None:
         "--tb=short",
         "-ra",
     ]
-    selected_args = (
-        ["--ignore=tests/reliability_ai/test_dependency_boundaries.py"]
-        if os.environ.get("BOUNDARIES_CHECKED", "false") == "true"
-        else []
-    )
-    if os.environ.get("FULL_TESTS", "false") == "true":
-        run(
-            [
-                *common,
-                *selected_args,
-                "-n",
-                "auto",
-                "-m",
-                _NON_RESOURCE_MARKER_EXPRESSION,
-            ]
-        )
-        return
-    targets = environment_targets("TARGETS")
-    if not targets:
+    full = os.environ.get("FULL_TESTS", "false") == "true"
+    targets = [] if full else environment_targets("TARGETS")
+    if not full and not targets:
         print("Pytest was not assigned a validation target", file=sys.stderr)
         raise SystemExit(1)
-    parallel = ["-n", "auto"] if len(targets) >= 3 else []
-    run(
-        [
-            *common,
-            *selected_args,
-            *parallel,
-            "-m",
-            _NON_RESOURCE_MARKER_EXPRESSION,
-            *targets,
-        ]
-    )
+    # A workflow and a script test can select both a suite and its parent.
+    directories = set(map(Path, targets))
+    targets = [
+        target for target in targets if directories.isdisjoint(Path(target).parents)
+    ]
+    if os.environ.get("BOUNDARIES_CHECKED", "false") == "true":
+        common.extend(f"--ignore={path}" for path in boundary_tests())
+    if full or len(targets) >= 3:
+        common.extend(["-n", "auto"])
+    run([*common, "-m", _NON_RESOURCE_MARKER_EXPRESSION, *targets])
 
 
 def json() -> None:
@@ -179,6 +179,7 @@ def main() -> None:
         "python": python,
         "openspec": openspec,
         "pytest": pytest,
+        "boundaries": boundaries,
         "json": json,
         "toml": toml,
         "zizmor": zizmor,
