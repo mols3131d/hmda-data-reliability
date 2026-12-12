@@ -39,7 +39,7 @@ Pull Request는 branch의 변경을 검토하고 repository에 반영할지 결�
 
 검토에 필요한 명세와 근거는 해당 문장에서 연결한다. 작성 안내, 빈 섹션과 예시 문구는 제출 전에 지운다.
 
-Optional metadata의 사용 조건과 형식은 [GitHub Templates](../../../.github/templates/README.md)에 위임한다.
+이슈 번호가 실제 링크로 표시되는지 확인한다. 종료 대상은 GitHub의 Development 연결에서, 부분 작업은 이슈 타임라인에서 찾을 수 있다. [GitHub Templates](../../../.github/templates/README.md#references)에서 두 연결의 차이를 설명한다.
 
 ## Review And Validation
 
@@ -100,4 +100,4 @@ flowchart TB
 - [Commits](commit.md): Pull Request history를 구성하는 commit 기준
 - [Pull Request Reviews](pull-request-review.md): Pull Request review 기준과 기록 방식
 - [Pull Request Template](../../../.github/pull_request_template.md): PR body의 section 구성과 작성 형식
-- [GitHub Templates](../../../.github/templates/README.md): 공통 metadata 규칙
+- [GitHub Templates](../../../.github/templates/README.md): 이슈 연결과 검색 기준

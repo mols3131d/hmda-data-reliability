@@ -6,7 +6,7 @@ labels:
 body:
   - type: markdown
     attributes:
-      value: 공개 이슈입니다. 공개 가능한 근거만 연결하고 비밀 값과 비공개 작업 정보는 제외하세요.
+      value: 제목에 결정할 대상과 질문을 적어 주세요. 공개 가능한 근거만 연결하고 비밀 값과 비공개 작업 정보는 제외하세요.
   - type: textarea
     id: questions
     attributes:
@@ -19,7 +19,7 @@ body:
     id: expected_outputs
     attributes:
       label: Expected Outputs
-      description: 어떤 근거로 대안을 고르나요? 결정과 남은 한계를 어디에 기록할지도 적어 주세요.
+      description: 어떤 근거로 대안을 고르나요? 결정과 남은 한계를 기록할 곳을 적고, 기존 실험이나 PR이 있으면 연결해 주세요.
       placeholder: 같은 입력 파일이 교체된 사례로 두 방법을 비교하고 선택 이유와 후속 구현 범위를 이 이슈에 남깁니다.
     validations:
       required: true

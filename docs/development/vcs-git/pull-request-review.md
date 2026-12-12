@@ -60,7 +60,7 @@ Pull Request가 실질적으로 변경되어 기존 finding이나 validation 근
 
 ## Metadata
 
-Optional metadata의 사용 조건과 형식은 [GitHub Templates](../../../.github/templates/README.md)에 위임한다. GitHub가 이미 제공하는 reviewer 계정이나 review decision은 중복 기록하지 않는다.
+검토 시점의 근거가 중요하면 [커밋이나 검사 실행을 연결한다](../../../.github/templates/README.md#references). GitHub가 이미 제공하는 reviewer 계정이나 review decision은 중복 기록하지 않는다.
 
 ## Agent Instructions
 
@@ -72,4 +72,4 @@ Agent가 Pull Request author와 동일한 GitHub identity인 self-review는 appr
 
 - [Pull Requests](pull-request.md): Pull Request scope, lifecycle과 validation 기준
 - [Pull Request Review Template](../../../.github/templates/pull-request-review.md): review body의 section 구성과 작성 형식
-- [GitHub Templates](../../../.github/templates/README.md): 공통 metadata 규칙
+- [GitHub Templates](../../../.github/templates/README.md): 검토 근거 연결과 검색 기준

@@ -23,7 +23,7 @@ Git과 GitHub 작업 전에 필요한 repository context만 로드한다. 세부
 | Issue 작성 또는 Issue/PR 인계 댓글 | [GitHub templates guidance](../../../.github/templates/README.md); 댓글 작성 시 [handoff comment template](../../../.github/templates/issue-handoff-comment.md)도 읽음 |
 | Pull Request 생성·갱신·상태·readiness·merge 판단 | [`pull-request.md`](../../../docs/development/vcs-git/pull-request.md); body를 작성하면 [Pull Request template](../../../.github/pull_request_template.md)도 읽음 |
 | Pull Request review | [`pull-request-review.md`](../../../docs/development/vcs-git/pull-request-review.md); review body를 작성하면 [review template](../../../.github/templates/pull-request-review.md)도 읽음 |
-| Issue/PR/review optional metadata | [GitHub templates guidance](../../../.github/templates/README.md) |
+| 이슈 타입·라벨, 하위 이슈·의존성, PR 연결과 검색 | [GitHub templates guidance](../../../.github/templates/README.md) |
 
 ## Live State
 

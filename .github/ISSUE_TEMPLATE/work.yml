@@ -4,12 +4,12 @@ type: Task
 body:
   - type: markdown
     attributes:
-      value: 공개 이슈입니다. 비밀 값, 원본 데이터, 비공개 작업 정보는 제외하세요.
+      value: 제목에 대상과 바꿀 동작을 적어 주세요. 공개 이슈이므로 비밀 값, 원본 데이터, 비공개 작업 정보는 제외하세요.
   - type: textarea
     id: summary
     attributes:
       label: Summary
-      description: 어떤 불편을 해결하나요? 바꿀 범위와 유지해야 할 동작을 적어 주세요.
+      description: 어떤 불편을 해결하나요? 범위와 유지할 동작을 적고, 관련 이슈나 PR이 있으면 번호로 연결해 주세요.
       placeholder: AI 단위 테스트가 탐지기를 실행하지 않고도 사고 입력을 구성할 수 있어야 합니다.
     validations:
       required: true

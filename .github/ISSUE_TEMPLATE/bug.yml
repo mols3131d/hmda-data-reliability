@@ -4,7 +4,7 @@ type: Bug
 body:
   - type: markdown
     attributes:
-      value: 공개 이슈입니다. 합성 입력과 민감 정보를 제거한 오류 요약을 사용하고 비공개 작업 정보는 제외하세요.
+      value: 제목에 실패한 기능과 증상을 적어 주세요. 공개 이슈이므로 원본 데이터, 비밀 값, 비공개 작업 정보는 제외하세요.
   - type: textarea
     id: summary
     attributes:
@@ -17,7 +17,7 @@ body:
     id: evidence
     attributes:
       label: Evidence
-      description: 최소 입력과 재현 순서 또는 관찰 근거를 적어 주세요. 재현에 필요한 버전·설정과 미확인 조건만 덧붙이세요.
+      description: 최소 입력과 재현 순서 또는 관찰 근거를 적어 주세요. 관련 커밋·실패한 검사 링크와 재현에 필요한 버전·설정이 있으면 덧붙이세요.
       placeholder: 출처 연도가 NULL인 행 하나로 전체 적재를 실행하면 결과 테이블에 그 행이 남습니다.
     validations:
       required: true
