@@ -79,10 +79,10 @@ Git에는 모든 `git pull`을 실행 전에 차단하는 `pre-pull` hook이 없
 - Canonical OpenSpec 변경은 capability별 테스트 매핑 없이 전체 non-resource suite와 project-wide type 검사를 선택한다. OpenSpec 구조 검증은 대상 Spec과 연결된 active Change를 선택하고, 유효한 신규 capability도 이름 등록 없이 같은 기준을 사용한다. Active Change와 archive만의 문서 변경은 기존 구조 검증 범위를 유지한다.
 - CI workflow와 [`scripts/ci/`](../../scripts/ci/) helper, CI test 변경은 `tests/scripts/ci` 계약 suite를 선택한다. CI 파일이라는 이유만으로 Tach나 domain runtime suite를 선택하지 않으며 source·dependency 변경이 함께 있으면 해당 검증은 독립적으로 유지한다.
 - 패키지 source·resource, dbt SQL/YAML, dependency state, root/shared test와 영향이 불명확한 Python 변경은 전체 non-resource suite를 선택한다. 수동 reverse-consumer 표를 관리하지 않는 대신 실행 범위가 넓어지는 정책이다.
-- Python source, Tach configuration과 dependency state 변경은 [Tach](tooling/tach.md) runtime dependency check와 negative-path regression, source-level AST guard를 실행한다. Tach configuration 단독 변경도 locked environment를 준비한다. Boundary step이 성공한 경우에만 이후 scoped/full non-resource suite에서 AST guard 파일의 재실행을 제외한다. Boundary가 생략되거나 독립 local script에서 성공 근거가 없으면 guard를 유지한다.
+- Python source, Tach configuration과 dependency state 변경은 [Tach](tooling/tach.md) runtime dependency check와 negative-path regression, source-level AST guard를 실행한다. Tach configuration 단독 변경도 locked environment를 준비한다. [경계 검사 목록](../../scripts/ci/boundaries.py)의 각 파일명은 `tests/` 아래 한 곳에서만 찾아야 한다. 디렉터리 이동은 자동 반영하고 파일명을 바꿀 때는 목록도 갱신한다. 누락·중복이면 실패한다. 경계 검사가 성공했을 때만 후속 pytest에서 같은 파일들을 제외한다.
 - 전체 또는 선택 범위 모두 `unit`, `component`, `integration`을 유지하고 `memory`, `stress`, `benchmark`만 제외한다. Dependency 변경의 전체 suite에 dbt·Airflow runtime smoke도 포함되므로 별도 smoke 단계는 두지 않는다. 전체 검사와 범위 검사가 겹치면 전체 suite를 한 번 실행한다.
 - 전체 suite 또는 선택된 target이 3개 이상이면 xdist를 사용한다.
-- Domain test 자체의 변경은 해당 test directory만 실행한다. 삭제·rename된 test도 남은 directory 계약을 선택하며, 디렉터리가 사라졌거나 root test 변경이면 전체 suite로 넓힌다.
+- 일반 도메인의 현존하는 `test_*.py` 변경은 해당 최상위 테스트 디렉터리를 선택한다. 루트 테스트, 공통 입력·fixture·지원 코드, 도메인 테스트 삭제·이름 변경, 경계 검사 이동은 전체 일반 테스트와 프로젝트 전체 타입 검사로 넓힌다. CI 전용 지원 코드와 테스트는 `tests/scripts/ci` 계약 범위를 유지한다. 상위 경로와 하위 경로가 모두 선택되면 pytest에는 상위 경로만 전달한다.
 - Lefthook 설정 변경은 `lefthook validate`로 configuration을 확인한다.
 - Python dependency setup은 Python/test/dependency boundary validation이 필요할 때만 수행하고 uv cache를 재사용한다.
 
@@ -94,11 +94,11 @@ CI는 formatting 결과를 branch에 write-back하지 않으며 별도의 post-m
 
 ### Local CI Steps
 
-변경 경로 분류와 step 분기는 [`scripts/ci/`](../../scripts/ci/)에서 표준 라이브러리만 사용하는 Python script로 실행한다. [`classify_changes.py`](../../scripts/ci/classify_changes.py)는 선택 상태를 명시적으로 관리하고 [`classify_openspec.py`](../../scripts/ci/classify_openspec.py)에 전달한다. [`changed_files.py`](../../scripts/ci/changed_files.py)는 Git의 NUL 구분 출력을 사용해 파일 수집과 실패 전파를 담당한다. 두 helper는 직접 실행하지 않는다. 검사 실행은 [`run_checks.py`](../../scripts/ci/run_checks.py)의 `markdown`, `python`, `openspec`, `pytest`, `json`, `toml`, `zizmor` 중 하나를 지정한다. Actions setup과 step 조건은 workflow에 유지한다. CI는 uv가 관리하는 Python interpreter를 분류 전에 준비하며 프로젝트 의존성은 선택된 검증에 필요한 경우에만 설치한다. Local 실행도 필요한 도구와 locked 환경을 준비한 뒤 repository root에서 호출한다.
+변경 경로 분류와 step 분기는 [`scripts/ci/`](../../scripts/ci/)에서 표준 라이브러리만 사용하는 Python script로 실행한다. [`classify_changes.py`](../../scripts/ci/classify_changes.py)는 선택 상태를 명시적으로 관리하고 [`classify_openspec.py`](../../scripts/ci/classify_openspec.py)에 전달한다. [`changed_files.py`](../../scripts/ci/changed_files.py)는 Git의 NUL 구분 출력을 사용해 파일 수집과 실패 전파를 담당한다. 두 helper는 직접 실행하지 않는다. 검사 실행은 [`run_checks.py`](../../scripts/ci/run_checks.py)의 `markdown`, `python`, `openspec`, `boundaries`, `pytest`, `json`, `toml`, `zizmor` 중 하나를 지정한다. Actions setup과 step 조건은 workflow에 유지한다. CI는 uv가 관리하는 Python interpreter를 분류 전에 준비하며 프로젝트 의존성은 선택된 검증에 필요한 경우에만 설치한다. Local 실행도 필요한 도구와 locked 환경을 준비한 뒤 repository root에서 호출한다.
 
 ```bash
 set -o pipefail
-git -c core.quotePath=false diff --name-only <base> <head> | python3 scripts/ci/classify_changes.py --stdin
+git -c core.quotePath=false diff --no-renames --name-only <base> <head> | python3 scripts/ci/classify_changes.py --stdin
 python3 scripts/ci/run_checks.py markdown
 FULL_TYPE=false TYPE_TARGETS="src/hmda_reliability/reliability_ai tests/reliability_ai" python3 scripts/ci/run_checks.py python
 BULK=false SPEC_TARGETS="reliability-agentic-review" python3 scripts/ci/run_checks.py openspec
@@ -116,7 +116,7 @@ uv run --no-sync python scripts/ci/run_checks.py json
 
 ### Markers
 
-`unit`, `component`, `integration`은 test가 연결하는 경계를 나타내는 primary level marker다. 일반 test는 requirement를 입증하는 가장 낮은 유효 경계 하나를 선택한다.
+`unit`, `component`, `integration`은 test가 연결하는 경계를 나타내는 primary level marker다. 비용 측정을 포함해 각 테스트에 요구사항을 입증하는 가장 낮은 유효 경계 하나를 선택한다. 대표 시스템 사례는 책임을 소유한 디렉터리의 `test_system_*.py`와 `integration`으로 식별한다. 별도 시스템 마커를 추가하면 주 마커와 선택 조건을 이중으로 관리해야 한다. 벤치마크 디렉터리에서도 입력과 결과의 정확성 검사는 일반 실행에 남기고 비용 측정에만 `benchmark`를 붙인다.
 
 | Marker        | Usage                                                                 |
 | ------------- | --------------------------------------------------------------------- |

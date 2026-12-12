@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, fields
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from boundaries import BOUNDARY_NAMES
 from changed_files import changed_paths, entrypoint
 from classify_openspec import classify_openspec_path
 
@@ -84,6 +85,9 @@ def _select_execution_scope(path: str, scope: Scope, dependency_changed: bool) -
             scope.add_type_target(CI_SOURCE_ROOT)
     elif matches(path, "src/*", "scripts/*.py"):
         scope.require_full_test_and_type()
+    elif path.startswith("tests/") and Path(path).name in BOUNDARY_NAMES:
+        scope.tach = True
+        scope.require_full_test_and_type()
     elif matches(path, f"{CI_TEST_ROOT}/*"):
         if Path(CI_TEST_ROOT).is_dir():
             scope.add_focused_test(CI_TEST_ROOT)
@@ -93,7 +97,10 @@ def _select_execution_scope(path: str, scope: Scope, dependency_changed: bool) -
         directory = f"tests/{path.split('/')[1]}"
         if (
             Path(directory).is_dir()
-            and Path(directory).name != "__pycache__"
+            and Path(path).is_file()
+            and Path(path).match("test_*.py")
+            and Path(directory).name
+            not in {"__pycache__", "support", "fixtures", "shared"}
             and not any(character in directory for character in " \t")
         ):
             scope.add_focused_test(directory)
@@ -157,11 +164,7 @@ def classify(paths: list[str]) -> Scope:
         if matches(path, "src/hmda_reliability/*", "README.md", "LICENSE"):
             scope.build = True
         if dependency_changed or matches(
-            path,
-            "tach.toml",
-            "src/*.py",
-            "tests/scripts/test_tach*.py",
-            "tests/reliability_ai/test_dependency_boundaries.py",
+            path, "tach.toml", "src/*.py", "tests/scripts/test_tach*.py"
         ):
             scope.tach = True
 
