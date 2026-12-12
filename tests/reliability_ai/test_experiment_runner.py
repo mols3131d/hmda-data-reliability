@@ -134,7 +134,7 @@ def test_experiment_preserves_investigation_output_and_exit_status(
     material = null_spike_review_material
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=material.draft,
         project_revision="input-revision",
     )

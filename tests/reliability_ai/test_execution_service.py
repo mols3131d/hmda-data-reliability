@@ -148,7 +148,7 @@ def test_delegated_task_rejects_conflicting_inputs_before_investigation(
         ),
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="binding-regression",
         ),
@@ -187,7 +187,7 @@ def test_delegated_task_unapproved_remediation_generates_action_proposal(
     )
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=draft,
         project_revision="rev-1",
     )
@@ -239,7 +239,7 @@ def test_delegated_task_blocks_unauthorized_action(
     material = null_spike_review_material
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=material.draft,
         project_revision="rev-1",
     )
@@ -281,7 +281,7 @@ def test_delegated_task_preserves_backfill_validation_outcome(
     material = null_spike_review_material
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=material.draft,
         project_revision="rev-1",
     )
@@ -375,7 +375,7 @@ def test_delegated_task_enforces_empty_tool_allowlist_and_timeout(
         ),
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="limit-regression",
         ),
@@ -423,7 +423,7 @@ def test_provider_failure_is_not_reported_as_completed(
         ),
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="failure-regression",
         ),
@@ -491,7 +491,7 @@ def test_post_mutation_failure_preserves_reconciliation_evidence(
         ),
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="failure-regression",
         ),
@@ -548,7 +548,7 @@ def test_schema_recovery_failure_preserves_stage_and_mutation_state(
         ),
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="failure-regression",
         ),
@@ -597,7 +597,7 @@ def test_schema_preflight_failure_preserves_known_or_unknown_mutation_state(
         ),
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="failure-regression",
         ),
@@ -658,7 +658,7 @@ def test_schema_recovery_report_preserves_profile_evidence(
         ),
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="profile-evidence-regression",
         ),
@@ -697,7 +697,7 @@ def test_backfill_database_error_preserves_unknown_state_and_approval(
         ),
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="io-failure-regression",
         ),
@@ -784,7 +784,7 @@ def test_delegated_task_reports_real_backfill_and_domain_approval_block(
         )
         review_input = AgenticReviewInput(
             incident=incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="real-domain-binding",
         )
