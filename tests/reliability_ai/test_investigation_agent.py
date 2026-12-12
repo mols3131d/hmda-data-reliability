@@ -78,6 +78,7 @@ class ScriptedTransport:
 )
 @pytest.mark.parametrize("include_valid_call", [False, True])
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_invalid_sdk_tool_calls_fail_without_losing_response(
     call_id: str,
     tool_name: str,
@@ -163,6 +164,7 @@ def test_invalid_sdk_tool_calls_fail_without_losing_response(
 
 @pytest.mark.parametrize("raw_calls", [None, []])
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_sdk_tool_completion_requires_calls_before_accepting_report(
     raw_calls: list[object] | None,
     null_spike_review_material: NullSpikeReviewMaterial,
@@ -217,6 +219,7 @@ def test_sdk_tool_completion_requires_calls_before_accepting_report(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_duplicate_sdk_tool_call_ids_fail_before_dispatch(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -448,9 +451,9 @@ def test_investigate_incident_dynamic_tool_calling_loop(
 def test_unavailable_native_prompt_never_invokes_provider(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
-    native_prompt_client: MagicMock,
+    prompt_client: MagicMock,
 ) -> None:
-    native_prompt_client.get_prompt.side_effect = RuntimeError("private remote failure")
+    prompt_client.get_prompt.side_effect = RuntimeError("private remote failure")
     material = null_spike_review_material
     transport = ScriptedTransport([])
     result = investigate_incident(
@@ -470,6 +473,7 @@ def test_unavailable_native_prompt_never_invokes_provider(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_investigate_incident_detects_duplicate_tool_call_cycle(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -510,6 +514,7 @@ def test_investigate_incident_detects_duplicate_tool_call_cycle(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_investigate_incident_handles_budget_exhaustion(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -549,6 +554,7 @@ def test_investigate_incident_handles_budget_exhaustion(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_budget_expiring_during_preflight_never_starts_provider(
     null_spike_review_material: NullSpikeReviewMaterial, tmp_path: Path
 ) -> None:
@@ -577,6 +583,7 @@ def test_budget_expiring_during_preflight_never_starts_provider(
 
 @pytest.mark.parametrize("failure_point", ["parse", "serialization", "manifest"])
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_finalization_expiry_preserves_budget_failure_not_completion(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -648,6 +655,7 @@ def test_finalization_expiry_preserves_budget_failure_not_completion(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_batched_tool_calls_cannot_exceed_limit(
     null_spike_review_material: NullSpikeReviewMaterial, tmp_path: Path
 ) -> None:
@@ -685,6 +693,7 @@ def test_batched_tool_calls_cannot_exceed_limit(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_budget_expiring_during_argument_preflight_never_starts_tool(
     null_spike_review_material: NullSpikeReviewMaterial, tmp_path: Path
 ) -> None:
@@ -727,6 +736,7 @@ def test_budget_expiring_during_argument_preflight_never_starts_tool(
 
 @pytest.mark.parametrize("output_kind", ["arguments", "report"])
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_deeply_nested_json_returns_error_with_preserved_response(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -773,6 +783,7 @@ def test_deeply_nested_json_returns_error_with_preserved_response(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_final_synthesis_has_no_tools_after_limit(
     null_spike_review_material: NullSpikeReviewMaterial, tmp_path: Path
 ) -> None:
@@ -823,6 +834,7 @@ def test_final_synthesis_has_no_tools_after_limit(
     ],
 )
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_invalid_report_returns_json_safe_error_and_evidence(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -853,6 +865,7 @@ def test_invalid_report_returns_json_safe_error_and_evidence(
 
 @pytest.mark.parametrize("unsafe_field", ["arguments", "result"])
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_unserializable_tool_record_preserves_safe_error_and_raw_turns(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -917,6 +930,7 @@ def test_unserializable_tool_record_preserves_safe_error_and_raw_turns(
 
 @pytest.mark.parametrize("finish_reason", ["length", "content_filter"])
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_known_incomplete_response_retains_raw_without_completion(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -956,6 +970,7 @@ def test_known_incomplete_response_retains_raw_without_completion(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_malformed_tool_arguments_with_observation_remain_tool_errors(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
@@ -1001,7 +1016,7 @@ def test_malformed_tool_arguments_with_observation_remain_tool_errors(
 def test_oversized_context_is_retained_as_error_before_prompt_or_provider(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
-    native_prompt_client: MagicMock,
+    prompt_client: MagicMock,
 ) -> None:
     material = null_spike_review_material
     evidence = [
@@ -1042,10 +1057,11 @@ def test_oversized_context_is_retained_as_error_before_prompt_or_provider(
     assert result.manifest_path is not None
     assert result.response_paths == ()
     assert transport.requests == []
-    native_prompt_client.get_prompt.assert_not_called()
+    prompt_client.get_prompt.assert_not_called()
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_oversized_prompt_is_rejected_before_provider_call(
     null_spike_review_material: NullSpikeReviewMaterial, tmp_path: Path
 ) -> None:
@@ -1072,7 +1088,7 @@ def test_oversized_prompt_is_rejected_before_provider_call(
 def test_oversized_evidence_facts_return_context_failure_manifest(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
-    native_prompt_client: MagicMock,
+    prompt_client: MagicMock,
 ) -> None:
     material = null_spike_review_material
     payload: dict[str, object] = {
@@ -1117,14 +1133,14 @@ def test_oversized_evidence_facts_return_context_failure_manifest(
     assert result.manifest_path is not None
     assert result.response_paths == ()
     assert transport.requests == []
-    native_prompt_client.get_prompt.assert_not_called()
+    prompt_client.get_prompt.assert_not_called()
 
 
 @pytest.mark.integration
 def test_unprojectable_context_identity_returns_failure_manifest(
     null_spike_review_material: NullSpikeReviewMaterial,
     tmp_path: Path,
-    native_prompt_client: MagicMock,
+    prompt_client: MagicMock,
 ) -> None:
     material = null_spike_review_material
     contextual = material.detection.evidence.model_copy(
@@ -1150,10 +1166,11 @@ def test_unprojectable_context_identity_returns_failure_manifest(
     assert result.manifest_path is not None
     assert result.response_paths == ()
     assert transport.requests == []
-    native_prompt_client.get_prompt.assert_not_called()
+    prompt_client.get_prompt.assert_not_called()
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
 def test_same_clock_investigations_preserve_distinct_responses(
     null_spike_review_material: NullSpikeReviewMaterial, tmp_path: Path
 ) -> None:

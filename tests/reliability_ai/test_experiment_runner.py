@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,9 +20,96 @@ from hmda_reliability.reliability_ai.investigation.contracts import Investigatio
 
 from .conftest import NullSpikeReviewMaterial
 
-pytestmark = pytest.mark.unit
+_REVISION = "a" * 40
 
 
+@pytest.fixture
+def experiment_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("OPENAI_BASE_URL", "http://localhost:11434/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.setenv("HMDA_RELIABILITY_ARTIFACTS_DIR", str(tmp_path))
+
+
+@pytest.fixture
+def fixed_revision(
+    experiment_environment: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    git = MagicMock()
+    git.check_output.side_effect = [_REVISION + "\n", ""]
+    monkeypatch.setattr(experiment, "subprocess", git)
+
+
+@pytest.fixture
+def git_workspace(
+    experiment_environment: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    # 호출한 저장소의 hook 환경과 사용자 설정이 임시 Git 명령에 개입하지 않게 한다.
+    for name in tuple(os.environ):
+        if name.startswith("GIT_"):
+            monkeypatch.delenv(name)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    return tmp_path
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("dirty", [False, True], ids=["clean", "dirty"])
+def test_experiment_records_git_revision(
+    git_workspace: Path, monkeypatch: pytest.MonkeyPatch, dirty: bool
+) -> None:
+    subprocess.run(["git", "init", "-q"], check=True)
+    tracked = git_workspace / "tracked.txt"
+    tracked.write_text("initial", encoding="utf-8")
+    subprocess.run(["git", "add", tracked.name], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-qm",
+            "initial",
+        ],
+        check=True,
+    )
+    head = subprocess.check_output(
+        ["git", "log", "-1", "--format=%H"], text=True
+    ).strip()
+    if dirty:
+        tracked.write_text("changed", encoding="utf-8")
+
+    client = MagicMock()
+    monkeypatch.setattr(experiment, "get_client", lambda: client)
+    dataset = client.get_dataset.return_value
+    item = SimpleNamespace(id="item", metadata={"synthetic": True})
+    dataset.items = [item]
+    dataset.run_experiment.return_value.item_results = [
+        SimpleNamespace(item=item, output={"status": "completed"})
+    ]
+
+    assert experiment.main(argv=[]) == 0
+    metadata = dataset.run_experiment.call_args.kwargs["metadata"]
+    assert metadata["project_revision"] == (f"{head}-dirty" if dirty else head)
+
+
+@pytest.mark.component
+@pytest.mark.usefixtures("git_workspace")
+def test_experiment_requires_revision_before_dataset_access(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = MagicMock()
+    monkeypatch.setattr(experiment, "get_client", lambda: client)
+
+    assert experiment.main(argv=[]) == 2
+    client.get_dataset.assert_not_called()
+    client.flush.assert_not_called()
+
+
+@pytest.mark.component
 def test_env_example_defines_evaluation_artifact_root() -> None:
     example = Path(__file__).resolve().parents[2] / ".env.example"
     assert 'HMDA_RELIABILITY_ARTIFACTS_DIR="./.local/artifacts"' in example.read_text(
@@ -32,9 +121,12 @@ def test_env_example_defines_evaluation_artifact_root() -> None:
     ("status", "flush_failed", "exit_code"),
     [("completed", False, 0), ("completed", True, 0), ("error", False, 1)],
 )
+@pytest.mark.unit
+@pytest.mark.usefixtures("fixed_revision")
 def test_experiment_preserves_investigation_output_and_exit_status(
     null_spike_review_material: NullSpikeReviewMaterial,
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
     status: str,
     flush_failed: bool,
     exit_code: int,
@@ -84,7 +176,7 @@ def test_experiment_preserves_investigation_output_and_exit_status(
                     "status": "success",
                 }
             ],
-            "manifest_path": Path(".local/artifacts/investigation.json"),
+            "manifest_path": tmp_path / "investigation.json",
         }
     )
     captured: dict[str, Any] = {}
@@ -113,7 +205,7 @@ def test_experiment_preserves_investigation_output_and_exit_status(
     monkeypatch.setattr(experiment, "get_client", lambda: client)
 
     def investigate(*args: Any, **kwargs: Any) -> InvestigationResult:
-        assert args[0].model_dump(mode="json")["project_revision"] != "input-revision"
+        assert args[0].project_revision == _REVISION
         assert "never send this" not in args[0].model_dump_json()
         invocation.update(kwargs)
         return result
@@ -142,6 +234,7 @@ def test_experiment_preserves_investigation_output_and_exit_status(
         **project_remote_output(result.model_dump(mode="json")),
         "tool_calls_count": 1,
     }
+    assert invocation["artifact_root"] == tmp_path
     assert invocation["dbt_artifact_paths"] == (
         Path("manifest.json"),
         Path("run_results.json"),
@@ -153,15 +246,16 @@ def test_experiment_preserves_investigation_output_and_exit_status(
     selected_version = client.get_dataset.call_args.kwargs["version"]
     assert isinstance(selected_version, datetime)
     assert selected_version.tzinfo is not None
-    assert (
-        dataset.run_experiment.call_args.kwargs["metadata"]["dataset_version"]
-        == selected_version.isoformat()
-    )
+    metadata = dataset.run_experiment.call_args.kwargs["metadata"]
+    assert metadata["project_revision"] == _REVISION
+    assert metadata["dataset_version"] == selected_version.isoformat()
     client.create_prompt.assert_not_called()
     client.create_dataset.assert_not_called()
 
 
 @pytest.mark.parametrize("returned_ids", [("first",), ("first", "first")])
+@pytest.mark.unit
+@pytest.mark.usefixtures("fixed_revision")
 def test_experiment_rejects_missing_or_duplicated_item_results(
     monkeypatch: pytest.MonkeyPatch, returned_ids: tuple[str, ...]
 ) -> None:
@@ -186,6 +280,7 @@ def test_experiment_rejects_missing_or_duplicated_item_results(
     assert experiment.main(argv=[]) == 1
 
 
+@pytest.mark.component
 def test_explicit_prompt_setup_registers_pinned_native_composition(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -207,6 +302,8 @@ def test_explicit_prompt_setup_registers_pinned_native_composition(
     client.create_dataset.assert_not_called()
 
 
+@pytest.mark.unit
+@pytest.mark.usefixtures("fixed_revision")
 def test_invalid_dataset_input_is_rejected_without_invocation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -241,6 +338,8 @@ def test_invalid_dataset_input_is_rejected_without_invocation(
 @pytest.mark.parametrize(
     "metadata", [None, {}, {"synthetic": False}, {"synthetic": "true"}]
 )
+@pytest.mark.unit
+@pytest.mark.usefixtures("fixed_revision")
 def test_unapproved_dataset_stops_before_native_experiment(
     monkeypatch: pytest.MonkeyPatch, metadata: object
 ) -> None:
@@ -256,6 +355,7 @@ def test_unapproved_dataset_stops_before_native_experiment(
     monkeypatch.setattr(experiment, "investigate_incident", invoke)
 
     assert experiment.main(argv=[]) == 2
+    client.get_dataset.assert_called_once()
     dataset.run_experiment.assert_not_called()
     invoke.assert_not_called()
     client.flush.assert_not_called()
