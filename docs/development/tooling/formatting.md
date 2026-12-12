@@ -7,7 +7,6 @@ tags:
   - biome
   - formatting
   - ruff
-  - rumdl
   - tombi
   - tooling
 ---
@@ -20,31 +19,29 @@ Formatter와 linter의 일반 option과 기능 설명은 각 공식 문서를 �
 
 전체 표준 포맷은 `mise run format`, 기본 검사는 `mise run lint`를 사용한다. 특정 파일만 처리할 때는 아래 명령을 사용한다.
 
-| File type    | Fix                                                              | Check                                                                                                   | Config / wrapper                                |
-| ------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Python       | `uv run ruff check --fix <paths>` → `uv run ruff format <paths>` | `uv run ruff check <paths>` + `uv run ruff format --check <paths>`                                      | [`pyproject.toml`](../../../pyproject.toml)     |
-| Markdown     | `uv run --no-sync python scripts/dev_tool.py rumdl fmt <paths>`  | `uv run --no-sync python scripts/dev_tool.py rumdl check <paths>`                                       | [`.rumdl.toml`](../../../.rumdl.toml)           |
-| JSON / JSONC | `uv run python scripts/biome.py format --write <paths>`          | `uv run python scripts/biome.py check <paths>`                                                          | [`scripts/biome.py`](../../../scripts/biome.py) |
-| TOML         | `uv run python scripts/tombi.py format <paths>`                  | `uv run python scripts/tombi.py format --check <paths>` + `uv run python scripts/tombi.py lint <paths>` | [`scripts/tombi.py`](../../../scripts/tombi.py) |
+| File type               | Fix                                                              | Check                                                                                                   | Config / wrapper                                |
+| ----------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Python                  | `uv run ruff check --fix <paths>` → `uv run ruff format <paths>` | `uv run ruff check <paths>` + `uv run ruff format --check <paths>`                                      | [`pyproject.toml`](../../../pyproject.toml)     |
+| Markdown / JSON / JSONC | `mise exec -- biome format --write <paths>`                      | `mise exec -- biome check <paths>`                                                                      | [`biome.jsonc`](../../../biome.jsonc)           |
+| TOML                    | `uv run python scripts/tombi.py format <paths>`                  | `uv run python scripts/tombi.py format --check <paths>` + `uv run python scripts/tombi.py lint <paths>` | [`scripts/tombi.py`](../../../scripts/tombi.py) |
 
-`<paths>`에는 가능한 한 필요한 file만 넘긴다. Directory나 `.`은 의도적으로 해당 tree 전체를 대상으로 할 때만 사용한다. Biome에는 JSON/JSONC file을 직접 넘기는 것을 기본으로 하고, repository 전체 JSON/JSONC formatting은 [`DEVELOPMENT.md`](../../../DEVELOPMENT.md)의 quick command를 사용한다.
+`<paths>`에 수정한 파일을 지정한다. [전체 포맷](../../../DEVELOPMENT.md)은 JSON·JSONC와 함께 `docs/`, `README.md`, `DEVELOPMENT.md`의 Markdown을 처리한다. 보관·생성 디렉터리와 별도 갱신하는 대시보드는 제외한다.
+
+Biome은 Markdown 표를 정렬하고 문단의 기존 줄바꿈을 유지한다. 예시 코드와 frontmatter 내부를 다시 포맷하지 않는다. Markdown 전용 린트 규칙은 적용하지 않는다.
 
 Biome과 Tombi wrapper는 잠긴 mise 도구를 실행한다. 도구 설치와 잠금 파일 갱신은 [Tooling](README.md)을 따른다.
-
-Python과 Markdown configuration은 각각 [`pyproject.toml`](../../../pyproject.toml)과 [`.rumdl.toml`](../../../.rumdl.toml)이 소유한다. Biome/Tombi의 package channel과 invocation detail은 bootstrap script와 wrapper가 소유하므로 이 문서에 version number나 tool의 전체 rule set을 복제하지 않는다.
 
 ## Git Hooks And CI
 
 [`lefthook.yml`](../../../lefthook.yml)은 local Git hook을 사용할 수 있는 환경에서 staged file에 fix를 적용하고 push 전에는 관련 file을 read-only로 검사한다. 세부 hook baseline은 [Lefthook](lefthook.md)을 따른다.
 
-Local runtime을 사용할 수 있는 기여자는 위 fix/check command를 직접 사용할 수 있다. Local runtime을 사용할 수 없는 기여자에게 이 command 실행을 유일한 복구 경로로 요구하지 않는다. 병합에 필요한 검증과 실패 정보의 기준은 [Continuous Integration](../ci/README.md)을, Markdown의 formatting·lint 경계는 [Markdown Validation](../ci/markdown-validation.md)을 따른다.
+Local runtime을 사용할 수 있는 기여자는 위 fix/check command를 직접 사용할 수 있다. Local runtime을 사용할 수 없는 기여자에게 이 command 실행을 유일한 복구 경로로 요구하지 않는다. 병합에 필요한 검증과 실패 정보의 기준은 [Continuous Integration](../ci/README.md)을, Markdown의 포맷 제안과 실패 기준는 [Markdown Validation](../ci/markdown-validation.md)을 따른다.
 
 PR CI의 file selection과 validation scope는 [`.github/workflows/ci-lite.yml`](../../../.github/workflows/ci-lite.yml)이 소유한다. Hook 또는 CI command를 이 문서에 복제하지 않고, 수동 작업에는 위의 repository entrypoint를 사용한다.
 
 ## Official Documentation
 
 - [Ruff](https://docs.astral.sh/ruff/)
-- [rumdl](https://rumdl.dev/)
 - [Biome](https://biomejs.dev/)
 - [Tombi](https://tombi-toml.github.io/tombi/)
 

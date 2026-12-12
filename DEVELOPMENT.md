@@ -31,14 +31,14 @@
 
 ## Development Environment
 
-| Field              | Tools                                                                                                 |
-| ------------------ | ----------------------------------------------------------------------------------------------------- |
-| Runtime            | `Python>=3.13`, `Node.js`                                                                             |
-| Tool managers      | `uv`로 Python과 Python 도구, `mise`로 나머지 개발 도구                                                |
-| Repository tooling | `OpenSpec`, `Rulesync`, `Lefthook`, `Ruff`, `rumdl`, `Biome`, `Tombi`, `Tach`, `zizmor`, `actionlint` |
-| Data platform      | `DuckDB`, `dbt`                                                                                       |
-| Orchestration      | `Apache Airflow 3.3.0`                                                                                |
-| Analysis           | `Polars`                                                                                              |
+| Field              | Tools                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| Runtime            | `Python>=3.13`, `Node.js`                                                                    |
+| Tool managers      | `uv`로 Python과 Python 도구, `mise`로 나머지 개발 도구                                       |
+| Repository tooling | `OpenSpec`, `Rulesync`, `Lefthook`, `Ruff`, `Biome`, `Tombi`, `Tach`, `zizmor`, `actionlint` |
+| Data platform      | `DuckDB`, `dbt`                                                                              |
+| Orchestration      | `Apache Airflow 3.3.0`                                                                       |
+| Analysis           | `Polars`                                                                                     |
 
 ## Layer Tool Choices
 

@@ -39,7 +39,6 @@ CACHE_DIRECTORY_NAMES = frozenset(
         ".hypothesis",
         ".ruff_cache",
         ".mypy_cache",
-        ".rumdl_cache",
     }
 )
 REPO_DIRECTORY_TARGETS = (

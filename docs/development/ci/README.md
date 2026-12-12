@@ -21,7 +21,7 @@ CI를 추가하거나 바꾸고, 병합 검증을 판단할 때 여기서 시작
 | ---------------------------------------- | --------------------------------------------- |
 | 병합 전 필수 검증과 대상 상태는?         | [Admission Boundary](admission.md)            |
 | 검증 선택과 불확실한 영향 범위의 처리는? | [Change Impact](change-impact.md)             |
-| Markdown의 포맷 수정과 차단 lint 범위는? | [Markdown Validation](markdown-validation.md) |
+| Markdown 포맷 제안과 실패 기준은?        | [Markdown Validation](markdown-validation.md) |
 
 ## Goal
 
@@ -98,7 +98,7 @@ Hook 동작은 [Lefthook](../tooling/lefthook.md), 테스트 실행 기준은 [T
 - 쓰기 권한, commit loop, race와 검토 혼란의 부담이 커지면 로컬 자동 수정이나 별도 maintenance로 분리한다.
 - 단순 포맷 수정 때문에 불필요한 수동 수정과 재실행을 기본값으로 삼지 않는다. 표현 형식이 정확성, 호환성 또는 명시적 계약에 영향을 줄 때만 병합을 막는다.
 
-Markdown의 포맷 수정, lint와 branch 반영(write-back)은 [Markdown Validation](markdown-validation.md)을 따른다. 자동화 권한은 [Safety and Authority](#safety-and-authority)를 따른다.
+Markdown의 포맷 제안과 브랜치 반영 기준은 [Markdown Validation](markdown-validation.md)을 따른다. 자동화 권한은 [Safety and Authority](#safety-and-authority)를 따른다.
 
 ### CI Change Checklist
 
