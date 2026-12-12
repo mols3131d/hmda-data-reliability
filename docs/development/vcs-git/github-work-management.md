@@ -56,4 +56,4 @@ tags:
 
 이 저장소에서는 계획 필드를 `Restricted`로 유지한다. 소유자와 읽기 권한이 있는 저장소 협업자가 값을 볼 수 있다. 비공개 Project의 접근 권한은 별도로 관리한다. [필드 정의와 공개 범위](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-fields)를 변경하면 같은 소유자의 다른 저장소에도 영향을 줄 수 있다.
 
-공개 이슈·PR 본문, 댓글, 라벨, 커밋, `inbox/`에는 개별 작업의 제한된 필드 값, 내부 일정과 보드 메모를 복제하지 않는다.
+공개 이슈·PR 본문, 댓글, 라벨, 커밋에는 개별 작업의 제한된 필드 값, 내부 일정과 보드 메모를 복제하지 않는다.

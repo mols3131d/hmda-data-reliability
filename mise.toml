@@ -72,7 +72,7 @@ run = [
 description = "Check code, types, structured files, Markdown, and Actions"
 run = [
   "uv run --locked ruff check src tests scripts",
-  'uv run --locked ty check --exclude "inbox/**"',
+  "uv run --locked ty check",
   "biome check --files-ignore-unknown=true .",
   "tombi lint .",
   "rumdl check docs README.md DEVELOPMENT.md",

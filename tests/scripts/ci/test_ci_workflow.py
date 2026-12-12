@@ -158,7 +158,7 @@ def test_wrapper_changes_select_data_checks_only_for_changed_data(
         (".python-version", True, True),
         ("README.md", True, False),
         ("LICENSE", True, False),
-        ("inbox/note.py", False, False),
+        ("tools/note.py", False, False),
     ],
 )
 def test_package_and_lock_selection(
@@ -403,11 +403,10 @@ def test_workflow_simple_steps_collect_only_existing_changed_files(
     expected: list[list[str]],
 ) -> None:
     (repo / "scripts").symlink_to(REPO_ROOT / "scripts", target_is_directory=True)
-    commit_change(repo, {"unrelated.md": "# Keep\n"})
     commit_change(
-        repo,
-        {filename: "fixture\n", f"inbox/{filename}": "invalid\n", "unrelated.md": None},
+        repo, {f"untouched/{filename}": "keep\n", f"removed/{filename}": "old\n"}
     )
+    commit_change(repo, {filename: "fixture\n", f"removed/{filename}": None})
 
     proc = subprocess.run(
         ["bash", "-c", str(workflow_steps[step_name]["run"])],
@@ -448,12 +447,6 @@ def test_workflow_simple_steps_fail_on_invalid_comparison(
 
     assert proc.returncode != 0
     assert tool_calls(tool_env) == []
-
-
-def test_workflow_has_no_inbox_validator(
-    workflow_steps: dict[str, dict[str, object]],
-) -> None:
-    assert "Validate changed Inbox artifacts" not in workflow_steps
 
 
 def test_workflow_validates_actions_with_pinned_actionlint(

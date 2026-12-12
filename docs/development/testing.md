@@ -71,7 +71,7 @@ Git에는 모든 `git pull`을 실행 전에 차단하는 `pre-pull` hook이 없
 
 ### Change Routing
 
-- `inbox/**`는 확장자와 무관하게 CI 분류와 파일 수집에서 제외한다. Inbox-only 변경에도 workflow는 생성되지만 검증 단계는 선택하지 않는다. Markdown은 그 밖의 prospective change set에 포함된 현재 존재하는 changed file만 formatting한다. `docs/**`의 changed Markdown만 formatter 이후 `rumdl check`까지 수행하며, `docs/**` 밖의 선택된 Markdown은 lint를 merge admission 조건으로 사용하지 않는다.
+- 변경된 Markdown은 현재 존재하는 파일만 포맷한다. `docs/**`에 속한 파일은 포맷 적용 후 필수 lint 검사도 수행한다.
 - Python, `.python-version`, `pyproject.toml`, `uv.lock` 변경은 locked environment를 준비하고 changed Python file의 Ruff check + format check를 실행한다. 소스·의존성·일반 script와 영향이 불명확한 Python 변경은 project-wide `ty check`를 선택하고, CI 및 test directory 변경은 선택한 계약 범위와 changed Python file을 type-check한다.
 - 명시적 `uv lock --check`는 `.python-version`, `pyproject.toml`, `uv.lock` 변경에 실행한다. Wheel 빌드는 해당 입력과 패키지 소스·리소스, root README·license 변경에 실행한다. 테스트나 CI script만 변경하면 두 검사를 선택하지 않으며 필요한 검증 환경의 `uv sync --locked`는 유지한다.
 - JSON/JSONC와 TOML은 각각 Biome과 Tombi로 검증한다. 필요한 검증에 앞서 mise 잠금 파일에서 도구를 복원한다. mise 설정과 잠금 파일, OpenSpec 의존성 잠금 그래프가 바뀌면 전체 active OpenSpec strict 검증도 실행한다.
@@ -88,7 +88,7 @@ Git에는 모든 `git pull`을 실행 전에 차단하는 `pre-pull` hook이 없
 
 ### Markdown Handling
 
-CI는 prospective change set에서 현재 존재하는 Markdown만 disposable workspace에서 `rumdl fmt`로 formatting한다. 자동 수정 가능한 차이는 병합을 막지 않고 log와 step summary에 diff를 남긴다. `docs/**`의 변경 Markdown만 formatting 후 `rumdl check`를 실행하며, 남은 lint 위반은 실패한다. 일반 Inbox artifact 등 `docs/**` 밖의 Markdown은 Markdown lint를 merge admission 조건으로 사용하지 않는다.
+CI는 prospective change set에서 현재 존재하는 Markdown만 disposable workspace에서 `rumdl fmt`로 formatting한다. 자동 수정 가능한 차이는 병합을 막지 않고 log와 step summary에 diff를 남긴다. `docs/**`의 변경 Markdown만 formatting 후 `rumdl check`를 실행하며, 남은 lint 위반은 실패한다. `docs/**` 밖의 Markdown에는 필수 lint 검사를 적용하지 않는다.
 
 CI는 formatting 결과를 branch에 write-back하지 않으며 별도의 post-merge Markdown autofix workflow도 두지 않는다. 로컬 runtime이 없는 기여자도 출력된 diff를 수정 근거로 사용할 수 있다.
 

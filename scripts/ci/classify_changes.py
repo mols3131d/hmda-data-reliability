@@ -105,7 +105,7 @@ def _select_execution_scope(path: str, scope: Scope, dependency_changed: bool) -
 def classify(paths: list[str]) -> Scope:
     scope = Scope()
     for path in paths:
-        if not path or path.startswith("inbox/"):
+        if not path:
             continue
         mise_root_changed = path in {"mise.toml", "mise.lock"}
         if mise_root_changed or path.startswith(".mise/locks/"):
@@ -169,11 +169,7 @@ def main() -> None:
         raise SystemExit(1)
     if args.markdown_paths:
         for path in paths:
-            if (
-                path.endswith(".md")
-                and not path.startswith("inbox/")
-                and Path(path).is_file()
-            ):
+            if path.endswith(".md") and Path(path).is_file():
                 print(path)
         return
     output = classify(paths).outputs()

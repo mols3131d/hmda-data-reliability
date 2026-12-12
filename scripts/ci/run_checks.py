@@ -46,7 +46,7 @@ def python() -> None:
         run(["uv", "run", "--no-sync", "ruff", "format", "--check", *files])
     type_check = ["uv", "run", "--no-sync", "ty", "check"]
     if os.environ.get("FULL_TYPE", "false") == "true":
-        run([*type_check, "--exclude", "inbox/**"])
+        run(type_check)
         return
     targets = [*environment_targets("TYPE_TARGETS"), *files]
     if targets:
@@ -156,10 +156,8 @@ def zizmor() -> None:
     )
     files = [
         f"./{path}"
-        for raw_path in tracked.split(b"\0")
-        if raw_path
-        and not (path := os.fsdecode(raw_path)).startswith("inbox/")
-        and any(fnmatchcase(path, pattern) for pattern in patterns)
+        for path in map(os.fsdecode, tracked.split(b"\0"))
+        if any(fnmatchcase(path, pattern) for pattern in patterns)
         and Path(path).is_file()
     ]
     if not files:

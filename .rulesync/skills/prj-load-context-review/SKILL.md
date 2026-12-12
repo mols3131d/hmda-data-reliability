@@ -16,7 +16,7 @@ Load only the repository context needed to start and consume a bounded independe
 - For implementation or test changes, use `prj-review-code` for review methodology and evidence criteria.
 - For a Pull Request or other Git/GitHub review surface, use `prj-vcs-git-github` for repository review policy, templates, and mutable GitHub state when material.
 - If Review findings must be routed into an OpenSpec `spec-driven-tdd` change, use `prj-spec-driven-tdd-rpi` after the findings are established; do not preload OpenSpec context for unrelated reviews.
-- If a durable inbox review artifact is requested, follow `inbox/AGENTS.md` and the review guideline. Review persistence remains with the caller or downstream workflow, not the reviewer subagents.
+- 검토 결과를 게시하도록 요청받은 경우에만 호출자가 관련 이슈나 PR에 남긴다. 검토자는 결과만 반환한다.
 
 Stop loading when the review target, contract, scope, and result consumer are sufficiently identified.
 
@@ -74,5 +74,5 @@ Report admitted material items with disposition, scope relation, affected surfac
 
 - This Skill selects review context, the top-level review entrypoint and caller-owned assessment policy; it does not own code-review methodology, severity policy, VCS lifecycle, OpenSpec planning, or review artifact format.
 - Do not turn a review request into implementation or modify the reviewed target.
-- Do not require OpenSpec, GitHub, or an inbox artifact when the actual review target does not need them.
+- Do not require OpenSpec or GitHub for an unrelated local review.
 - VS Code-specific subagent access control does not imply equivalent enforcement in other runtimes.

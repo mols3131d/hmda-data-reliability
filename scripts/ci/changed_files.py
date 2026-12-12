@@ -66,7 +66,7 @@ def collect_changed_files(
     return [
         path
         for path in changed_paths(base, head, patterns, cwd=cwd)
-        if not path.startswith("inbox/") and (root / path).is_file()
+        if (root / path).is_file()
     ]
 
 

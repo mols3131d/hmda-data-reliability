@@ -36,7 +36,7 @@ Pull Request는 branch의 변경을 검토하고 repository에 반영할지 결�
 - Agent의 작업 과정, 상세 reasoning, RPI 단계별 진행 기록과 시행착오
 - commit별 변경 내역
 - 판단에 필요한 추가 맥락 없이 GitHub UI나 CI가 이미 충분히 제공하는 정보
-- OpenSpec change, inbox artifact, GitHub Issue 또는 canonical document가 소유하는 요구사항과 acceptance criteria
+- OpenSpec change, GitHub Issue 또는 canonical document가 소유하는 요구사항과 acceptance criteria
 - 제한된 이슈 필드 값과 비공개 Project의 내부 정보
 
 검토에 필요한 명세와 근거는 해당 문장에서 연결한다. 작성 안내, 빈 섹션과 예시 문구는 제출 전에 지운다.
