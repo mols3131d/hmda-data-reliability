@@ -4,7 +4,7 @@
     "subagentStart": [
       {
         "type": "command",
-        "command": "uv run python scripts/log_agent_event.py",
+        "command": "uv run python scripts/log_agent_event.py SubagentStart",
         "timeoutSec": 5,
         "cwd": "."
       }
@@ -12,7 +12,7 @@
     "postToolUse": [
       {
         "type": "command",
-        "command": "uv run python scripts/log_agent_event.py",
+        "command": "uv run python scripts/log_agent_event.py PostToolUse",
         "timeoutSec": 5,
         "cwd": "."
       }
@@ -20,7 +20,7 @@
     "subagentStop": [
       {
         "type": "command",
-        "command": "uv run python scripts/log_agent_event.py",
+        "command": "uv run python scripts/log_agent_event.py SubagentStop",
         "timeoutSec": 5,
         "cwd": "."
       }
@@ -28,7 +28,7 @@
     "agentStop": [
       {
         "type": "command",
-        "command": "uv run python scripts/log_agent_event.py",
+        "command": "uv run python scripts/log_agent_event.py Stop",
         "timeoutSec": 5,
         "cwd": "."
       }

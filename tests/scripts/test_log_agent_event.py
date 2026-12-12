@@ -5,6 +5,9 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import shlex
+import subprocess
+import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -24,20 +27,88 @@ def load_logger_module() -> ModuleType:
     return module
 
 
-def test_rulesync_generates_one_copilot_hook_per_event() -> None:
+COPILOT_EVENTS = {
+    "postToolUse": "PostToolUse",
+    "agentStop": "Stop",
+    "subagentStart": "SubagentStart",
+    "subagentStop": "SubagentStop",
+}
+
+
+def test_copilot_registers_one_logger_per_event() -> None:
     hook_dir = REPOSITORY_ROOT / ".github" / "hooks"
     config = json.loads((hook_dir / "copilot-hooks.json").read_text(encoding="utf-8"))
     assert config["version"] == 1
-    command = {
-        "type": "command",
-        "command": "uv run python scripts/log_agent_event.py",
-        "cwd": ".",
-        "timeoutSec": 5,
-    }
     assert config["hooks"] == {
-        event: [command]
-        for event in ("postToolUse", "agentStop", "subagentStart", "subagentStop")
+        event: [
+            {
+                "type": "command",
+                "command": f"uv run python scripts/log_agent_event.py {name}",
+                "cwd": ".",
+                "timeoutSec": 5,
+            }
+        ]
+        for event, name in COPILOT_EVENTS.items()
     }
+    for other in hook_dir.glob("*.json"):
+        if other.name != "copilot-hooks.json":
+            assert "log_agent_event.py" not in other.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(("key", "name"), COPILOT_EVENTS.items())
+def test_generated_hook_logs_copilot_and_local_payloads(
+    key: str, name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = REPOSITORY_ROOT / ".github" / "hooks" / "copilot-hooks.json"
+    (hook,) = json.loads(config.read_text(encoding="utf-8"))["hooks"][key]
+    _, _, _, script, event = shlex.split(hook["command"])
+    monkeypatch.setenv("HMDA_RELIABILITY_ARTIFACTS_DIR", str(tmp_path))
+    for payload in (
+        {"sessionId": "shared", "toolArgs": "private", "response": "private"},
+        {"session_id": "local", "hook_event_name": name, "tool_input": "private"},
+    ):
+        subprocess.run(
+            [sys.executable, script, event],
+            cwd=REPOSITORY_ROOT,
+            input=json.dumps(payload),
+            text=True,
+            check=True,
+            timeout=hook["timeoutSec"],
+        )
+    log = (tmp_path / "agent-events.jsonl").read_text(encoding="utf-8")
+    assert "private" not in log
+    records = [json.loads(line) for line in log.splitlines()]
+    assert [(row["event"], row["session_id"]) for row in records] == [
+        (name, "shared"),
+        (name, "local"),
+    ]
+
+
+def test_copilot_metadata_is_allowlisted_and_mismatched_events_are_dropped() -> None:
+    module = load_logger_module()
+    payload = {
+        "sessionId": "s1",
+        "timestamp": 1234,
+        "agentId": "agent-1",
+        "agentName": "test",
+        "agentDisplayName": {"private": True},
+        "stopReason": "end_turn",
+        "transcriptPath": "private",
+        "response": "private",
+    }
+    assert module.event_from(payload, "SubagentStop") == {
+        "timestamp": 1234,
+        "event": "SubagentStop",
+        "status": "completed",
+        "session_id": "s1",
+        "agent_id": "agent-1",
+        "agent_name": "test",
+        "stop_reason": "end_turn",
+    }
+    assert (
+        module.event_from(payload | {"hook_event_name": "Stop"}, "SubagentStop") is None
+    )
+    assert module.event_from({}, "SubagentStop") is None
 
 
 def test_env_example_defines_common_artifact_root() -> None:

@@ -312,4 +312,8 @@ def test_workflow_change_targets_classifier_test() -> None:
 def test_agent_sources_and_outputs_select_rulesync_even_on_deletion(
     path: str, expected: bool
 ) -> None:
-    assert run_classifier([path])["rulesync"] == str(expected).lower()
+    result = run_classifier([path])
+    assert result["rulesync"] == str(expected).lower()
+    if path in {".rulesync/hooks.jsonc", ".github/hooks/copilot-hooks.json"}:
+        assert result["tests"] == "true"
+        assert result["targets"] == "tests/scripts/test_log_agent_event.py"

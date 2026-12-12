@@ -55,9 +55,11 @@ jobs:
         if: steps.scope.outputs.rulesync == 'true'
         run: |
           rulesync doctor --strict
-          rulesync generate
-          rulesync generate --check
-          changes=$(git status --porcelain --untracked-files=all -- AGENTS.md '*/AGENTS.md' .github)
+          output=$(mktemp -d)
+          rulesync generate --output-roots "$output"
+          rulesync generate --output-roots "$output" --check
+          changes=$(git --work-tree="$output" status --porcelain --untracked-files=all -- \
+            AGENTS.md '*/AGENTS.md' .github/copilot-instructions.md .github/instructions .github/hooks)
           if [ -n "$changes" ]; then
             printf 'Regenerate and commit the Rulesync outputs:\n%s\n' "$changes"
             exit 1

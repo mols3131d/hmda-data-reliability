@@ -33,17 +33,18 @@ EVENT_STATUS = {
     "SubagentStart": "started",
     "SubagentStop": "completed",
 }
-EVENT_FIELDS = (
-    "session_id",
-    "tool_name",
-    "tool_use_id",
-    "agent_id",
-    "agent_type",
-    "agent_name",
-    "agent_display_name",
-    "stop_reason",
-    "stop_hook_active",
-)
+# Local VS Code field names are also the ledger keys. Copilot uses aliases.
+EVENT_FIELDS = {
+    "session_id": "sessionId",
+    "tool_name": "toolName",
+    "tool_use_id": "toolUseId",
+    "agent_id": "agentId",
+    "agent_type": "agentType",
+    "agent_name": "agentName",
+    "agent_display_name": "agentDisplayName",
+    "stop_reason": "stopReason",
+    "stop_hook_active": "stopHookActive",
+}
 
 
 def load_local_environment() -> None:
@@ -83,21 +84,20 @@ def scalar_value(payload: dict[str, Any], key: str) -> Scalar | None:
     return None
 
 
-def event_from(payload: dict[str, Any]) -> dict[str, Scalar] | None:
-    """Transform and sanitize a raw hook payload into a ledger event.
-
-    Validates that `hook_event_name` is one of the recognized lifecycle events.
-    Applies current UTC timestamp if omitted, maps status, and retains only
-    allow-listed scalar fields.
-
-    Args:
-        payload: Decoded JSON dictionary received from the hook invocation.
-
-    Returns:
-        A sanitized dictionary mapping field names to scalar values, or None
-        if the event name is missing or unsupported.
-    """
-    event_name = scalar_value(payload, "hook_event_name")
+def event_from(
+    payload: dict[str, Any], hook: str | None = None
+) -> dict[str, Scalar] | None:
+    """Keep only approved metadata for the configured lifecycle event."""
+    # Copilot omits the event name. The per-event hook supplies it explicitly.
+    if "hook_event_name" in payload:
+        event_name = scalar_value(payload, "hook_event_name")
+        if hook is not None and event_name != hook:
+            return None
+    else:
+        session = payload.get("sessionId")
+        if not isinstance(session, str) or not session:
+            return None
+        event_name = hook
     if not isinstance(event_name, str) or event_name not in EVENT_STATUS:
         return None
 
@@ -107,21 +107,21 @@ def event_from(payload: dict[str, Any]) -> dict[str, Scalar] | None:
         "event": event_name,
         "status": EVENT_STATUS[event_name],
     }
-    for key in EVENT_FIELDS:
-        value = scalar_value(payload, key)
+    for key, alias in EVENT_FIELDS.items():
+        value = scalar_value(payload, key if key in payload else alias)
         if value is not None:
             event[key] = value
     return event
 
 
-def main() -> None:
+def main(hook: str | None = None) -> None:
     """Read hook payload from stdin, format event, and append to JSONL ledger."""
     try:
         load_local_environment()
         payload = json.load(sys.stdin)
         if not isinstance(payload, dict):
             return
-        event = event_from(payload)
+        event = event_from(payload, hook)
         if event is None:
             return
         log_path = artifact_log_path()
@@ -133,4 +133,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) == 2 else None)

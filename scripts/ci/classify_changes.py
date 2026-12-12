@@ -78,6 +78,8 @@ def _select_execution_scope(path: str, scope: Scope, dependency_changed: bool) -
         scope.lefthook = True
     elif dependency_changed or matches(path, "dbt/*.sql", "dbt/*.yml", "dbt/*.yaml"):
         scope.require_full_test_and_type()
+    elif matches(path, ".rulesync/hooks.jsonc", ".github/hooks/*.json"):
+        scope.add_focused_test("tests/scripts/test_log_agent_event.py")
     elif matches(path, ".github/workflows/*", f"{CI_SOURCE_ROOT}/*"):
         scope.add_focused_test(CI_TEST_ROOT)
         if path.endswith(".py"):
