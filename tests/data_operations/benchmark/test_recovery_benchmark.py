@@ -36,7 +36,13 @@ from hmda_reliability.reliability import (
     RecoveryProposal,
     execute_approved_backfill,
 )
-from tests.data_operations.benchmark.rounds import benchmark_rejection, record_workload
+from tests.data_operations.benchmark.rounds import (
+    MEASURED_ROUNDS,
+    WARMUP_ROUNDS,
+    benchmark_rejection,
+    record_workload,
+    run_rounds,
+)
 from tests.data_operations.benchmark.workload import (
     PreparedWorkload,
     build_synthetic_workload,
@@ -47,8 +53,6 @@ from tests.data_operations.benchmark.workload import (
 pytestmark = [pytest.mark.integration, pytest.mark.benchmark]
 
 _OBSERVED_AT = datetime(2026, 1, 1, tzinfo=UTC)
-_WARMUP_ROUNDS = 1
-_MEASURED_ROUNDS = 5
 _CONTROLLED_HOLD_SECONDS = 0.050
 _BARRIER_TIMEOUT_SECONDS = 5
 
@@ -285,18 +289,10 @@ def test_benchmark_approved_backfill_w0(
             finally:
                 round_resources.close()
 
-        benchmark.pedantic(
-            target,
-            setup=setup,
-            teardown=teardown,
-            rounds=_MEASURED_ROUNDS,
-            warmup_rounds=_WARMUP_ROUNDS,
-        )
-        if benchmark.disabled:
-            teardown()
-        elif contended:
+        run_rounds(benchmark, target, setup=setup, teardown=teardown)
+        if not benchmark.disabled and contended:
             benchmark.extra_info["observed_lock_wait_seconds_by_round"] = waits[
-                _WARMUP_ROUNDS : _WARMUP_ROUNDS + _MEASURED_ROUNDS
+                WARMUP_ROUNDS : WARMUP_ROUNDS + MEASURED_ROUNDS
             ]
 
 

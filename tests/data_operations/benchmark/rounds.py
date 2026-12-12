@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from shutil import rmtree
 from tempfile import TemporaryDirectory, mkdtemp
+from typing import Protocol
 
 from pytest_benchmark.fixture import BenchmarkFixture
 
@@ -18,6 +19,40 @@ from tests.data_operations.benchmark.workload import (
 )
 
 _OBSERVED_AT = datetime(2026, 1, 1, tzinfo=UTC)
+WARMUP_ROUNDS = 1
+MEASURED_ROUNDS = 5
+
+
+class _Pedantic(Protocol):
+    def __call__(
+        self,
+        target: Callable[[], None],
+        *,
+        setup: Callable[[], None],
+        teardown: Callable[[], None],
+        rounds: int,
+        warmup_rounds: int,
+    ) -> None: ...
+
+
+def run_rounds(
+    benchmark: BenchmarkFixture,
+    target: Callable[[], None],
+    *,
+    setup: Callable[[], None],
+    teardown: Callable[[], None],
+) -> None:
+    measure: _Pedantic = benchmark.pedantic
+    measure(
+        target,
+        setup=setup,
+        teardown=teardown,
+        rounds=MEASURED_ROUNDS,
+        warmup_rounds=WARMUP_ROUNDS,
+    )
+    if benchmark.disabled:
+        # pytest-benchmark omits teardown in disabled mode.
+        teardown()
 
 
 def record_workload(
@@ -90,12 +125,7 @@ def benchmark_loaded_bronze[Result](
             finally:
                 rmtree(request.database_path.parent)
 
-        benchmark.pedantic(
-            target, setup=setup, teardown=teardown, rounds=5, warmup_rounds=1
-        )
-        if benchmark.disabled:
-            # pytest-benchmark omits teardown in disabled mode.
-            teardown()
+        run_rounds(benchmark, target, setup=setup, teardown=teardown)
 
 
 def benchmark_rejection[Error: Exception](
@@ -129,8 +159,4 @@ def benchmark_rejection[Error: Exception](
             verify(failure)
             rmtree(directory)
 
-        benchmark.pedantic(
-            target, setup=setup, teardown=teardown, rounds=5, warmup_rounds=1
-        )
-        if benchmark.disabled:
-            teardown()
+        run_rounds(benchmark, target, setup=setup, teardown=teardown)

@@ -149,33 +149,43 @@ W0는 고정 seed 17로 생성한 2025년 HMDA 합성 Parquet 50,000행을 사�
 
 ```bash
 uv run --locked pytest -m benchmark -n 0 tests/data_operations/benchmark --benchmark-disable
-mkdir -p artifacts/benchmarks
-uv run --locked pytest -m benchmark -n 0 tests/data_operations/benchmark \
-  --benchmark-json="artifacts/benchmarks/$(git rev-parse --short HEAD).json"
+uv run --locked python -m tests.data_operations.benchmark.measure \
+  "artifacts/benchmarks/$(git rev-parse --short HEAD)-$(date +%s)" --repeat 3
 ```
 
-첫 명령은 workload마다 실제 API와 정답 검증을 한 번 실행하는 smoke 검사다. 두 번째 명령은 workload마다 워밍업 1회와 측정 5회를 실행한다. 시작 전 시스템 캐시를 비우지 않는다.
+첫 명령은 시나리오마다 실제 API와 정답 검증을 한 번 실행하는 smoke 검사다. 두 번째 명령은 Linux에서 시나리오별로 새 pytest 프로세스를 3회씩 직렬 실행한다. 각 프로세스에서 워밍업 1회와 측정 5회를 수행한다. 시작 전 시스템 캐시를 비우지 않는다. 일부만 실행하려면 `--scenario quality-gate-blocked --scenario rejected-backfill`처럼 지정한다. 일반 검사와 CI에서는 성능 측정을 실행하지 않는다.
 
 | Workload                       | 라운드 시작 상태                                                      | 측정 범위                                                                                           |
 | ------------------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | 신규 적재 / 같은 파티션 교체   | 빈 DuckDB 경로 / 같은 W0 파티션을 적재한 DuckDB                       | `load_raw_data` 전체                                                                                |
 | 파티션 프로파일                | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료                          | 읽기 전용 연결 열기·닫기와 `create_profile_snapshot`                                                |
 | 품질 게이트                    | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료                          | 전체 Bronze 파티션을 검사하는 `evaluate_quality_gate` 정상 경로                                     |
+| 품질 차단                      | 매번 새 DuckDB에 W0 적재·검증 후 모든 `loan_amount`를 NULL로 변경     | `evaluate_quality_gate` 호출부터 `QualityGateError` 포착까지                                        |
 | dbt build                      | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료                          | `run_dbt_build`의 lock, dbt 서브프로세스 기동·파싱·모델 실행·테스트, candidate artifact 생성과 검증 |
 | 승인된 파티션 백필             | 매번 새 DuckDB에 첫 행의 `loan_amount`가 1,000 큰 합성 W0 변형을 적재 | `execute_approved_backfill`의 승인 확인, lock, 후보 스테이징, 파티션 교체와 프로파일 재검증         |
 | 승인된 파티션 백필과 lock 대기 | 같은 초기 상태에서 별도 스레드가 대상 DB의 mutation lock을 보유       | 같은 백필 API 전체와 제어된 lock 대기                                                               |
+| 백필 승인 거절                 | 매번 새 DuckDB에 같은 변형을 적재하고 원본 W0 후보와 거절 기록을 구성 | `execute_approved_backfill` 호출부터 `ApprovalGateError` 포착까지                                   |
 
-Parquet 생성, DB 초기화, 결과 검증과 임시 파일 삭제는 측정 밖에서 수행한다. 프로파일과 품질 게이트는 고정 관측 시각을 사용하고 종료 시 Bronze 집계와 content identity를 확인한다. 프로파일 오라클은 임시 DB에 컬럼을 추가해 스키마 해시가 바뀌는지 확인한다. 게이트 오라클은 별도의 미측정 호출에서 같은 임시 DB의 `loan_amount`를 NULL로 바꿔 `null_spike(loan_amount)` 차단도 확인한다.
+Parquet 생성, DB 초기화, 실패 조건 준비, 결과 검증과 임시 파일 삭제는 시간 측정에서 제외한다. 프로파일과 품질 게이트는 고정 관측 시각을 사용하고 종료 시 Bronze 집계와 content identity를 확인한다. 프로파일 오라클은 임시 DB에 컬럼을 추가해 스키마 해시가 바뀌는지 확인한다. 정상 게이트 오라클은 별도의 미측정 호출에서 같은 임시 DB의 `loan_amount`를 NULL로 바꿔 `null_spike(loan_amount)` 차단도 확인한다.
 
 dbt 프로젝트·프로필 사본과 로그는 테스트별 임시 디렉터리를 사용한다. 각 라운드에 새 candidate target을 만들며 partial parse와 current projection 승격은 끈다. 매 라운드 종료 시 모델과 dbt 테스트의 상태, candidate artifact 쌍, staging 집계와 mart 그룹별 지표를 검증한다. Mart 기대값은 W0 Parquet에서 Python으로 계산한다. 라운드별 DB와 candidate, 테스트별 프로젝트 사본과 로그는 측정 밖에서 삭제한다.
 
-백필은 합성 승인과 원본 W0 Parquet을 사용한다. 별도로 적재하고 집계를 검증한 원본 W0 DB의 content identity를 기대값으로 삼는다. 라운드 준비에서 변형 W0 적재와 승인을 구성하고, 실행 후 새 읽기 전용 연결에서 identity와 전체 행 수를 확인한다. 반환 결과의 승인·사건 식별자, 복구 전후 identity와 교체 상태를 확인한다. 반환된 프로파일의 자산, 파티션, 관측 시각, 행 수와 `loan_amount`·`income`의 NULL 비율도 W0 기대값에 대조한다.
+승인된 백필은 합성 승인과 원본 W0 Parquet을 사용한다. 별도로 적재하고 집계를 검증한 원본 W0 DB의 content identity를 기대값으로 삼는다. 라운드 준비에서 변형 W0 적재와 승인을 구성하고, 실행 후 새 읽기 전용 연결에서 identity와 전체 행 수를 확인한다. 반환 결과의 승인·사건 식별자, 복구 전후 identity와 교체 상태를 확인한다. 반환된 프로파일의 자산, 파티션, 관측 시각, 행 수와 `loan_amount`·`income`의 NULL 비율도 W0 기대값에 대조한다.
 
-두 백필 시나리오는 같은 Parquet 파일 쌍을 사용한다. Bronze identity는 원천 파일 경로를 포함하므로 임시 디렉터리 위치에 따라 달라진다. JSON에 기록된 Parquet SHA-256으로 실행 간 입력 파일을 비교할 수 있다.
+실패 경로는 해당 예외가 발생해야 하며 다른 예외나 정상 반환은 실패로 처리한다. 품질 차단은 2025년의 `null_spike(loan_amount)` 하나만 보고해야 한다. 변경 직후와 차단 후 모두 전체 50,000행에서 `loan_amount`는 전부 NULL이고 `income`에는 NULL이 없으며 파티션 identity가 같아야 한다. 백필 거절은 같은 승인 ID와 `status=rejected`를 확인하고 변형 W0의 집계·identity가 보존됐는지 검사한다. 두 경로 모두 실행 후 새 읽기 전용 연결을 사용한다.
+
+세 백필 시나리오는 같은 Parquet 파일 쌍을 사용한다. Bronze identity는 원천 파일 경로를 포함하므로 임시 디렉터리 위치에 따라 달라진다. JSON에 기록된 Parquet SHA-256으로 실행 간 입력 파일을 비교할 수 있다.
 
 Lock 대기에서는 OS가 비차단 lock 시도를 거부한 뒤 보유 스레드에 50 ms의 지연을 준다. JSON의 `controlled_hold_seconds`는 주입한 지연이다. `observed_lock_wait_seconds_by_round`는 경합 확인 시점부터 blocking lock 획득까지 측정한 값으로, 주입 지연과 스레드 스케줄링 및 lock 해제 비용을 포함한다. 전체 API 시간에도 이 대기가 포함된다.
 
-백필 보고서는 API 실행 시간과 초당 실행 수를 기록한다. Peak RSS는 별도 프로세스 경계를 정의할 때 측정한다. 현재 관찰값으로 회귀 임계값을 설정하지 않는다.
+**RSS와 반복 결과**
+
+새 출력 디렉터리의 `<scenario>-<번호>.json`에는 라운드별 초 단위 원자료(`stats.data`), 처리량(`stats.ops`, 초당 API 실행 수), 환경과 입력 조건이 남는다. 성공한 프로세스별로 저장하므로 중단 후에도 완료된 결과는 보존된다. `extra_info`의 `worker_pid`로 실행을 구분한다.
+
+- `worker_peak_rss_kib`는 Linux `getrusage(RUSAGE_SELF).ru_maxrss`다. pytest 시작부터 테스트 본문의 마지막 검증까지 인터프리터, import, 입력 생성, DB 준비, 워밍업, 검증과 정리 비용을 포함한다. 보고서 생성은 제외한다.
+- `children_peak_rss_kib`는 같은 시점의 `RUSAGE_CHILDREN`이다. 종료를 기다린 자식 중 가장 큰 단일 프로세스의 최대 RSS로 dbt 실행과 다른 보조 프로세스가 포함될 수 있다. 두 값의 단위는 KiB다. 서로 다른 시점의 최대값이므로 합산하면 동시 메모리 사용량을 알 수 없다.
+
+`summary.json`은 각 프로세스의 시간 중앙값과 두 RSS 각각에 대해 반복 간 중앙값·최솟값·최댓값·표본 표준편차(1회면 `null`)를 기록한다. 변경 전후 같은 호스트·의존성·입력·캐시 조건에서 순서를 번갈아 실행하고 리비전별 원자료와 부하 기록을 보존한다. 시나리오별 시간 또는 RSS의 변경 후 중앙값이 변경 전 반복 최댓값을 넘으면 순서를 뒤집어 재측정한다. 반복 범위가 겹치거나 호스트 부하가 달라지면 판정을 보류한다. 이 기준은 추가 조사에만 사용한다.
 
 ### Rerun And Debug
 
