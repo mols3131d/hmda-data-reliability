@@ -2,16 +2,13 @@ glob_matcher: doublestar
 
 pre-commit:
   commands:
-    json-fix:
+    biome-fix:
       glob:
         - "**/*.json"
         - "**/*.jsonc"
+        - "**/*.md"
       exclude: ".mise/locks/**"
-      run: uv run --no-sync python scripts/biome.py format --write {staged_files}
-      stage_fixed: true
-    markdown-fix:
-      glob: "**/*.md"
-      run: uv run --no-sync python scripts/dev_tool.py rumdl fmt {staged_files}
+      run: uv run --no-sync python scripts/biome.py format --write --no-errors-on-unmatched -- {staged_files}
       stage_fixed: true
     python-fix:
       glob: "**/*.py"

@@ -14,14 +14,14 @@ tags:
 
 ## Where to Record Work
 
-| 정보 | 기록 위치 | 기준 |
-| --- | --- | --- |
-| 문제, 범위, 완료 조건 | Issue 본문 | [목적별 양식](../../../.github/templates/README.md#issue-forms)을 고르고 제목에 검색할 기능명과 증상을 쓴다. |
-| 작업 종류와 주제 | Type, Labels | 종류는 `Bug`, `Feature`, `Task` 중 하나로 지정한다. 이슈와 PR을 함께 찾을 주제는 [라벨](../../../.github/templates/README.md#labels)로 연결한다. |
-| 작업 분해와 선행 조건 | Sub-issues, Blocked by | 하위 작업과 실행 순서를 구분한다. 같은 상위 이슈에 속해도 병렬로 진행할 수 있다. |
-| 우선순위, 작업량, 일정 | Issue Fields | 이슈의 `Priority`, `Effort`, `Start date`, `Target date`를 사용한다. |
-| 진행 단계 | Project의 `Status` | 진행 상황이 달라지면 보드에서 갱신한다. 이슈의 열림·닫힘과 구분한다. |
-| 변경 이유와 검증 근거 | [Pull Request](pull-request.md#description) | 관련 이슈, 실제 확인한 결과와 남은 위험을 연결한다. |
+| 정보                   | 기록 위치                                   | 기준                                                                                                                                             |
+| ---------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 문제, 범위, 완료 조건  | Issue 본문                                  | [목적별 양식](../../../.github/templates/README.md#issue-forms)을 고르고 제목에 검색할 기능명과 증상을 쓴다.                                     |
+| 작업 종류와 주제       | Type, Labels                                | 종류는 `Bug`, `Feature`, `Task` 중 하나로 지정한다. 이슈와 PR을 함께 찾을 주제는 [라벨](../../../.github/templates/README.md#labels)로 연결한다. |
+| 작업 분해와 선행 조건  | Sub-issues, Blocked by                      | 하위 작업과 실행 순서를 구분한다. 같은 상위 이슈에 속해도 병렬로 진행할 수 있다.                                                                 |
+| 우선순위, 작업량, 일정 | Issue Fields                                | 이슈의 `Priority`, `Effort`, `Start date`, `Target date`를 사용한다.                                                                             |
+| 진행 단계              | Project의 `Status`                          | 진행 상황이 달라지면 보드에서 갱신한다. 이슈의 열림·닫힘과 구분한다.                                                                             |
+| 변경 이유와 검증 근거  | [Pull Request](pull-request.md#description) | 관련 이슈, 실제 확인한 결과와 남은 위험을 연결한다.                                                                                              |
 
 장기 계약은 [OpenSpec](../../../openspec/specs/), 아키텍처와 정책은 [문서](../../)에 반영한다. 이슈와 PR에는 해당 결정을 뒷받침하는 근거와 링크를 남긴다.
 
@@ -29,12 +29,12 @@ tags:
 
 접수 후 Type과 Project 등록 여부를 확인한다. [이슈 필드](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/adding-and-managing-issue-fields)는 이슈 사이드바, Project 표 또는 API에서 지정한다. 이슈 양식의 입력란이나 본문 YAML로 값을 관리하지 않는다.
 
-| Priority | 판단 기준 |
-| --- | --- |
-| Urgent | 데이터 손실, 잘못된 복구, 핵심 경로 마비 등 즉시 대응할 위험이 있다. |
-| High | 중요한 결함을 해결하거나 여러 작업의 선행 조건을 해소한다. |
-| Medium | 계획된 일반 작업이다. |
-| Low | 다른 작업을 막지 않으며 시기를 유연하게 정할 수 있다. |
+| Priority | 판단 기준                                                            |
+| -------- | -------------------------------------------------------------------- |
+| Urgent   | 데이터 손실, 잘못된 복구, 핵심 경로 마비 등 즉시 대응할 위험이 있다. |
+| High     | 중요한 결함을 해결하거나 여러 작업의 선행 조건을 해소한다.           |
+| Medium   | 계획된 일반 작업이다.                                                |
+| Low      | 다른 작업을 막지 않으며 시기를 유연하게 정할 수 있다.                |
 
 **Effort**는 구현과 검증을 합친 상대적 작업량이다. 국소 수정은 `Low`, 한 컴포넌트 안에서 통합 검증까지 필요하면 `Medium`, 여러 계약이나 복구 경로를 함께 검증하면 `High`로 본다. 예를 들어 작은 검증 오류가 전체 적재를 막으면 우선순위는 높고 작업량은 작을 수 있다.
 

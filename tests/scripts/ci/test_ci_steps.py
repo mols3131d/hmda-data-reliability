@@ -258,7 +258,9 @@ def test_changed_files_preserves_git_paths(repo: Path) -> None:
     ]
 
 
-def test_markdown_lints_only_changed_docs(repo: Path, tool_env: dict[str, str]) -> None:
+def test_markdown_formats_changed_files_and_rechecks_only_docs(
+    repo: Path, tool_env: dict[str, str]
+) -> None:
     commit_change(repo, {"docs/untouched.md": "# Keep\n", "deleted.md": "# Delete\n"})
     commit_change(
         repo,
@@ -273,8 +275,16 @@ def test_markdown_lints_only_changed_docs(repo: Path, tool_env: dict[str, str]) 
 
     assert proc.returncode == 0, proc.stderr
     assert tool_calls(tool_env) == [
-        ["rumdl", "fmt", "docs/changed.md", "inbox/note with spaces.md"],
-        ["rumdl", "check", "docs/changed.md"],
+        [
+            "biome",
+            "format",
+            "--write",
+            "--no-errors-on-unmatched",
+            "--",
+            "docs/changed.md",
+            "inbox/note with spaces.md",
+        ],
+        ["biome", "check", "--no-errors-on-unmatched", "--", "docs/changed.md"],
     ]
 
 
@@ -303,7 +313,7 @@ def test_formatting_diff_is_nonblocking_and_reported(
     assert "+Formatted" in Path(tool_env["GITHUB_STEP_SUMMARY"]).read_text()
 
 
-@pytest.mark.parametrize("command", ["rumdl fmt", "rumdl check"])
+@pytest.mark.parametrize("command", ["biome format", "biome check"])
 def test_markdown_required_command_failure_propagates(
     repo: Path, tool_env: dict[str, str], command: str
 ) -> None:

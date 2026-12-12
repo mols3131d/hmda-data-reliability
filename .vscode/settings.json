@@ -1,6 +1,6 @@
 {
   "[markdown]": {
-    "editor.defaultFormatter": "rvben.rumdl"
+    "editor.defaultFormatter": "biomejs.biome"
   },
   "chat.instructionsFilesLocations": {
     ".github/instructions": true

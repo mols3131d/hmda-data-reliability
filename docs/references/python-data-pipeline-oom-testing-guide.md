@@ -16,11 +16,11 @@ tags:
 
 **대표 workload가 정해진 process memory budget 안에서 정확한 결과를 만드는지 검증한다.** DuckDB, Polars 기반 로컬 data pipeline을 대상으로 별도 process에 실제 hard limit을 적용한다.
 
-| Item | Scope |
-| --- | --- |
-| Target | DuckDB·Polars 기반 로컬 data pipeline |
+| Item              | Scope                                    |
+| ----------------- | ---------------------------------------- |
+| Target            | DuckDB·Polars 기반 로컬 data pipeline    |
 | Resource boundary | 별도 process 또는 container의 hard limit |
-| Pass condition | 정상 종료와 결과 정확성을 모두 충족 |
+| Pass condition    | 정상 종료와 결과 정확성을 모두 충족      |
 
 > [!WARNING]
 > **통과 결과는 지정한 fixture, pipeline, resource 설정과 환경에만 적용된다.** 모든 입력에서 OOM이 발생하지 않는다는 보장이 아니다.
@@ -43,11 +43,11 @@ tags:
 
 ## 2. 테스트 계층
 
-| 계층 | 목적 | 실행 시점 |
-| --- | --- | --- |
-| Correctness | 작은 데이터로 결과 로직 검증 | 모든 변경 |
-| Memory budget | 대표 데이터로 메모리 예산 검증 | pipeline 변경·CI |
-| Stress | skew·고 cardinality 등 최악 조건 탐색 | 수동·정기 실행 |
+| 계층          | 목적                                  | 실행 시점        |
+| ------------- | ------------------------------------- | ---------------- |
+| Correctness   | 작은 데이터로 결과 로직 검증          | 모든 변경        |
+| Memory budget | 대표 데이터로 메모리 예산 검증        | pipeline 변경·CI |
+| Stress        | skew·고 cardinality 등 최악 조건 탐색 | 수동·정기 실행   |
 
 ### Correctness test
 
@@ -112,14 +112,14 @@ process가 종료 코드 0으로 끝났어도 결과가 잘못되면 실패다.
 
 예시:
 
-| 항목 | 시작값 |
-| --- | ---: |
-| Process hard limit | 3 GiB |
+| 항목                  |      시작값 |
+| --------------------- | ----------: |
+| Process hard limit    |       3 GiB |
 | DuckDB `memory_limit` | 1.5~1.8 GiB |
-| DuckDB `threads` | 1~2 |
-| `POLARS_MAX_THREADS` | 1~2 |
-| Swap | 0 |
-| Timeout | 15분 |
+| DuckDB `threads`      |         1~2 |
+| `POLARS_MAX_THREADS`  |         1~2 |
+| Swap                  |           0 |
+| Timeout               |        15분 |
 
 DuckDB 내부 예산은 process hard limit보다 충분히 낮게 둔다. 남은 공간은 Python, Arrow, Polars와 native overhead가 사용한다.
 
@@ -129,16 +129,16 @@ DuckDB 내부 예산은 process hard limit보다 충분히 낮게 둔다. 남은
 
 row 수만 실제와 비슷하게 만드는 것으로는 부족하다.
 
-| 특성 | 확인할 내용 |
-| --- | --- |
-| Schema | column 수, dtype, nested type |
-| Row 폭 | 문자열과 binary 평균·최대 길이 |
-| Null | column별 null 비율 |
+| 특성        | 확인할 내용                        |
+| ----------- | ---------------------------------- |
+| Schema      | column 수, dtype, nested type      |
+| Row 폭      | 문자열과 binary 평균·최대 길이     |
+| Null        | column별 null 비율                 |
 | Cardinality | join key와 group key의 distinct 수 |
-| Skew | 특정 key에 row가 몰리는 정도 |
-| Files | 파일 수와 평균 파일 크기 |
-| Partition | partition 수와 불균형 |
-| Operations | 실제 join·sort·group·window 조합 |
+| Skew        | 특정 key에 row가 몰리는 정도       |
+| Files       | 파일 수와 평균 파일 크기           |
+| Partition   | partition 수와 불균형              |
+| Operations  | 실제 join·sort·group·window 조합   |
 
 대표 fixture는 deterministic하게 생성하고 seed와 생성 설정을 저장한다.
 
@@ -234,14 +234,14 @@ systemd-run --user --wait --pipe --collect \
 
 각 장치의 역할:
 
-| 장치 | 역할 |
-| --- | --- |
-| `MemoryMax=3G` | process tree 전체 hard limit |
-| `MemorySwapMax=0` | swap으로 memory pressure를 숨기지 않음 |
-| `/usr/bin/time -v` | peak RSS와 실행 시간 관측 |
-| `timeout 15m` | 비정상 장기 실행 차단 |
-| `POLARS_VERBOSE=1` | streaming fallback 진단 |
-| `pytest -m memory` | memory test만 선택 |
+| 장치               | 역할                                   |
+| ------------------ | -------------------------------------- |
+| `MemoryMax=3G`     | process tree 전체 hard limit           |
+| `MemorySwapMax=0`  | swap으로 memory pressure를 숨기지 않음 |
+| `/usr/bin/time -v` | peak RSS와 실행 시간 관측              |
+| `timeout 15m`      | 비정상 장기 실행 차단                  |
+| `POLARS_VERBOSE=1` | streaming fallback 진단                |
+| `pytest -m memory` | memory test만 선택                     |
 
 > [!IMPORTANT]
 > **`/usr/bin/time -v`는 memory를 측정할 뿐 제한하지 않는다.** Memory-budget test에는 systemd, container runtime 등 실제 hard limit이 필요하다.
@@ -301,12 +301,12 @@ container swap limit = memory limit
 
 권장 판정:
 
-| Peak 사용률 | 판정 |
-| ---: | --- |
-| 75% 이하 | 양호 |
-| 75~85% | 관찰 |
-| 85% 초과 | 개선 필요 |
-| limit 초과 | 실패 |
+| Peak 사용률 | 판정      |
+| ----------: | --------- |
+|    75% 이하 | 양호      |
+|      75~85% | 관찰      |
+|    85% 초과 | 개선 필요 |
+|  limit 초과 | 실패      |
 
 이 비율은 프로젝트 정책이며 보편적인 성능 기준은 아니다.
 
@@ -345,13 +345,13 @@ WSL 환경과 권한 설정에 따라 kernel log 접근이 제한될 수 있다.
 
 ### 실행 정책
 
-| 변경 | Correctness | Memory budget | Stress |
-| --- | ---: | ---: | ---: |
-| 일반 로직 | 필수 | 선택 | 불필요 |
-| scan·join·group 변경 | 필수 | 필수 | 선택 |
-| dtype·schema 변경 | 필수 | 필수 | 선택 |
-| partition 전략 변경 | 필수 | 필수 | 권장 |
-| 성능 최적화 | 필수 | 필수 | 권장 |
+| 변경                 | Correctness | Memory budget | Stress |
+| -------------------- | ----------: | ------------: | -----: |
+| 일반 로직            |        필수 |          선택 | 불필요 |
+| scan·join·group 변경 |        필수 |          필수 |   선택 |
+| dtype·schema 변경    |        필수 |          필수 |   선택 |
+| partition 전략 변경  |        필수 |          필수 |   권장 |
+| 성능 최적화          |        필수 |          필수 |   권장 |
 
 Memory test는 일반 unit test와 다른 job으로 분리한다.
 

@@ -16,11 +16,7 @@ def markdown() -> None:
     files = collect_changed_files(patterns=("*.md",))
     if not files:
         return
-    print(
-        "Markdown formatting diagnostics (informational; docs lint runs separately):",
-        flush=True,
-    )
-    run(["rumdl", "fmt", *files])
+    run(["biome", "format", "--write", "--no-errors-on-unmatched", "--", *files])
     diff = run(["git", "diff", "--", *files], capture=True)
     if diff:
         print("Markdown formatting suggestions (non-blocking):", flush=True)
@@ -29,14 +25,14 @@ def markdown() -> None:
             with Path(summary).open("a", encoding="utf-8") as output:
                 output.write(
                     "### Markdown formatting suggestions\n\n"
-                    "CI applied safe formatting changes only in its "
+                    "CI applied formatting changes only in its "
                     "disposable workspace; "
                     "formatting-only drift does not fail this check.\n\n"
                     f"```diff\n{diff}```\n"
                 )
     docs = [path for path in files if path.startswith("docs/")]
     if docs:
-        run(["rumdl", "check", *docs])
+        run(["biome", "check", "--no-errors-on-unmatched", "--", *docs])
 
 
 def python() -> None:

@@ -23,14 +23,14 @@ tags:
 
 변경과 직접 관련된 가장 좁은 범위부터 실행한다. 통과하면 관련 package suite로 넓히고, shared fixture·import·설정을 바꿨거나 영향 범위가 불확실할 때 전체 suite를 실행한다.
 
-| Context | Command |
-| --- | --- |
-| 한 test | `uv run pytest tests/data_platform/test_sql.py::test_name` |
-| test module | `uv run pytest tests/data_platform/test_sql.py` |
-| domain directory | `uv run pytest tests/data_platform` |
-| 현재 suite 전체 | `uv run pytest` |
-| 이름으로 선택 | `uv run pytest -k "keyword"` |
-| marker로 선택 | `uv run pytest -m "unit and not memory and not stress and not benchmark"` |
+| Context          | Command                                                                   |
+| ---------------- | ------------------------------------------------------------------------- |
+| 한 test          | `uv run pytest tests/data_platform/test_sql.py::test_name`                |
+| test module      | `uv run pytest tests/data_platform/test_sql.py`                           |
+| domain directory | `uv run pytest tests/data_platform`                                       |
+| 현재 suite 전체  | `uv run pytest`                                                           |
+| 이름으로 선택    | `uv run pytest -k "keyword"`                                              |
+| marker로 선택    | `uv run pytest -m "unit and not memory and not stress and not benchmark"` |
 
 실패하면 먼저 원인을 조사한 뒤 같은 범위에서 다시 확인한다.
 
@@ -38,10 +38,10 @@ tags:
 
 `pyproject.toml`의 pytest `addopts`는 모든 일반 실행에 필요한 correctness와 safety 기본값만 제공한다.
 
-| Default | Meaning |
-| --- | --- |
-| `--timeout=60` | test 하나가 60초를 넘기면 실패시킨다. |
-| `--strict-markers` | 등록되지 않은 marker를 오류로 처리한다. |
+| Default                                            | Meaning                                                     |
+| -------------------------------------------------- | ----------------------------------------------------------- |
+| `--timeout=60`                                     | test 하나가 60초를 넘기면 실패시킨다.                       |
+| `--strict-markers`                                 | 등록되지 않은 marker를 오류로 처리한다.                     |
 | `-m 'not memory and not stress and not benchmark'` | 비용이 큰 resource/benchmark test를 기본 실행에서 제외한다. |
 
 병렬 실행과 report 생성은 전역 기본값이 아니다. 넓은 suite에서 실행 시간을 줄일 때 `-n auto`를 명시하고, HTML report가 실제 evidence로 필요할 때만 `--html`을 사용한다.
@@ -50,12 +50,12 @@ tags:
 
 Lefthook은 local Git hook을 실행할 수 있는 환경에서 빠른 feedback만 담당한다. Commit 전에는 staged file을 자동 수정하고, push 전에는 pushed Python의 정적 검사와 affected test, dbt test만 빠르게 확인한다. Hook을 사용할 수 없는 기여자에게 이를 병합 필수 검증의 유일한 실행 경로로 요구하지 않는다. `main` admission에서 CI가 소유하는 책임 경계는 [Admission Boundary](ci/admission.md)를 따른다.
 
-| Hook | Trigger | Action |
-| --- | --- | --- |
-| `pre-commit` | staged Markdown | changed file rumdl fix 후 자동 stage |
-| `pre-commit` | staged Python | changed file Ruff fix + format 후 자동 stage |
-| `pre-push` | pushed Python | 존재하는 changed file Ruff check + format check, testmon affected tests |
-| `pre-push` | pushed dbt SQL/YAML | `tests/dbt` |
+| Hook         | Trigger                      | Action                                                                  |
+| ------------ | ---------------------------- | ----------------------------------------------------------------------- |
+| `pre-commit` | staged Markdown, JSON, JSONC | Biome으로 포맷하고 다시 스테이징                                        |
+| `pre-commit` | staged Python                | changed file Ruff fix + format 후 자동 stage                            |
+| `pre-push`   | pushed Python                | 존재하는 changed file Ruff check + format check, testmon affected tests |
+| `pre-push`   | pushed dbt SQL/YAML          | `tests/dbt`                                                             |
 
 `pre-commit`과 `pre-push`에는 project-wide type check나 full unit suite를 넣지 않는다. Python 전용 도구는 준비된 `.venv`에서 `uv run --no-sync`로 실행하고, 그 밖의 도구는 잠긴 mise 설치를 사용한다. 삭제된 file은 fixer와 linter 대상에서 제외한다.
 
@@ -71,7 +71,7 @@ Git에는 모든 `git pull`을 실행 전에 차단하는 `pre-pull` hook이 없
 
 ### Change Routing
 
-- 변경된 Markdown은 현재 존재하는 파일만 포맷한다. `docs/**`에 속한 파일은 포맷 적용 후 필수 lint 검사도 수행한다.
+- 변경된 Markdown 중 현재 존재하는 파일을 Biome으로 포맷한다. `docs/**`에서는 포맷 적용 후 다시 검사한다.
 - Python, `.python-version`, `pyproject.toml`, `uv.lock` 변경은 locked environment를 준비하고 changed Python file의 Ruff check + format check를 실행한다. 소스·의존성·일반 script와 영향이 불명확한 Python 변경은 project-wide `ty check`를 선택하고, CI 및 test directory 변경은 선택한 계약 범위와 changed Python file을 type-check한다.
 - 명시적 `uv lock --check`는 `.python-version`, `pyproject.toml`, `uv.lock` 변경에 실행한다. Wheel 빌드는 해당 입력과 패키지 소스·리소스, root README·license 변경에 실행한다. 테스트나 CI script만 변경하면 두 검사를 선택하지 않으며 필요한 검증 환경의 `uv sync --locked`는 유지한다.
 - JSON/JSONC와 TOML은 각각 Biome과 Tombi로 검증한다. 필요한 검증에 앞서 mise 잠금 파일에서 도구를 복원한다. mise 설정과 잠금 파일, OpenSpec 의존성 잠금 그래프가 바뀌면 전체 active OpenSpec strict 검증도 실행한다.
@@ -88,7 +88,7 @@ Git에는 모든 `git pull`을 실행 전에 차단하는 `pre-pull` hook이 없
 
 ### Markdown Handling
 
-CI는 prospective change set에서 현재 존재하는 Markdown만 disposable workspace에서 `rumdl fmt`로 formatting한다. 자동 수정 가능한 차이는 병합을 막지 않고 log와 step summary에 diff를 남긴다. `docs/**`의 변경 Markdown만 formatting 후 `rumdl check`를 실행하며, 남은 lint 위반은 실패한다. `docs/**` 밖의 Markdown에는 필수 lint 검사를 적용하지 않는다.
+CI는 [Markdown 검사 기준](ci/markdown-validation.md)에 따라 포맷 차이를 로그와 단계 요약에 남긴다. 로컬에서 아래 Markdown 검사를 실행하면 작업 파일이 바뀔 수 있다.
 
 CI는 formatting 결과를 branch에 write-back하지 않으며 별도의 post-merge Markdown autofix workflow도 두지 않는다. 로컬 runtime이 없는 기여자도 출력된 diff를 수정 근거로 사용할 수 있다.
 
@@ -106,7 +106,7 @@ FULL_TESTS=false TARGETS="tests/scripts/ci" python3 scripts/ci/run_checks.py pyt
 uv run --no-sync python scripts/ci/run_checks.py json
 ```
 
-파일을 수집하는 검사는 CI prospective merge의 `HEAD^1`과 `HEAD`를 비교하며 외부 revision 인자를 받지 않는다. 일반 local branch에서는 마지막 commit 변경만 비교하므로 전체 PR 검증으로 해석하지 않는다. 임의 범위의 분류는 위 `--stdin` 명령으로 확인하고, 해당 파일·도메인 검증은 도구나 pytest를 직접 호출한다. Git 비교 실패와 필수 도구 실패는 nonzero이며, Markdown formatter의 정보성 진단과 non-blocking diff는 docs lint 실패와 별도로 표시한다.
+파일을 수집하는 검사는 CI prospective merge의 `HEAD^1`과 `HEAD`를 비교하며 외부 revision 인자를 받지 않는다. 일반 local branch에서는 마지막 commit 변경만 비교하므로 전체 PR 검증으로 해석하지 않는다. 임의 범위의 분류는 위 `--stdin` 명령으로 확인하고, 해당 파일·도메인 검증은 도구나 pytest를 직접 호출한다. Git 비교 실패와 필수 도구 실패는 nonzero이며, Markdown 포맷 차이만으로는 실패하지 않는다.
 
 `pytest` 검사를 명시적으로 호출할 때는 `FULL_TESTS=true` 또는 하나 이상의 `TARGETS`가 필요하다. 전체 검사가 아니면서 대상이 비어 있거나 ASCII 공백·tab·newline만 있으면 외부 도구를 실행하지 않고 exit 1로 실패한다. CI의 tests=false 선택은 pytest step 자체를 호출하지 않는다.
 
@@ -118,19 +118,19 @@ uv run --no-sync python scripts/ci/run_checks.py json
 
 `unit`, `component`, `integration`은 test가 연결하는 경계를 나타내는 primary level marker다. 일반 test는 requirement를 입증하는 가장 낮은 유효 경계 하나를 선택한다.
 
-| Marker | Usage |
-| --- | --- |
-| `unit` | real I/O나 다른 component 연결 없이 isolated behavior를 검증할 때 |
-| `component` | 하나의 component를 real local I/O 또는 tool boundary와 함께 검증할 때 |
+| Marker        | Usage                                                                 |
+| ------------- | --------------------------------------------------------------------- |
+| `unit`        | real I/O나 다른 component 연결 없이 isolated behavior를 검증할 때     |
+| `component`   | 하나의 component를 real local I/O 또는 tool boundary와 함께 검증할 때 |
 | `integration` | 둘 이상의 project component 또는 system을 연결한 behavior를 검증할 때 |
 
 `memory`, `stress`, `benchmark`는 test level을 대체하지 않는 opt-in 실행/resource marker다. 해당 contract를 검증하는 test의 primary level marker와 함께 사용할 수 있다.
 
-| Marker | Usage |
-| --- | --- |
-| `memory` | 대표 input에서 process memory-budget contract를 검증할 때 |
-| `stress` | 의도적으로 고비용인 worst-case resource behavior를 검증할 때 |
-| `benchmark` | `pytest-benchmark` 기반 opt-in 성능 측정을 실행할 때 |
+| Marker      | Usage                                                        |
+| ----------- | ------------------------------------------------------------ |
+| `memory`    | 대표 input에서 process memory-budget contract를 검증할 때    |
+| `stress`    | 의도적으로 고비용인 worst-case resource behavior를 검증할 때 |
+| `benchmark` | `pytest-benchmark` 기반 opt-in 성능 측정을 실행할 때         |
 
 ```bash
 uv run pytest -m "unit and not memory and not stress and not benchmark"
@@ -156,14 +156,14 @@ uv run --locked pytest -m benchmark -n 0 tests/data_operations/benchmark \
 
 첫 명령은 workload마다 실제 API와 정답 검증을 한 번 실행하는 smoke 검사다. 두 번째 명령은 workload마다 워밍업 1회와 측정 5회를 실행한다. 시작 전 시스템 캐시를 비우지 않는다.
 
-| Workload | 라운드 시작 상태 | 측정 범위 |
-| --- | --- | --- |
-| 신규 적재 / 같은 파티션 교체 | 빈 DuckDB 경로 / 같은 W0 파티션을 적재한 DuckDB | `load_raw_data` 전체 |
-| 파티션 프로파일 | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | 읽기 전용 연결 열기·닫기와 `create_profile_snapshot` |
-| 품질 게이트 | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | 전체 Bronze 파티션을 검사하는 `evaluate_quality_gate` 정상 경로 |
-| dbt build | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | `run_dbt_build`의 lock, dbt 서브프로세스 기동·파싱·모델 실행·테스트, candidate artifact 생성과 검증 |
-| 승인된 파티션 백필 | 매번 새 DuckDB에 첫 행의 `loan_amount`가 1,000 큰 합성 W0 변형을 적재 | `execute_approved_backfill`의 승인 확인, lock, 후보 스테이징, 파티션 교체와 프로파일 재검증 |
-| 승인된 파티션 백필과 lock 대기 | 같은 초기 상태에서 별도 스레드가 대상 DB의 mutation lock을 보유 | 같은 백필 API 전체와 제어된 lock 대기 |
+| Workload                       | 라운드 시작 상태                                                      | 측정 범위                                                                                           |
+| ------------------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 신규 적재 / 같은 파티션 교체   | 빈 DuckDB 경로 / 같은 W0 파티션을 적재한 DuckDB                       | `load_raw_data` 전체                                                                                |
+| 파티션 프로파일                | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료                          | 읽기 전용 연결 열기·닫기와 `create_profile_snapshot`                                                |
+| 품질 게이트                    | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료                          | 전체 Bronze 파티션을 검사하는 `evaluate_quality_gate` 정상 경로                                     |
+| dbt build                      | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료                          | `run_dbt_build`의 lock, dbt 서브프로세스 기동·파싱·모델 실행·테스트, candidate artifact 생성과 검증 |
+| 승인된 파티션 백필             | 매번 새 DuckDB에 첫 행의 `loan_amount`가 1,000 큰 합성 W0 변형을 적재 | `execute_approved_backfill`의 승인 확인, lock, 후보 스테이징, 파티션 교체와 프로파일 재검증         |
+| 승인된 파티션 백필과 lock 대기 | 같은 초기 상태에서 별도 스레드가 대상 DB의 mutation lock을 보유       | 같은 백필 API 전체와 제어된 lock 대기                                                               |
 
 Parquet 생성, DB 초기화, 결과 검증과 임시 파일 삭제는 측정 밖에서 수행한다. 프로파일과 품질 게이트는 고정 관측 시각을 사용하고 종료 시 Bronze 집계와 content identity를 확인한다. 프로파일 오라클은 임시 DB에 컬럼을 추가해 스키마 해시가 바뀌는지 확인한다. 게이트 오라클은 별도의 미측정 호출에서 같은 임시 DB의 `loan_amount`를 NULL로 바꿔 `null_spike(loan_amount)` 차단도 확인한다.
 

@@ -19,13 +19,13 @@ tags:
 
 [Setup](../../src/hmda_reliability/reliability_ai/evaluation/setup.py)은 아래 다섯 [seed](../../src/hmda_reliability/reliability_ai/prompt/)를 `hmda-reliability-ai/components/` 아래 text prompt로 등록한다. 이름의 나머지는 상대 경로에서 `.md`를 뺀 값이다.
 
-| Seed | Responsibility |
-| --- | --- |
-| `investigation.md` | 조사·도구 선택·종료·최종 JSON 보고 |
+| Seed                           | Responsibility                            |
+| ------------------------------ | ----------------------------------------- |
+| `investigation.md`             | 조사·도구 선택·종료·최종 JSON 보고        |
 | `guidance/numeric_fidelity.md` | rate·percentage-point·delta·baseline zero |
-| `guidance/evidence_review.md` | 실제 근거·누락 맥락·초안 대조 |
-| `policies/language.md` | 한국어 narrative·원본 식별자 보존 |
-| `policies/advisory.md` | 승인·mutation 권한과 자문 경계 |
+| `guidance/evidence_review.md`  | 실제 근거·누락 맥락·초안 대조             |
+| `policies/language.md`         | 한국어 narrative·원본 식별자 보존         |
+| `policies/advisory.md`         | 승인·mutation 권한과 자문 경계            |
 
 Chat prompt `hmda-reliability-ai/investigation`은 version-pinned system references → `{{canonical_input}}` user 메시지 → `history` message placeholder 순서다. 실제 등록 version을 사용하는 reference 예시는 다음과 같다.
 
@@ -47,14 +47,14 @@ Canonical input은 불변 사건의 bounded projection이다. 후속 history는 
 
 Prompt config의 임의 필드를 실행 설정으로 자동 적용하지 않는다. Python caller는 `RuntimeAISettings`와 `ReliabilityAISettings`, CLI는 명시적 인자를 사용한다. Credential은 환경의 `OPENAI_API_KEY`에 두며 Prompt에 저장하지 않는다.
 
-| Concern | Owner / CLI |
-| --- | --- |
-| endpoint·credential | `OPENAI_BASE_URL`, `OPENAI_API_KEY` |
-| model·출력 상한 | `--model`, `--max-output-tokens` |
-| Prompt 선택 | `--prompt-name`, `--prompt-label`, `--prompt-version` |
-| 조사 예산 | `--max-tool-calls`, `--workflow-budget-seconds`, `--max-prompt-bytes` |
+| Concern                 | Owner / CLI                                                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| endpoint·credential     | `OPENAI_BASE_URL`, `OPENAI_API_KEY`                                                                                                                                |
+| model·출력 상한         | `--model`, `--max-output-tokens`                                                                                                                                   |
+| Prompt 선택             | `--prompt-name`, `--prompt-label`, `--prompt-version`                                                                                                              |
+| 조사 예산               | `--max-tool-calls`, `--workflow-budget-seconds`, `--max-prompt-bytes`                                                                                              |
 | transport timeout·retry | [Runtime settings](../../src/hmda_reliability/runtime_ai/settings.py); CLI의 적용값은 [runner](../../src/hmda_reliability/reliability_ai/evaluation/experiment.py) |
-| Langfuse HTTP·flush | SDK의 표준 `LANGFUSE_*`; core 예산과 별개 |
+| Langfuse HTTP·flush     | SDK의 표준 `LANGFUSE_*`; core 예산과 별개                                                                                                                          |
 
 시간 예산은 monotonic clock으로 provider·tool의 후속 시작과 응답 채택을 제한한다. 늦은 bounded 원문은 보존하되 완료로 채택하지 않는다. 동기 호출·원격 추론·SDK flush·프로세스 종료의 강제 wall-clock 상한이 아니다. SDK hidden retry는 끄고 Runtime의 configured retry만 사용한다. 별도 worker·watchdog는 없다.
 

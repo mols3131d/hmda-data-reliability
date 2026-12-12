@@ -19,7 +19,6 @@ tombi = "1"
 
 # Minor
 lefthook = "2.3"
-rumdl = "0.4"
 
 [settings]
 activate_aggressive = true
@@ -55,9 +54,9 @@ run = [
 description = "Format Python, JSON/JSONC, TOML, and maintained Markdown"
 run = [
   "uv run --locked ruff format src tests scripts",
-  "biome format --write --files-ignore-unknown=true .",
+  "biome format --write --md-formatter-enabled=false --files-ignore-unknown=true .",
   "tombi format .",
-  "rumdl fmt docs README.md DEVELOPMENT.md",
+  "biome format --write docs README.md DEVELOPMENT.md",
 ]
 
 [tasks.lint]
@@ -65,9 +64,9 @@ description = "Check code, types, structured files, Markdown, and Actions"
 run = [
   "uv run --locked ruff check src tests scripts",
   "uv run --locked ty check",
-  "biome check --files-ignore-unknown=true .",
+  "biome check --md-formatter-enabled=false --files-ignore-unknown=true .",
   "tombi lint .",
-  "rumdl check docs README.md DEVELOPMENT.md",
+  "biome check docs README.md DEVELOPMENT.md",
   "actionlint",
   "rulesync doctor --strict",
   "rulesync generate --check",

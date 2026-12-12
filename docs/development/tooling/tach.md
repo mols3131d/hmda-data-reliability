@@ -37,14 +37,14 @@ Tach의 주된 역할은 다음과 같다.
 
 ## Ownership
 
-| Concern | Owner |
-| --- | --- |
-| Architecture와 domain dependency 의도 | `docs/ARCHITECTURE.md`, `docs/domains/**`, applicable OpenSpec Spec |
-| Executable Tach dependency projection | `tach.toml` |
-| Python dependency와 Tach 설치 상태 | `pyproject.toml`, `uv.lock` |
-| Repository-wide tool choice와 command entrypoint | `DEVELOPMENT.md` |
-| CI 실행 조건과 검증 | `.github/workflows/**`, classifier와 관련 tests |
-| Source-level AI forbidden-import guard | `tests/reliability_ai/test_dependency_boundaries.py` |
+| Concern                                          | Owner                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------- |
+| Architecture와 domain dependency 의도            | `docs/ARCHITECTURE.md`, `docs/domains/**`, applicable OpenSpec Spec |
+| Executable Tach dependency projection            | `tach.toml`                                                         |
+| Python dependency와 Tach 설치 상태               | `pyproject.toml`, `uv.lock`                                         |
+| Repository-wide tool choice와 command entrypoint | `DEVELOPMENT.md`                                                    |
+| CI 실행 조건과 검증                              | `.github/workflows/**`, classifier와 관련 tests                     |
+| Source-level AI forbidden-import guard           | `tests/reliability_ai/test_dependency_boundaries.py`                |
 
 Policy와 executable configuration이 충돌하면 `tach.toml`을 임의로 완화해 현재 code를 통과시키지 않는다. 먼저 canonical architecture와 현재 source 중 어느 쪽이 변경되어야 하는지 판단한다.
 

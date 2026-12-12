@@ -17,12 +17,12 @@ tags:
 
 ## Scope And Dependencies
 
-| Owner | Responsibility |
-| --- | --- |
-| `reliability` | 탐지·초안·exact proposal Approval·stale 검사·복구·재검증·reconciliation |
-| `reliability_ai.investigation` | 불변 사건 입력·bounded 도구 조사·구조화 보고·실패 근거 |
-| `reliability_ai.execution` | Task 제한·복구 요청의 사건 일치·기존 executor 호출·실제 결과 보고 |
-| `runtime_ai` | Provider-neutral 계약·OpenAI-compatible 전송·timeout·retry |
+| Owner                          | Responsibility                                                          |
+| ------------------------------ | ----------------------------------------------------------------------- |
+| `reliability`                  | 탐지·초안·exact proposal Approval·stale 검사·복구·재검증·reconciliation |
+| `reliability_ai.investigation` | 불변 사건 입력·bounded 도구 조사·구조화 보고·실패 근거                  |
+| `reliability_ai.execution`     | Task 제한·복구 요청의 사건 일치·기존 executor 호출·실제 결과 보고       |
+| `runtime_ai`                   | Provider-neutral 계약·OpenAI-compatible 전송·timeout·retry              |
 
 Source 의존은 `reliability_ai -> reliability`, `reliability_ai -> runtime_ai`다. Reliability는 AI를 import하지 않고 Runtime은 도메인 판단·Langfuse를 소유하지 않는다. 현재 capability 계약은 [Investigation Spec](../../openspec/specs/reliability-agentic-review/spec.md)과 [Prompt Spec](../../openspec/specs/review-ai-prompt-engineering/spec.md)이 소유한다.
 
@@ -32,11 +32,11 @@ Source 의존은 `reliability_ai -> reliability`, `reliability_ai -> runtime_ai`
 
 [investigate_incident](../../src/hmda_reliability/reliability_ai/investigation/service.py)는 시작에 읽은 native Prompt를 고정하고 모델의 종료 또는 도구 선택을 따른다. 고정 호출 순서는 없다. Caller의 allowlist, 호출 수·누적 prompt bytes·시간 예산을 매 호출 전에 적용한다. 동기 호출이나 원격 추론의 강제 취소는 보장하지 않는다.
 
-| Default Tool | Observed Scope |
-| --- | --- |
-| `get_incident_evidence` | 제공된 catalog의 Evidence를 bounded projection으로 조회 |
-| `compare_profiles` | 사건 snapshot의 canonical column과 실제 baseline/current/delta·출처 조회 |
-| `inspect_dbt_impact` | trusted caller가 지정한 pair만 shared reader lock에서 분석; current projection ID·관측 시각 기록 |
+| Default Tool            | Observed Scope                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `get_incident_evidence` | 제공된 catalog의 Evidence를 bounded projection으로 조회                                          |
+| `compare_profiles`      | 사건 snapshot의 canonical column과 실제 baseline/current/delta·출처 조회                         |
+| `inspect_dbt_impact`    | trusted caller가 지정한 pair만 shared reader lock에서 분석; current projection ID·관측 시각 기록 |
 
 Profile 도구는 live profiling이 아니다. Dbt의 current 관측은 과거 사건 snapshot을 대체하지 않는다. 빈 downstream은 미해결 asset과 leaf를 구별하지 못하므로 no-impact로 확정하지 않는다. 모델은 SQL·임의 파일·다른 target·mutation·Approval을 요청할 수 없다.
 

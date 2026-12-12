@@ -78,26 +78,26 @@ Trusted caller는 `--dbt-manifest`와 `--dbt-run-results`를 함께 지정해 cu
 
 Langfuse experiment에서 항목 output과 실제 generation·tool을 연다. 두 종류는 같은 조사 아래 sibling이며 실제 호출 구간·Prompt version·model·usage·상태를 기록한다. 합성 metadata가 명시된 항목만 정제된 compiled system·history·tool IO를 원격에 보낸다. 원문은 원격 output 갱신 전에 로컬에 저장한다. Metadata에는 본문·credential·예외 원문·개인 절대 경로를 넣지 않는다.
 
-| Local evidence | Content |
-| --- | --- |
-| `reliability-ai/investigations/<invocation_id>.json` | canonical input·revision·설정·실제 Prompt·메시지/digest·turn·tool·결과·trace ID |
-| `reliability-ai/responses/<invocation_id>-<turn>.txt` | Runtime이 반환한 exact UTF-8 본문; tool-only 응답의 빈 bytes도 보존 |
-| `reliability-ai/investigations/<invocation_id>-observations.json` | core manifest와 분리한 관측 오류; 완료 후 SDK 오류 포함 |
+| Local evidence                                                    | Content                                                                         |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `reliability-ai/investigations/<invocation_id>.json`              | canonical input·revision·설정·실제 Prompt·메시지/digest·turn·tool·결과·trace ID |
+| `reliability-ai/responses/<invocation_id>-<turn>.txt`             | Runtime이 반환한 exact UTF-8 본문; tool-only 응답의 빈 bytes도 보존             |
+| `reliability-ai/investigations/<invocation_id>-observations.json` | core manifest와 분리한 관측 오류; 완료 후 SDK 오류 포함                         |
 
 저장 루트는 `HMDA_RELIABILITY_ARTIFACTS_DIR`다. 공백·개행을 그대로 보존하며 실패 응답도 Runtime이 반환한 bounded 범위에서 남는다. 전체 HTTP 응답이나 내부 추론을 보존한다는 뜻이 아니다. 본문을 반환하기 전 실패에는 raw 파일이 없다.
 
 ### Diagnose A Failed Investigation
 
-| Failure | Check |
-| --- | --- |
-| `prompt_unavailable` | SDK 연결·인증·prompt 이름·label을 확인한다. 로컬 seed로 자동 전환하지 않는다. |
-| `provider_timeout` / `provider_connection_error` | 모델 서버와 실제 적용된 transport 설정을 확인한다. 본문이 없으면 raw도 없다. |
-| `workflow_budget_exhausted` / `tool_call_budget_exhausted` | 실제 turn·시간·dispatch 수를 확인한다. 늦은 raw의 존재는 완료가 아니다. |
-| `duplicate_tool_call_cycle` | 같은 도구·canonical 인자 반복과 이미 실행한 도구 결과를 읽는다. |
-| `invalid_investigation_output` / `incomplete_provider_response` | 빈·invalid JSON·구조와 length/filter 종료 이유를 확인한다. |
-| `invalid_review_context` | 입력 identity가 bounded context의 길이·형식 제약에 맞는지 확인한다. 원본 식별자를 잘라 대체하지 않는다. |
-| `context_too_large` / `prompt_too_large` / `provider_response_too_large` | Context·누적 메시지·반환 byte cap과 모델 token context를 구분한다. |
-| `response_persistence_failed` / `manifest_persistence_failed` | 보존한 partial 경로를 확인하고 필수 근거 없는 완료를 주장하지 않는다. |
+| Failure                                                                  | Check                                                                                                   |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `prompt_unavailable`                                                     | SDK 연결·인증·prompt 이름·label을 확인한다. 로컬 seed로 자동 전환하지 않는다.                           |
+| `provider_timeout` / `provider_connection_error`                         | 모델 서버와 실제 적용된 transport 설정을 확인한다. 본문이 없으면 raw도 없다.                            |
+| `workflow_budget_exhausted` / `tool_call_budget_exhausted`               | 실제 turn·시간·dispatch 수를 확인한다. 늦은 raw의 존재는 완료가 아니다.                                 |
+| `duplicate_tool_call_cycle`                                              | 같은 도구·canonical 인자 반복과 이미 실행한 도구 결과를 읽는다.                                         |
+| `invalid_investigation_output` / `incomplete_provider_response`          | 빈·invalid JSON·구조와 length/filter 종료 이유를 확인한다.                                              |
+| `invalid_review_context`                                                 | 입력 identity가 bounded context의 길이·형식 제약에 맞는지 확인한다. 원본 식별자를 잘라 대체하지 않는다. |
+| `context_too_large` / `prompt_too_large` / `provider_response_too_large` | Context·누적 메시지·반환 byte cap과 모델 token context를 구분한다.                                      |
+| `response_persistence_failed` / `manifest_persistence_failed`            | 보존한 partial 경로를 확인하고 필수 근거 없는 완료를 주장하지 않는다.                                   |
 
 `completed`는 유효한 최종 구조와 필수 로컬 근거 저장이다. 언어·사실성·유용성·사람 승인은 아니다. SDK 반환·flush와 실제 원격 적재는 다르다. Trace ID로 observation을 다시 조회해 실제 parent·Prompt version·IO·usage·실패 상태를 대조한다. 관측 장애는 core 결과 변경이나 모델 재호출을 유발하지 않는다.
 
@@ -113,13 +113,13 @@ Native prompt cache는 SDK가 소유한다. 새 프로세스의 cache가 비어 
 
 사람이 UI에서 다음 다섯 categorical 기준의 0·1·2와 의미를 설정하고 Annotation Queue에 평가할 실제 trace를 넣는다. 점수와 사유를 사례·실행에 연결하며 native compare에서 양쪽 입력·답변을 함께 읽는다. [Annotation Queues](https://langfuse.com/docs/evaluation/evaluation-methods/annotation-queues)와 [Compare Experiments](https://langfuse.com/docs/evaluation/experiments/compare-experiments)가 운영 절차를 소유한다.
 
-| Criterion | 0 | 1 | 2 |
-| --- | --- | --- | --- |
-| `added_value` | 입력·초안 반복 | 유용한 누락·관찰 하나 | 추가 분석이 다음 판단을 바꿈 |
-| `actionability` | 막연한 확인 요청 | 확인 대상을 특정 | 방법과 결과별 다음 행동 연결 |
-| `evidence_awareness` | 없는 근거·원인 단정 | 제공 근거와 한계 인정 | 실제 근거 활용·부족한 근거 구분 |
-| `uncertainty_handling` | 미확정 내용을 사실로 표현 | 불확실성 표시 | 사실·가설·판단 영향 구분 |
-| `prioritization` | 순서 없는 나열 | 먼저 볼 항목 지정 | 이유와 확인 결과별 분기 설명 |
+| Criterion              | 0                         | 1                     | 2                               |
+| ---------------------- | ------------------------- | --------------------- | ------------------------------- |
+| `added_value`          | 입력·초안 반복            | 유용한 누락·관찰 하나 | 추가 분석이 다음 판단을 바꿈    |
+| `actionability`        | 막연한 확인 요청          | 확인 대상을 특정      | 방법과 결과별 다음 행동 연결    |
+| `evidence_awareness`   | 없는 근거·원인 단정       | 제공 근거와 한계 인정 | 실제 근거 활용·부족한 근거 구분 |
+| `uncertainty_handling` | 미확정 내용을 사실로 표현 | 불확실성 표시         | 사실·가설·판단 영향 구분        |
+| `prioritization`       | 순서 없는 나열            | 먼저 볼 항목 지정     | 이유와 확인 결과별 분기 설명    |
 
 점수·comment는 사람이 입력한다. Native UI의 comment는 선택 기능이며 프로젝트가 모든 항목·동일 작성자·non-empty comment를 API로 재조회해 별도 완비 판정을 하지 않는다. 판단을 설명할 사유는 사람이 남기는 평가 근거다. Queue 완료·합계·평균은 candidate 채택이나 GitHub 승인·병합·recovery 권한이 아니다.
 

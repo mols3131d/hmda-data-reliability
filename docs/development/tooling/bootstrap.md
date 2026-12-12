@@ -17,14 +17,14 @@ mise trust
 mise run setup
 ```
 
-| Task | Use |
-| --- | --- |
-| `setup` | 환경을 동기화하고 Lefthook을 설치한다. |
-| `sync` | 잠긴 mise 도구와 Python 환경을 복원하고 [에이전트 자산](rulesync.md)을 생성한다. |
-| `upgrade` | mise 잠금, Python 패치 릴리스와 uv의 개발 도구 그룹을 갱신하고, 에이전트 자산을 다시 생성한다. |
-| `format` | Ruff, Biome, Tombi와 rumdl로 Python·JSON·TOML과 유지보수 Markdown을 포맷한다. |
-| `lint` | Ruff·ty, Biome·Tombi, Markdown, GitHub Actions와 Rulesync 생성물을 검사한다. |
-| `test` | 프로젝트의 기본 pytest suite를 실행한다. 예를 들어 `mise run test -- tests/scripts`로 범위를 지정할 수 있다. |
+| Task      | Use                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------ |
+| `setup`   | 환경을 동기화하고 Lefthook을 설치한다.                                                                       |
+| `sync`    | 잠긴 mise 도구와 Python 환경을 복원하고 [에이전트 자산](rulesync.md)을 생성한다.                             |
+| `upgrade` | mise 잠금, Python 패치 릴리스와 uv의 개발 도구 그룹을 갱신하고, 에이전트 자산을 다시 생성한다.               |
+| `format`  | Ruff, Biome, Tombi로 Python·JSON·TOML과 유지보수 Markdown을 포맷한다.                                        |
+| `lint`    | Ruff·ty, Biome·Tombi, GitHub Actions와 Rulesync 생성물을 검사한다.                                           |
+| `test`    | 프로젝트의 기본 pytest suite를 실행한다. 예를 들어 `mise run test -- tests/scripts`로 범위를 지정할 수 있다. |
 
 평소 작업을 시작할 때는 `mise run sync`를 사용한다. 환경을 준비한 뒤 `format`, `lint`, `test`를 각각 실행할 수 있다. 태스크는 선언 순서대로 실행되며 실패한 단계 뒤의 명령은 중단된다.
 

@@ -36,11 +36,11 @@ Repository protection, security policy와 권한은 항상 우선한다.
 [<actor>/]<type>/<topic>
 ```
 
-| Part | Meaning |
-| --- | --- |
+| Part    | Meaning                                  |
+| ------- | ---------------------------------------- |
 | `actor` | Optional. 작업을 주도하는 주체를 적는다. |
-| `type` | 변경 성격 |
-| `topic` | 변경 의도와 행동 |
+| `type`  | 변경 성격                                |
+| `topic` | 변경 의도와 행동                         |
 
 `actor`는 branch 생성자나 명령 실행 도구가 아니라 실제 작업 주도자를 나타낸다. 인간이 Agent를 사용해도 인간이 주도하면 인간 주도 branch다. Agent가 주도하면 `agent`를 사용한다.
 
