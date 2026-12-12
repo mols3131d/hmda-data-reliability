@@ -278,31 +278,6 @@ def test_inbox_deleted_and_renamed_paths_do_not_hide_other_changes() -> None:
 
 
 @pytest.mark.component
-@pytest.mark.parametrize(
-    "route_path",
-    [
-        ".agents/route/skills.jsonl",
-        ".agents/route/rules.jsonl",
-        "rulesync.jsonc",
-        "rulesync.lock",
-        "skills-lock.json",
-        ".rulesync/rules/markdown.md",
-        ".rulesync/skills/mols-loops/SKILL.md",
-    ],
-)
-def test_route_only_change_isolates_heavy_execution(route_path: str) -> None:
-    """라우트 관련 변경 시 라우트 검증만 활성화되고 무거운 단계는 제외된다."""
-    out = run_classifier([route_path])
-    assert out["routes"] == "true"
-    assert out["tests"] == "false"
-    assert out["python"] == "false"
-    assert out["full_tests"] == "false"
-    assert out["full_type"] == "false"
-    assert out["targets"].strip() == ""
-    assert out["type_targets"].strip() == ""
-
-
-@pytest.mark.component
 def test_workflow_change_targets_classifier_test() -> None:
     """CI 워크플로 파일 변경 시 classifier 자체의 회귀 테스트가 실행된다."""
     out = run_classifier([".github/workflows/ci-lite.yml"])

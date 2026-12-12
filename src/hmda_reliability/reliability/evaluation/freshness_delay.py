@@ -329,87 +329,90 @@ def evaluate_freshness_delay_vertical_slice(
         table_name=target_request.raw_table_name,
         profile_request=_profile_request(target_request),
     )
-    with DuckDBConnectionManager(target_request.database_path) as connection:
-        try:
-            recovery = execute_approved_backfill(connection, recovery_request)
-        except (ApprovalGateError, BackfillValidationError) as exc:
-            failure_stage = _failure_stage(exc)
-            return _failure_result(
-                clean_lifecycle=clean_lifecycle,
-                delayed_lifecycle=delayed_lifecycle,
-                fixture_identity=fixture_identity,
-                expected_identity=candidate_identity,
-                clean_freshness=clean_freshness,
-                delayed_freshness=delayed_freshness,
-                target_request=target_request,
-                case_name=_recovery_failure_case_name(exc),
-                exc=exc,
-                failure_stage=failure_stage,
-                reconciliation_action=_reconciliation_action(exc, failure_stage),
-                candidate_projection_id=candidate_projection_id,
-            )
-        recovery_validation_evidence = _validation_failure_evidence(
-            recovery,
-            candidate_identity,
+    try:
+        recovery = execute_approved_backfill(
+            target_request.database_path, recovery_request
         )
-        if recovery_validation_evidence:
-            return _failure_result(
-                clean_lifecycle=clean_lifecycle,
-                delayed_lifecycle=delayed_lifecycle,
-                fixture_identity=fixture_identity,
-                expected_identity=candidate_identity,
-                clean_freshness=clean_freshness,
-                delayed_freshness=delayed_freshness,
-                target_request=target_request,
-                case_name="recovery_validation_failure",
-                failure_stage="after_partition_mutation",
-                reconciliation_action="resume_verification",
-                recovery=recovery,
-                candidate_projection_id=candidate_projection_id,
-                evidence_refs=recovery_validation_evidence,
-            )
-        try:
-            replay = execute_approved_backfill(connection, recovery_request)
-        except (ApprovalGateError, BackfillValidationError) as exc:
-            return _failure_result(
-                clean_lifecycle=clean_lifecycle,
-                delayed_lifecycle=delayed_lifecycle,
-                fixture_identity=fixture_identity,
-                expected_identity=candidate_identity,
-                clean_freshness=clean_freshness,
-                delayed_freshness=delayed_freshness,
-                target_request=target_request,
-                case_name="replay_failure",
-                exc=exc,
-                failure_stage="after_partition_mutation",
-                reconciliation_action=_reconciliation_action(
-                    exc,
-                    "after_partition_mutation",
-                ),
-                recovery=recovery,
-                candidate_projection_id=candidate_projection_id,
-            )
-        replay_validation_evidence = _validation_failure_evidence(
-            replay,
-            candidate_identity,
+    except (ApprovalGateError, BackfillValidationError) as exc:
+        failure_stage = _failure_stage(exc)
+        return _failure_result(
+            clean_lifecycle=clean_lifecycle,
+            delayed_lifecycle=delayed_lifecycle,
+            fixture_identity=fixture_identity,
+            expected_identity=candidate_identity,
+            clean_freshness=clean_freshness,
+            delayed_freshness=delayed_freshness,
+            target_request=target_request,
+            case_name=_recovery_failure_case_name(exc),
+            exc=exc,
+            failure_stage=failure_stage,
+            reconciliation_action=_reconciliation_action(exc, failure_stage),
+            candidate_projection_id=candidate_projection_id,
         )
-        if replay_validation_evidence:
-            return _failure_result(
-                clean_lifecycle=clean_lifecycle,
-                delayed_lifecycle=delayed_lifecycle,
-                fixture_identity=fixture_identity,
-                expected_identity=candidate_identity,
-                clean_freshness=clean_freshness,
-                delayed_freshness=delayed_freshness,
-                target_request=target_request,
-                case_name="replay_validation_failure",
-                failure_stage="after_partition_mutation",
-                reconciliation_action="resume_verification",
-                recovery=recovery,
-                replay=replay,
-                candidate_projection_id=candidate_projection_id,
-                evidence_refs=replay_validation_evidence,
-            )
+    recovery_validation_evidence = _validation_failure_evidence(
+        recovery,
+        candidate_identity,
+    )
+    if recovery_validation_evidence:
+        return _failure_result(
+            clean_lifecycle=clean_lifecycle,
+            delayed_lifecycle=delayed_lifecycle,
+            fixture_identity=fixture_identity,
+            expected_identity=candidate_identity,
+            clean_freshness=clean_freshness,
+            delayed_freshness=delayed_freshness,
+            target_request=target_request,
+            case_name="recovery_validation_failure",
+            failure_stage="after_partition_mutation",
+            reconciliation_action="resume_verification",
+            recovery=recovery,
+            candidate_projection_id=candidate_projection_id,
+            evidence_refs=recovery_validation_evidence,
+        )
+    try:
+        replay = execute_approved_backfill(
+            target_request.database_path, recovery_request
+        )
+    except (ApprovalGateError, BackfillValidationError) as exc:
+        return _failure_result(
+            clean_lifecycle=clean_lifecycle,
+            delayed_lifecycle=delayed_lifecycle,
+            fixture_identity=fixture_identity,
+            expected_identity=candidate_identity,
+            clean_freshness=clean_freshness,
+            delayed_freshness=delayed_freshness,
+            target_request=target_request,
+            case_name="replay_failure",
+            exc=exc,
+            failure_stage="after_partition_mutation",
+            reconciliation_action=_reconciliation_action(
+                exc,
+                "after_partition_mutation",
+            ),
+            recovery=recovery,
+            candidate_projection_id=candidate_projection_id,
+        )
+    replay_validation_evidence = _validation_failure_evidence(
+        replay,
+        candidate_identity,
+    )
+    if replay_validation_evidence:
+        return _failure_result(
+            clean_lifecycle=clean_lifecycle,
+            delayed_lifecycle=delayed_lifecycle,
+            fixture_identity=fixture_identity,
+            expected_identity=candidate_identity,
+            clean_freshness=clean_freshness,
+            delayed_freshness=delayed_freshness,
+            target_request=target_request,
+            case_name="replay_validation_failure",
+            failure_stage="after_partition_mutation",
+            reconciliation_action="resume_verification",
+            recovery=recovery,
+            replay=replay,
+            candidate_projection_id=candidate_projection_id,
+            evidence_refs=replay_validation_evidence,
+        )
 
     try:
         post_lifecycle = run_incident_lifecycle(

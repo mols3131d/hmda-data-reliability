@@ -30,7 +30,7 @@ tags:
 | domain directory | `uv run pytest tests/data_platform` |
 | 현재 suite 전체 | `uv run pytest` |
 | 이름으로 선택 | `uv run pytest -k "keyword"` |
-| marker로 선택 | `uv run pytest -m unit` |
+| marker로 선택 | `uv run pytest -m "unit and not memory and not stress and not benchmark"` |
 
 실패하면 먼저 원인을 조사한 뒤 같은 범위에서 다시 확인한다.
 
@@ -42,7 +42,7 @@ tags:
 | --- | --- |
 | `--timeout=60` | test 하나가 60초를 넘기면 실패시킨다. |
 | `--strict-markers` | 등록되지 않은 marker를 오류로 처리한다. |
-| `-m 'not memory and not stress'` | 비용이 큰 resource test를 기본 실행에서 제외한다. |
+| `-m 'not memory and not stress and not benchmark'` | 비용이 큰 resource/benchmark test를 기본 실행에서 제외한다. |
 
 병렬 실행과 report 생성은 전역 기본값이 아니다. 넓은 suite에서 실행 시간을 줄일 때 `-n auto`를 명시하고, HTML report가 실제 evidence로 필요할 때만 `--html`을 사용한다.
 
@@ -57,7 +57,7 @@ Lefthook은 local Git hook을 실행할 수 있는 환경에서 빠른 feedback�
 | `pre-push` | pushed Python | 존재하는 changed file Ruff check + format check, testmon affected tests |
 | `pre-push` | pushed dbt SQL/YAML | `tests/dbt` |
 
-`pre-commit`과 `pre-push`에는 project-wide type check나 full unit suite를 넣지 않는다. Project tool은 이미 준비된 `.venv`에서 `uv run --no-sync`로 실행해 매 hook마다 dependency sync를 확인하거나 별도 tool environment를 만드는 비용을 피한다. 삭제된 file은 fixer와 linter 대상에서 제외한다.
+`pre-commit`과 `pre-push`에는 project-wide type check나 full unit suite를 넣지 않는다. Python 전용 도구는 준비된 `.venv`에서 `uv run --no-sync`로 실행하고, 그 밖의 도구는 잠긴 mise 설치를 사용한다. 삭제된 file은 fixer와 linter 대상에서 제외한다.
 
 Python push에서는 `--testmon --testmon-forceselect`로 local `.testmondata`가 알고 있는 실제 dependency를 기준으로 affected tests를 선택한다. `.testmondata`는 Git에서 제외된 local selection cache이며 validation evidence가 아니다. Cache가 없으면 첫 testmon 실행의 선택 이점이 작고, 실행하면서 dependency data가 생성·갱신된다.
 
@@ -74,13 +74,13 @@ Git에는 모든 `git pull`을 실행 전에 차단하는 `pre-pull` hook이 없
 - `inbox/**`는 확장자와 무관하게 CI 분류와 파일 수집에서 제외한다. Inbox-only 변경에도 workflow는 생성되지만 검증 단계는 선택하지 않는다. Markdown은 그 밖의 prospective change set에 포함된 현재 존재하는 changed file만 formatting한다. `docs/**`의 changed Markdown만 formatter 이후 `rumdl check`까지 수행하며, `docs/**` 밖의 선택된 Markdown은 lint를 merge admission 조건으로 사용하지 않는다.
 - Python, `.python-version`, `pyproject.toml`, `uv.lock` 변경은 locked environment를 준비하고 changed Python file의 Ruff check + format check를 실행한다. 소스·의존성·일반 script와 영향이 불명확한 Python 변경은 project-wide `ty check`를 선택하고, CI 및 test directory 변경은 선택한 계약 범위와 changed Python file을 type-check한다.
 - 명시적 `uv lock --check`는 `.python-version`, `pyproject.toml`, `uv.lock` 변경에 실행한다. Wheel 빌드는 해당 입력과 패키지 소스·리소스, root README·license 변경에 실행한다. 테스트나 CI script만 변경하면 두 검사를 선택하지 않으며 필요한 검증 환경의 `uv sync --locked`는 유지한다.
-- JSON/JSONC와 TOML은 각각 Biome과 Tombi로 검증한다. 선택된 도구만 한 번의 npm 설치로 준비하며 TOML 대상이 없으면 버전 출력만을 위한 명령은 실행하지 않는다.
+- JSON/JSONC와 TOML은 각각 Biome과 Tombi로 검증한다. 필요한 검증에 앞서 mise 잠금 파일에서 도구를 복원한다. mise 설정과 잠금 파일, OpenSpec 의존성 잠금 그래프가 바뀌면 전체 active OpenSpec strict 검증도 실행한다.
 - CI 밖 repository Python script는 이름과 역할별 매핑 없이 전체 non-resource suite와 project-wide type 검사를 선택한다. 새 script나 rename된 entrypoint도 같은 기준을 사용한다.
 - Canonical OpenSpec 변경은 capability별 테스트 매핑 없이 전체 non-resource suite와 project-wide type 검사를 선택한다. OpenSpec 구조 검증은 대상 Spec과 연결된 active Change를 선택하고, 유효한 신규 capability도 이름 등록 없이 같은 기준을 사용한다. Active Change와 archive만의 문서 변경은 기존 구조 검증 범위를 유지한다.
 - CI workflow와 [`scripts/ci/`](../../scripts/ci/) helper, CI test 변경은 `tests/scripts/ci` 계약 suite를 선택한다. CI 파일이라는 이유만으로 Tach나 domain runtime suite를 선택하지 않으며 source·dependency 변경이 함께 있으면 해당 검증은 독립적으로 유지한다.
 - 패키지 source·resource, dbt SQL/YAML, dependency state, root/shared test와 영향이 불명확한 Python 변경은 전체 non-resource suite를 선택한다. 수동 reverse-consumer 표를 관리하지 않는 대신 실행 범위가 넓어지는 정책이다.
 - Python source, Tach configuration과 dependency state 변경은 [Tach](tooling/tach.md) runtime dependency check와 negative-path regression, source-level AST guard를 실행한다. Tach configuration 단독 변경도 locked environment를 준비한다. Boundary step이 성공한 경우에만 이후 scoped/full non-resource suite에서 AST guard 파일의 재실행을 제외한다. Boundary가 생략되거나 독립 local script에서 성공 근거가 없으면 guard를 유지한다.
-- 전체 또는 선택 범위 모두 `unit`, `component`, `integration`을 유지하고 `memory`, `stress`만 제외한다. Dependency 변경의 전체 suite에 dbt·Airflow runtime smoke도 포함되므로 별도 smoke 단계는 두지 않는다. 전체 검사와 범위 검사가 겹치면 전체 suite를 한 번 실행한다.
+- 전체 또는 선택 범위 모두 `unit`, `component`, `integration`을 유지하고 `memory`, `stress`, `benchmark`만 제외한다. Dependency 변경의 전체 suite에 dbt·Airflow runtime smoke도 포함되므로 별도 smoke 단계는 두지 않는다. 전체 검사와 범위 검사가 겹치면 전체 suite를 한 번 실행한다.
 - 전체 suite 또는 선택된 target이 3개 이상이면 xdist를 사용한다.
 - Domain test 자체의 변경은 해당 test directory만 실행한다. 삭제·rename된 test도 남은 directory 계약을 선택하며, 디렉터리가 사라졌거나 root test 변경이면 전체 suite로 넓힌다.
 - Lefthook 설정 변경은 `lefthook validate`로 configuration을 확인한다.
@@ -94,7 +94,7 @@ CI는 formatting 결과를 branch에 write-back하지 않으며 별도의 post-m
 
 ### Local CI Steps
 
-변경 경로 분류와 step 분기는 [`scripts/ci/`](../../scripts/ci/)에서 표준 라이브러리만 사용하는 Python script로 실행한다. [`classify_changes.py`](../../scripts/ci/classify_changes.py)는 선택 상태를 명시적으로 관리하고 [`classify_openspec.py`](../../scripts/ci/classify_openspec.py)에 전달한다. [`changed_files.py`](../../scripts/ci/changed_files.py)는 Git의 NUL 구분 출력을 사용해 파일 수집과 실패 전파를 담당한다. 두 helper는 직접 실행하지 않는다. 검사 실행은 [`run_checks.py`](../../scripts/ci/run_checks.py)의 `markdown`, `python`, `openspec`, `pytest`, `json`, `toml`, `tooling` 중 하나를 지정한다. Actions setup과 step 조건은 workflow에 유지한다. Python interpreter는 분류 전에 준비하며 프로젝트 의존성은 선택된 검증에 필요한 경우에만 설치한다. Local 실행도 필요한 도구와 locked 환경을 준비한 뒤 repository root에서 호출한다.
+변경 경로 분류와 step 분기는 [`scripts/ci/`](../../scripts/ci/)에서 표준 라이브러리만 사용하는 Python script로 실행한다. [`classify_changes.py`](../../scripts/ci/classify_changes.py)는 선택 상태를 명시적으로 관리하고 [`classify_openspec.py`](../../scripts/ci/classify_openspec.py)에 전달한다. [`changed_files.py`](../../scripts/ci/changed_files.py)는 Git의 NUL 구분 출력을 사용해 파일 수집과 실패 전파를 담당한다. 두 helper는 직접 실행하지 않는다. 검사 실행은 [`run_checks.py`](../../scripts/ci/run_checks.py)의 `markdown`, `python`, `openspec`, `pytest`, `json`, `toml`, `zizmor` 중 하나를 지정한다. Actions setup과 step 조건은 workflow에 유지한다. CI는 uv가 관리하는 Python interpreter를 분류 전에 준비하며 프로젝트 의존성은 선택된 검증에 필요한 경우에만 설치한다. Local 실행도 필요한 도구와 locked 환경을 준비한 뒤 repository root에서 호출한다.
 
 ```bash
 set -o pipefail
@@ -103,7 +103,7 @@ python3 scripts/ci/run_checks.py markdown
 FULL_TYPE=false TYPE_TARGETS="src/hmda_reliability/reliability_ai tests/reliability_ai" python3 scripts/ci/run_checks.py python
 BULK=false SPEC_TARGETS="reliability-agentic-review" python3 scripts/ci/run_checks.py openspec
 FULL_TESTS=false TARGETS="tests/scripts/ci" python3 scripts/ci/run_checks.py pytest
-JSON=true TOML=false python3 scripts/ci/run_checks.py tooling
+uv run --no-sync python scripts/ci/run_checks.py json
 ```
 
 파일을 수집하는 검사는 CI prospective merge의 `HEAD^1`과 `HEAD`를 비교하며 외부 revision 인자를 받지 않는다. 일반 local branch에서는 마지막 commit 변경만 비교하므로 전체 PR 검증으로 해석하지 않는다. 임의 범위의 분류는 위 `--stdin` 명령으로 확인하고, 해당 파일·도메인 검증은 도구나 pytest를 직접 호출한다. Git 비교 실패와 필수 도구 실패는 nonzero이며, Markdown formatter의 정보성 진단과 non-blocking diff는 docs lint 실패와 별도로 표시한다.
@@ -124,22 +124,58 @@ JSON=true TOML=false python3 scripts/ci/run_checks.py tooling
 | `component` | 하나의 component를 real local I/O 또는 tool boundary와 함께 검증할 때 |
 | `integration` | 둘 이상의 project component 또는 system을 연결한 behavior를 검증할 때 |
 
-`memory`와 `stress`는 test level을 대체하지 않는 resource marker다. 해당 contract를 검증하는 test의 primary level marker와 함께 사용할 수 있다.
+`memory`, `stress`, `benchmark`는 test level을 대체하지 않는 opt-in 실행/resource marker다. 해당 contract를 검증하는 test의 primary level marker와 함께 사용할 수 있다.
 
 | Marker | Usage |
 | --- | --- |
 | `memory` | 대표 input에서 process memory-budget contract를 검증할 때 |
 | `stress` | 의도적으로 고비용인 worst-case resource behavior를 검증할 때 |
+| `benchmark` | `pytest-benchmark` 기반 opt-in 성능 측정을 실행할 때 |
 
 ```bash
-uv run pytest -m unit
-uv run pytest -m integration
+uv run pytest -m "unit and not memory and not stress and not benchmark"
+uv run pytest -m "integration and not memory and not stress and not benchmark"
 uv run pytest -m memory
 uv run pytest -m stress
-uv run pytest -m "not integration"
+uv run pytest -m benchmark -n 0
+uv run pytest -m "not integration and not memory and not stress and not benchmark"
 ```
 
-`memory`와 `stress`는 기본 filter에서 제외되므로 의도적으로 marker를 지정해야 한다.
+CLI의 `-m`은 `addopts`의 기본 marker 식 전체를 대체한다. 일반 정확성 검사에서 `-m`을 지정할 때는 `not memory and not stress and not benchmark`를 같은 식에 포함한다. Timing 측정 시에는 `xdist`를 끄고(`-n 0`) `--benchmark-disable`을 사용하지 않는다.
+
+### W0 Data Lake Benchmarks
+
+W0는 고정 seed 17로 생성한 2025년 HMDA 합성 Parquet 50,000행을 사용한다. 같은 호스트에서 LLM 추론과 다른 고부하 작업이 없는 시점에 직렬로 측정한다.
+
+```bash
+uv run --locked pytest -m benchmark -n 0 tests/data_operations/benchmark --benchmark-disable
+mkdir -p artifacts/benchmarks
+uv run --locked pytest -m benchmark -n 0 tests/data_operations/benchmark \
+  --benchmark-json="artifacts/benchmarks/$(git rev-parse --short HEAD).json"
+```
+
+첫 명령은 workload마다 실제 API와 정답 검증을 한 번 실행하는 smoke 검사다. 두 번째 명령은 workload마다 워밍업 1회와 측정 5회를 실행한다. 시작 전 시스템 캐시를 비우지 않는다.
+
+| Workload | 라운드 시작 상태 | 측정 범위 |
+| --- | --- | --- |
+| 신규 적재 / 같은 파티션 교체 | 빈 DuckDB 경로 / 같은 W0 파티션을 적재한 DuckDB | `load_raw_data` 전체 |
+| 파티션 프로파일 | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | 읽기 전용 연결 열기·닫기와 `create_profile_snapshot` |
+| 품질 게이트 | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | 전체 Bronze 파티션을 검사하는 `evaluate_quality_gate` 정상 경로 |
+| dbt build | 매번 새 DuckDB에 W0 적재 및 Bronze 검증 완료 | `run_dbt_build`의 lock, dbt 서브프로세스 기동·파싱·모델 실행·테스트, candidate artifact 생성과 검증 |
+| 승인된 파티션 백필 | 매번 새 DuckDB에 첫 행의 `loan_amount`가 1,000 큰 합성 W0 변형을 적재 | `execute_approved_backfill`의 승인 확인, lock, 후보 스테이징, 파티션 교체와 프로파일 재검증 |
+| 승인된 파티션 백필과 lock 대기 | 같은 초기 상태에서 별도 스레드가 대상 DB의 mutation lock을 보유 | 같은 백필 API 전체와 제어된 lock 대기 |
+
+Parquet 생성, DB 초기화, 결과 검증과 임시 파일 삭제는 측정 밖에서 수행한다. 프로파일과 품질 게이트는 고정 관측 시각을 사용하고 종료 시 Bronze 집계와 content identity를 확인한다. 프로파일 오라클은 임시 DB에 컬럼을 추가해 스키마 해시가 바뀌는지 확인한다. 게이트 오라클은 별도의 미측정 호출에서 같은 임시 DB의 `loan_amount`를 NULL로 바꿔 `null_spike(loan_amount)` 차단도 확인한다.
+
+dbt 프로젝트·프로필 사본과 로그는 테스트별 임시 디렉터리를 사용한다. 각 라운드에 새 candidate target을 만들며 partial parse와 current projection 승격은 끈다. 매 라운드 종료 시 모델과 dbt 테스트의 상태, candidate artifact 쌍, staging 집계와 mart 그룹별 지표를 검증한다. Mart 기대값은 W0 Parquet에서 Python으로 계산한다. 라운드별 DB와 candidate, 테스트별 프로젝트 사본과 로그는 측정 밖에서 삭제한다.
+
+백필은 합성 승인과 원본 W0 Parquet을 사용한다. 별도로 적재하고 집계를 검증한 원본 W0 DB의 content identity를 기대값으로 삼는다. 라운드 준비에서 변형 W0 적재와 승인을 구성하고, 실행 후 새 읽기 전용 연결에서 identity와 전체 행 수를 확인한다. 반환 결과의 승인·사건 식별자, 복구 전후 identity와 교체 상태를 확인한다. 반환된 프로파일의 자산, 파티션, 관측 시각, 행 수와 `loan_amount`·`income`의 NULL 비율도 W0 기대값에 대조한다.
+
+두 백필 시나리오는 같은 Parquet 파일 쌍을 사용한다. Bronze identity는 원천 파일 경로를 포함하므로 임시 디렉터리 위치에 따라 달라진다. JSON에 기록된 Parquet SHA-256으로 실행 간 입력 파일을 비교할 수 있다.
+
+Lock 대기에서는 OS가 비차단 lock 시도를 거부한 뒤 보유 스레드에 50 ms의 지연을 준다. JSON의 `controlled_hold_seconds`는 주입한 지연이다. `observed_lock_wait_seconds_by_round`는 경합 확인 시점부터 blocking lock 획득까지 측정한 값으로, 주입 지연과 스레드 스케줄링 및 lock 해제 비용을 포함한다. 전체 API 시간에도 이 대기가 포함된다.
+
+백필 보고서는 API 실행 시간과 초당 실행 수를 기록한다. Peak RSS는 별도 프로세스 경계를 정의할 때 측정한다. 현재 관찰값으로 회귀 임계값을 설정하지 않는다.
 
 ### Rerun And Debug
 

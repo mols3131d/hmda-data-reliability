@@ -1,0 +1,23 @@
+name: Bug Report
+description: 기존 동작이나 데이터가 기대와 다른 경우를 보고합니다.
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: 제목에 실패한 기능과 증상을 적어 주세요. 공개 이슈이므로 원본 데이터, 비밀 값, 비공개 작업 정보는 제외하세요.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Expected and Actual Behavior
+      description: 무엇을 기대했고 실제로 어떤 결과가 나왔나요? 영향을 받은 데이터나 동작을 함께 적어 주세요.
+      placeholder: 출처 연도가 비어 있는 행을 거부해야 하는데 적재가 성공했습니다.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: 최소 입력과 재현 순서 또는 관찰 근거를 적어 주세요. 관련 커밋·실패한 검사 링크와 재현에 필요한 버전·설정이 있으면 덧붙이세요.
+      placeholder: 출처 연도가 NULL인 행 하나로 전체 적재를 실행하면 결과 테이블에 그 행이 남습니다.
+    validations:
+      required: true

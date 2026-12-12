@@ -24,27 +24,13 @@ pytestmark = pytest.mark.component
 def test_actual_zizmor_collects_ignored_inputs_and_excludes_mixed_inbox(
     repo: Path,
 ) -> None:
-    uvx = shutil.which("uvx")
-    if uvx is None:
-        pytest.skip("Actual audit requires uvx and cached zizmor@1.30.1")
+    if shutil.which("zizmor") is None:
+        pytest.skip("Actual audit requires mise-managed zizmor on PATH")
     environment = {
         key: value
         for key, value in os.environ.items()
-        if key not in {"UV_ENV_FILE", "GH_TOKEN", "GITHUB_TOKEN", "ZIZMOR_GITHUB_TOKEN"}
-    } | {"UV_OFFLINE": "true", "ZIZMOR_VERSION": "1.30.1"}
-    if cache := environment.get("UV_CACHE_DIR"):
-        environment["UV_CACHE_DIR"] = str(Path(cache).resolve())
-    version = subprocess.run(
-        [uvx, "zizmor@1.30.1", "--version"],
-        env=environment,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if version.returncode and "network was disabled" in version.stderr.lower():
-        pytest.skip("Actual audit requires zizmor@1.30.1 cached by the audit step")
-    assert version.returncode == 0, version.stderr
-    assert version.stdout.strip() == "zizmor 1.30.1"
+        if key not in {"GH_TOKEN", "GITHUB_TOKEN", "ZIZMOR_GITHUB_TOKEN"}
+    }
     workflow = (
         "name: Check\non: push\npermissions:\n  contents: read\n"
         "jobs:\n  check:\n    runs-on: ubuntu-latest\n"
@@ -82,7 +68,7 @@ def test_actual_zizmor_collects_ignored_inputs_and_excludes_mixed_inbox(
     assert "inbox/probe" not in safe.stdout + safe.stderr
 
 
-@pytest.mark.parametrize("failure", ["", "uvx"])
+@pytest.mark.parametrize("failure", ["", "zizmor"])
 def test_zizmor_audits_tracked_ignored_definitions_without_inbox(
     repo: Path, tool_env: dict[str, str], failure: str
 ) -> None:
@@ -100,22 +86,17 @@ def test_zizmor_audits_tracked_ignored_definitions_without_inbox(
     untracked = repo / "untracked/action.yml"
     untracked.parent.mkdir()
     untracked.write_text("fixture\n", encoding="utf-8")
-    binary_dir = Path(tool_env["PATH"].split(":", 1)[0])
-    (binary_dir / "uvx").symlink_to(binary_dir / "uv")
     scope = run_classifier(
         [".github/workflows/check.yaml", "inbox/example/action.yml"], repo_root=repo
     )
     assert scope["zizmor"] == "true"
 
-    proc = run_step(
-        "zizmor", repo, tool_env, ZIZMOR_VERSION="1.30.1", FAIL_COMMAND=failure
-    )
+    proc = run_step("zizmor", repo, tool_env, FAIL_COMMAND=failure)
 
     assert proc.returncode == (17 if failure else 0), proc.stderr
     assert tool_calls(tool_env) == [
         [
-            "uvx",
-            "zizmor@1.30.1",
+            "zizmor",
             "--offline",
             "--strict-collection",
             "--collect=workflows,actions",
@@ -175,7 +156,7 @@ def test_unregistered_names_select_full_suite_and_preserve_spec_structure(
         "-n",
         "auto",
         "-m",
-        "not memory and not stress",
+        "not memory and not stress and not benchmark",
     ]
 
 
@@ -204,7 +185,7 @@ def test_ascii_whitespace_directory_uses_full_suite_without_split_targets(
         "-n",
         "auto",
         "-m",
-        "not memory and not stress",
+        "not memory and not stress and not benchmark",
     ]
 
 
@@ -385,7 +366,10 @@ def test_toml_without_changed_files_is_noop(
 @pytest.mark.parametrize(
     ("selection", "expected"),
     [
-        ({"BULK": "true", "ARCHIVED": "true"}, [["--all", "--strict"]]),
+        (
+            {"BULK": "true", "ARCHIVED": "true"},
+            [["--all", "--strict"], ["--archived"]],
+        ),
         (
             {"SPEC_TARGETS": "spec-one spec-two", "CHANGE_TARGETS": "change-one"},
             [
@@ -410,16 +394,7 @@ def test_openspec_target_modes(
     proc = run_step("openspec", repo, tool_env, **selection)
 
     assert proc.returncode == 0, proc.stderr
-    prefix = [
-        "npm",
-        "exec",
-        "--yes",
-        "--package",
-        "@fission-ai/openspec@1.12.0",
-        "--",
-        "openspec",
-        "validate",
-    ]
+    prefix = ["mise", "exec", "--locked", "--", "openspec", "validate"]
     assert tool_calls(tool_env) == [prefix + args for args in expected]
 
 
@@ -439,7 +414,7 @@ def test_openspec_failure_stops_later_targets(
         repo,
         tool_env,
         SPEC_TARGETS="spec-one spec-two",
-        FAIL_COMMAND="npm exec",
+        FAIL_COMMAND="mise exec",
     )
 
     assert proc.returncode == 17
@@ -487,7 +462,15 @@ def test_python_dependency_only_full_type_check(
 
     assert proc.returncode == 0, proc.stderr
     assert tool_calls(tool_env) == [
-        ["uv", "run", "--no-sync", "ty", "check", "--exclude", "inbox/**"]
+        [
+            "uv",
+            "run",
+            "--no-sync",
+            "ty",
+            "check",
+            "--exclude",
+            "inbox/**",
+        ]
     ]
 
 

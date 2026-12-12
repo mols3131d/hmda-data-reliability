@@ -82,7 +82,7 @@ def data_operation_request_from_environment(
 ) -> DataOperationRequest:
     """지원되는 pipeline environment override만 적용해 실행 request를 생성한다.
 
-    DuckDB path, source root, source year 이외의 설정은 environment에서 읽지 않는다.
+    DuckDB path와 source root 이외의 설정은 environment에서 읽지 않는다.
     제공되지 않은 값은 ``DataOperationRequest``의 로컬 기본값을 유지한다.
     """
 
@@ -92,7 +92,6 @@ def data_operation_request_from_environment(
         for key, field in (
             ("HMDA_RELIABILITY_DUCKDB_PATH", "database_path"),
             ("HMDA_RELIABILITY_SOURCE_ROOT", "source_root"),
-            ("HMDA_RELIABILITY_SOURCE_YEAR", "source_year"),
         )
         if key in values
     }

@@ -1,0 +1,98 @@
+"""Untimed W0 setup and teardown for workloads starting from loaded Bronze."""
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from shutil import rmtree
+from tempfile import TemporaryDirectory, mkdtemp
+
+from pytest_benchmark.fixture import BenchmarkFixture
+
+from hmda_reliability.data_operations import DataOperationRequest, RawLoadResult
+from hmda_reliability.hmda_data import PartitionContentIdentity
+from tests.data_operations.benchmark.workload import (
+    PreparedWorkload,
+    duckdb_runtime_settings,
+    run_raw_load,
+    verify_loaded_bronze,
+)
+
+_OBSERVED_AT = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def record_workload(
+    benchmark: BenchmarkFixture, workload: PreparedWorkload, scenario: str
+) -> None:
+    benchmark.extra_info.update(
+        {
+            "workload_id": workload.spec.workload_id,
+            "scenario": scenario,
+            "row_count": workload.spec.row_count,
+            "seed": workload.spec.seed,
+            "source_year": workload.spec.source_year,
+            "source_bytes": workload.source_bytes,
+            "expected_sum_loan_amount": workload.expected.sum_loan_amount,
+            "expected_sum_income": workload.expected.sum_income,
+            "cache_condition": "warm_os_page_cache",
+            **duckdb_runtime_settings(),
+        }
+    )
+
+
+def benchmark_loaded_bronze[Result](
+    benchmark: BenchmarkFixture,
+    workload: PreparedWorkload,
+    tmp_path: Path,
+    *,
+    scenario: str,
+    run: Callable[[DataOperationRequest], Result],
+    verify: Callable[[DataOperationRequest, Result], None],
+    dbt_project_dir: Path = Path("dbt"),
+) -> None:
+    record_workload(benchmark, workload, scenario)
+
+    with TemporaryDirectory(dir=tmp_path) as scratch:
+        request: DataOperationRequest
+        initial_identity: PartitionContentIdentity
+        load_result: RawLoadResult
+        result: Result
+
+        def setup() -> None:
+            nonlocal request, initial_identity, load_result
+            round_dir = Path(mkdtemp(dir=scratch))
+            request = DataOperationRequest(
+                database_path=round_dir / "bronze.duckdb",
+                source_root=workload.source_root,
+                source_year=workload.spec.source_year,
+                observed_at=_OBSERVED_AT,
+                dbt_project_dir=dbt_project_dir,
+                dbt_profiles_dir=dbt_project_dir,
+                dbt_manifest_path=round_dir / "current" / "manifest.json",
+                dbt_run_results_path=round_dir / "current" / "run_results.json",
+                dbt_run_target_path=round_dir / "dbt-runs",
+            )
+            load_result = run_raw_load(request)
+            initial_identity = verify_loaded_bronze(
+                request, load_result, workload.expected
+            )
+
+        def target() -> None:
+            nonlocal result
+            result = run(request)
+
+        def teardown() -> None:
+            try:
+                final_identity = verify_loaded_bronze(
+                    request, load_result, workload.expected
+                )
+                assert final_identity == initial_identity
+                verify(request, result)
+            finally:
+                rmtree(request.database_path.parent)
+
+        benchmark.pedantic(
+            target, setup=setup, teardown=teardown, rounds=5, warmup_rounds=1
+        )
+        if benchmark.disabled:
+            # pytest-benchmark omits teardown in disabled mode.
+            teardown()

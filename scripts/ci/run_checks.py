@@ -44,43 +44,38 @@ def python() -> None:
     if files:
         run(["uv", "run", "--no-sync", "ruff", "check", *files])
         run(["uv", "run", "--no-sync", "ruff", "format", "--check", *files])
+    type_check = ["uv", "run", "--no-sync", "ty", "check"]
     if os.environ.get("FULL_TYPE", "false") == "true":
-        run(["uv", "run", "--no-sync", "ty", "check", "--exclude", "inbox/**"])
+        run([*type_check, "--exclude", "inbox/**"])
         return
     targets = [*environment_targets("TYPE_TARGETS"), *files]
     if targets:
-        run(["uv", "run", "--no-sync", "ty", "check", *targets])
+        run([*type_check, *targets])
 
 
 def openspec() -> None:
-    validate = [
-        "npm",
-        "exec",
-        "--yes",
-        "--package",
-        "@fission-ai/openspec@1.12.0",
-        "--",
-        "openspec",
-        "validate",
-    ]
+    validate = ["mise", "exec", "--locked", "--", "openspec", "validate"]
+    archived = os.environ.get("ARCHIVED", "false") == "true"
     if os.environ.get("BULK", "false") == "true":
         run([*validate, "--all", "--strict"])
-        return
-    specs = environment_targets("SPEC_TARGETS")
-    changes = environment_targets("CHANGE_TARGETS")
-    for target in specs:
-        run([*validate, target, "--type", "spec", "--strict"])
-    for target in changes:
-        run([*validate, target, "--type", "change", "--strict"])
-    archived = os.environ.get("ARCHIVED", "false") == "true"
+    else:
+        specs = environment_targets("SPEC_TARGETS")
+        changes = environment_targets("CHANGE_TARGETS")
+        if not specs and not changes and not archived:
+            print(
+                "OpenSpec changed paths were not assigned a validation target",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+        for target in specs:
+            run([*validate, target, "--type", "spec", "--strict"])
+        for target in changes:
+            run([*validate, target, "--type", "change", "--strict"])
     if archived:
         run([*validate, "--archived"])
-    if not specs and not changes and not archived:
-        print(
-            "OpenSpec changed paths were not assigned a validation target",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
+
+
+_NON_RESOURCE_MARKER_EXPRESSION = "not memory and not stress and not benchmark"
 
 
 def pytest() -> None:
@@ -102,7 +97,16 @@ def pytest() -> None:
         else []
     )
     if os.environ.get("FULL_TESTS", "false") == "true":
-        run([*common, *selected_args, "-n", "auto", "-m", "not memory and not stress"])
+        run(
+            [
+                *common,
+                *selected_args,
+                "-n",
+                "auto",
+                "-m",
+                _NON_RESOURCE_MARKER_EXPRESSION,
+            ]
+        )
         return
     targets = environment_targets("TARGETS")
     if not targets:
@@ -115,14 +119,18 @@ def pytest() -> None:
             *selected_args,
             *parallel,
             "-m",
-            "not memory and not stress",
+            _NON_RESOURCE_MARKER_EXPRESSION,
             *targets,
         ]
     )
 
 
 def json() -> None:
-    files = collect_changed_files(patterns=("*.json", "*.jsonc"))
+    files = [
+        path
+        for path in collect_changed_files(patterns=("*.json", "*.jsonc"))
+        if not path.startswith(".mise/locks/")
+    ]
     if files:
         run(["python", "scripts/biome.py", "check", *files])
 
@@ -132,26 +140,6 @@ def toml() -> None:
     if files:
         run(["python", "scripts/tombi.py", "format", "--check", *files])
         run(["python", "scripts/tombi.py", "lint", *files])
-
-
-def tooling() -> None:
-    packages = []
-    if os.environ.get("JSON", "false") == "true":
-        packages.append("@biomejs/biome@2")
-    if os.environ.get("TOML", "false") == "true":
-        packages.append("tombi@1")
-    if packages:
-        run(
-            [
-                "npm",
-                "install",
-                "--prefix",
-                ".local/tooling",
-                "--no-save",
-                "--package-lock=false",
-                *packages,
-            ]
-        )
 
 
 def zizmor() -> None:
@@ -179,8 +167,7 @@ def zizmor() -> None:
         raise SystemExit(1)
     run(
         [
-            "uvx",
-            f"zizmor@{os.environ['ZIZMOR_VERSION']}",
+            "zizmor",
             "--offline",
             "--strict-collection",
             "--collect=workflows,actions",
@@ -200,7 +187,6 @@ def main() -> None:
         "pytest": pytest,
         "json": json,
         "toml": toml,
-        "tooling": tooling,
         "zizmor": zizmor,
     }
     parser = argparse.ArgumentParser(description=__doc__)

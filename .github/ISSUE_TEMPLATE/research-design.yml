@@ -1,0 +1,25 @@
+name: Research / Design
+description: 대안을 비교하거나 구현 전에 결정할 설계 질문을 정리합니다.
+type: Task
+labels:
+  - design
+body:
+  - type: markdown
+    attributes:
+      value: 제목에 결정할 대상과 질문을 적어 주세요. 공개 가능한 근거만 연결하고 비밀 값과 비공개 작업 정보는 제외하세요.
+  - type: textarea
+    id: questions
+    attributes:
+      label: Questions and Scope
+      description: 어떤 결정을 내려야 하나요? 비교할 대안과 제약, 아직 확인하지 못한 전제를 적어 주세요.
+      placeholder: 조사 재생에 필요한 근거를 실행 시점에 저장할지, 나중에 다시 읽을지 비교합니다.
+    validations:
+      required: true
+  - type: textarea
+    id: expected_outputs
+    attributes:
+      label: Expected Outputs
+      description: 어떤 근거로 대안을 고르나요? 결정과 남은 한계를 기록할 곳을 적고, 기존 실험이나 PR이 있으면 연결해 주세요.
+      placeholder: 같은 입력 파일이 교체된 사례로 두 방법을 비교하고 선택 이유와 후속 구현 범위를 이 이슈에 남깁니다.
+    validations:
+      required: true

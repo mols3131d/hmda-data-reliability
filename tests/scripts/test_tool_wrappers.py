@@ -32,7 +32,7 @@ def _load_script(
     ("script_name", "tool_name"),
     [("biome.py", "biome"), ("tombi.py", "tombi")],
 )
-def test_local_node_wrapper_forwards_tool_and_cli_args(
+def test_mise_wrapper_forwards_tool_and_cli_args(
     monkeypatch: pytest.MonkeyPatch,
     script_name: str,
     tool_name: str,
@@ -41,7 +41,7 @@ def test_local_node_wrapper_forwards_tool_and_cli_args(
     calls: list[tuple[str, tuple[str, ...], Path]] = []
     commands = ModuleType("_commands")
 
-    def fake_run_local_node_tool(
+    def fake_run_mise(
         tool: str,
         args: Sequence[str],
         *,
@@ -50,7 +50,7 @@ def test_local_node_wrapper_forwards_tool_and_cli_args(
         calls.append((tool, tuple(args), cwd))
         return 17
 
-    commands.__dict__["run_local_node_tool"] = fake_run_local_node_tool
+    commands.__dict__["run_mise"] = fake_run_mise
     namespace = _load_script(monkeypatch, script_name, commands)
     monkeypatch.setattr(sys, "argv", [script_name, "check", "example.txt"])
 
@@ -60,31 +60,22 @@ def test_local_node_wrapper_forwards_tool_and_cli_args(
 
 
 @pytest.mark.unit
-def test_rulesync_wrapper_forwards_package_binary_and_args(
+def test_rulesync_wrapper_forwards_binary_and_args(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Rulesync wrapper preserves package, binary, args, and repository cwd."""
-    calls: list[tuple[str, str, tuple[str, ...], Path]] = []
+    calls: list[tuple[str, tuple[str, ...], Path]] = []
     commands = ModuleType("_commands")
 
-    def fake_run_npm_exec(
-        package: str,
-        binary: str,
-        args: Sequence[str],
-        *,
-        cwd: Path,
-    ) -> int:
-        calls.append((package, binary, tuple(args), cwd))
+    def fake_run_mise(binary: str, args: Sequence[str], *, cwd: Path) -> int:
+        calls.append((binary, tuple(args), cwd))
         return 23
 
-    commands.__dict__["run_npm_exec"] = fake_run_npm_exec
+    commands.__dict__["run_mise"] = fake_run_mise
     namespace = _load_script(monkeypatch, "rulesync.py", commands)
 
     run = cast(Callable[[Sequence[str]], int], namespace["_run"])
     assert run(("generate", "--check")) == 23
-    assert calls == [
-        ("rulesync@latest", "rulesync", ("generate", "--check"), REPO_ROOT)
-    ]
+    assert calls == [("rulesync", ("generate", "--check"), REPO_ROOT)]
 
 
 @pytest.mark.unit
@@ -94,14 +85,9 @@ def test_rulesync_generate_emits_stale_projection_notice(
 ) -> None:
     """Rulesync generate prints stale projection review notice to stderr."""
     commands = ModuleType("_commands")
-    commands.__dict__["run_npm_exec"] = lambda *_args, **_kwargs: 0
+    commands.__dict__["run_mise"] = lambda *_args, **_kwargs: 0
     namespace = _load_script(monkeypatch, "rulesync.py", commands)
 
-    monkeypatch.setattr(
-        namespace["_write_claude_bridges"],
-        "__code__",
-        (lambda: None).__code__,
-    )
     monkeypatch.setattr(sys, "argv", ["rulesync.py", "generate"])
 
     main = cast(Callable[[], int], namespace["main"])

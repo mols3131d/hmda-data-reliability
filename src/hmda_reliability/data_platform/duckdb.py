@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import fcntl
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from os import getpid
 from pathlib import Path
@@ -37,7 +37,7 @@ class DuckDBMutationLockError(Exception):
 @contextmanager
 def database_mutation_lock(
     database_path: str | Path | None,
-) -> Iterator[None]:
+) -> Generator[None]:
     """File-based DuckDB mutation을 canonical path별로 직렬화한다.
 
     동시성 및 락 수명 규칙:

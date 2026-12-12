@@ -104,27 +104,35 @@ def test_explicit_otlp_export_preserves_offline_ai_guard(
         guard
         + """
 from socket import AI_NUMERICHOST, getaddrinfo
-from threading import Event
+from threading import Event, Lock
 from queue import Queue
 
 import requests
 
 ai_test_started = Event()
 collector_result = Queue()
+collector_lock = Lock()
+collector_probed = False
 
-def collector_post(self, url, **kwargs):
+def collector_request(self, method, url, **kwargs):
+    global collector_probed
+    assert method.upper() == "POST"
     assert ai_test_started.wait(timeout=10)
-    try:
-        getaddrinfo('127.0.0.1', 4318, flags=AI_NUMERICHOST)
-    except OSError as error:
-        collector_result.put(str(error))
-    else:
-        collector_result.put('exported')
+    # Reuse the simulated collector connection for later span batches.
+    with collector_lock:
+        if not collector_probed:
+            collector_probed = True
+            try:
+                getaddrinfo('127.0.0.1', 4318, flags=AI_NUMERICHOST)
+            except OSError as error:
+                collector_result.put(str(error))
+            else:
+                collector_result.put('exported')
     response = requests.Response()
     response.status_code = 200
     return response
 
-requests.Session.post = collector_post
+requests.Session.request = collector_request
 
 @pytest.fixture
 def collector():

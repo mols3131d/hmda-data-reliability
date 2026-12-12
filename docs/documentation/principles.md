@@ -49,7 +49,6 @@ LLM과 AI Agent는 사람을 위한 품질을 유지하면서 필요한 문서�
 이 문서는 `docs/**` 일반 문서의 품질과 ownership 원칙을 소유한다. 다음 concern은 더 구체적인 owner를 따른다.
 
 - `docs/**`의 trust boundary, phase lifecycle과 subject ownership → [`../AGENTS.md`](../AGENTS.md)
-- 일반 문서 frontmatter의 schema와 required field → [`../../frontmatter.json`](../../frontmatter.json)
-- frontmatter 적용과 `description` 작성 → [Frontmatter](frontmatter.md)
+- 일반 문서 frontmatter의 필드, 적용 범위와 `description` 작성 → [Frontmatter](frontmatter.md)
 - README 생성과 작성 → [README Authoring](readme-authoring.md)
 - Markdown 문법·표현의 repository rule → [`.rulesync/rules/markdown.md`](../../.rulesync/rules/markdown.md)

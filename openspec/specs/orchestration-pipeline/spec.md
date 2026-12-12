@@ -76,7 +76,7 @@ Orchestration은 source parsing, ingestion, analytics build, artifact promotion 
 
 ### Requirement: Data quality gate execution
 
-시스템은 raw load 성공 후 analytics build 이전에 신뢰성 품질 게이트를 실행해야 한다(SHALL). Gate는 canonical dbt source relation과 partition column을 사용해 dbt가 소비할 전체 Bronze population을 평가해야 하며(MUST), quality-gated analytics build는 bundled canonical dbt project/profile configuration을 사용해야 한다(MUST). Analytics build는 database mutation lock 안에서 같은 전체 gate를 재검증한 뒤 동일한 lock을 유지한 채 dbt subprocess를 시작해야 한다(MUST). Orchestration은 task dependency와 task state만 조율하고, profile 구성과 lock-bound build 조합은 Data Operations에, baseline, threshold, detector와 blocking 판정은 Reliability public boundary에 위임해야 한다(MUST). 품질 게이트는 structural validation failure(파티션 식별자 누락, 프로파일 컬럼 계약 불일치)와 detector incident(통계적 이상 탐지)를 구분해 평가해야 하며(MUST), detector incident 중에서는 null spike와 empty partition만 pipeline을 차단해야 한다(SHALL).
+시스템은 raw load 성공 후 분석 빌드 전에 canonical dbt source relation과 partition column으로 전체 소비 Bronze population의 품질을 검사해야 한다(SHALL). 빌드는 bundled canonical dbt project/profile을 사용하고, 같은 database mutation lock을 유지한 채 전체 gate를 재검증하고 dbt를 시작해야 한다(MUST). Structural validation failure와 detector incident는 구분하고, detector incident 중 null spike와 empty partition만 pipeline을 차단해야 한다(SHALL).
 
 #### Scenario: Quality gate passes – no anomaly detected
 
@@ -142,7 +142,7 @@ Orchestration은 source parsing, ingestion, analytics build, artifact promotion 
 #### Scenario: Delegated quality policy
 
 - **WHEN** quality gate 태스크가 현재 파티션을 평가할 때
-- **THEN** Orchestration은 baseline, threshold 또는 detector 선택을 직접 구현해서는 안 됨
+- **THEN** Orchestration은 task 의존성·상태만 조율하며 baseline, threshold 또는 detector 선택을 직접 구현해서는 안 됨
 - **AND** Reliability public boundary가 blocking 판정을 수행해야 함
 - **AND** Data Operations가 전체 Bronze partition profile, Reliability 호출과 lock-bound quality-gated build를 조합해야 함
 

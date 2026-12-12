@@ -1,6 +1,6 @@
 ---
 title: "Version Control and GitHub"
-description: "Branch, commit, Pull Request와 review guide를 연결하는 docs/development/vcs-git directory의 entrypoint입니다."
+description: "GitHub 작업 관리, 브랜치, 커밋, PR과 리뷰에 필요한 가이드를 찾습니다."
 categories:
   - software-engineering
 tags:
@@ -16,6 +16,8 @@ Git과 GitHub 작업의 진입점이다. 작업에 해당하는 문서를 읽고
 
 | Task | Guide |
 | --- | --- |
+| 이슈 분류·검색, 우선순위·작업량·일정, Project 운영 | [GitHub Work Management](github-work-management.md) |
+| Issue 작성·인계 댓글 | [GitHub Templates](../../../.github/templates/README.md), [Handoff Comment Template](../../../.github/templates/issue-handoff-comment.md) |
 | branch 생성·운영 | [Branches](branch.md) |
 | commit 작성 | [Commits](commit.md) |
 | Pull Request 작성·갱신 | [Pull Requests](pull-request.md) |

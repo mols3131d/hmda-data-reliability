@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import fcntl
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
@@ -47,7 +47,7 @@ def artifact_projection_id(manifest_path: Path, run_results_path: Path) -> str:
 
 
 @contextmanager
-def artifact_projection_lock(directory: Path, *, exclusive: bool) -> Iterator[None]:
+def artifact_projection_lock(directory: Path, *, exclusive: bool) -> Generator[None]:
     """Current artifact pair 접근을 shared/exclusive local lock으로 직렬화한다.
 
     Lock 규칙 및 예외 보존 정책:

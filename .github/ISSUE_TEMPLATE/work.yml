@@ -1,0 +1,25 @@
+name: Task
+description: 리팩터링, 테스트, 성능 측정, 개발 도구나 문서 정비를 요청합니다.
+type: Task
+body:
+  - type: markdown
+    attributes:
+      value: 제목에 대상과 바꿀 동작을 적어 주세요. 공개 이슈이므로 비밀 값, 원본 데이터, 비공개 작업 정보는 제외하세요.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: 어떤 불편을 해결하나요? 범위와 유지할 동작을 적고, 관련 이슈나 PR이 있으면 번호로 연결해 주세요.
+      placeholder: AI 단위 테스트가 탐지기를 실행하지 않고도 사고 입력을 구성할 수 있어야 합니다.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: 완료 여부를 확인할 동작, 측정값 또는 산출물을 적어 주세요.
+      placeholder: |
+        - [ ] 탐지기를 호출하지 않아도 대표 입력으로 테스트가 통과합니다.
+        - [ ] 실제 조사 기록 경로에 파일이 생기지 않습니다.
+    validations:
+      required: true

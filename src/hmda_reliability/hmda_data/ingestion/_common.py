@@ -7,7 +7,10 @@ from pathlib import Path
 
 import duckdb
 
-from hmda_reliability.data_platform.duckdb import table_columns
+from hmda_reliability.data_platform.duckdb import (
+    current_database_path,
+    table_columns,
+)
 from hmda_reliability.hmda_data.errors import HMDADataValidationError
 from hmda_reliability.hmda_data.ingestion._source_query import source_union_sql
 from hmda_reliability.logger import get_logger
@@ -77,3 +80,14 @@ def validate_required_columns(
         _LOGGER.error("HMDA 핵심 컬럼 누락", extra=context)
         msg = "HMDA 원천 데이터에 필수 컬럼이 없습니다."
         raise HMDADataValidationError(msg, context=context)
+
+
+def resolve_ingestion_target(
+    target: duckdb.DuckDBPyConnection | str | Path,
+) -> tuple[Path | None, bool]:
+    """Return ``(database_path, owns_connection)`` for a path or connection target."""
+
+    if isinstance(target, str | Path):
+        database_path = None if str(target) == ":memory:" else Path(target)
+        return database_path, True
+    return current_database_path(target), False

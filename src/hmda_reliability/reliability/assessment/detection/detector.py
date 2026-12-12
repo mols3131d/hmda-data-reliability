@@ -16,6 +16,8 @@ from hmda_reliability.reliability.contracts import (
     ProfileSnapshot,
 )
 
+_MAX_TIMEDELTA_MINUTES = timedelta.max.days * 24 * 60
+
 
 class BasicIncidentDetector:
     """파이프라인 상태를 변경하지 않고 프로파일을 비교하여 인시던트를 감지한다.
@@ -23,7 +25,8 @@ class BasicIncidentDetector:
     감지 규칙 평가 순서 및 불변식:
     1. `_detect_volume_drop`: 실제 행 수 감소가 있고 감소율이 임계값 이상일 때 감지
        (베이스라인 행 수가 0인 경우 검사 제외).
-    2. `_detect_null_spike`: 실제 결측률 증가가 있고 증가량이 임계값 이상일 때 감지.
+    2. `_detect_null_spike`: 실제 결측률 증가가 있고 증가량이 임계값 이상일 때 감지
+       (baseline에 관측되지 않은 컬럼은 비교 제외).
     3. `_detect_schema_drift`: 스키마 해시 불일치 시 감지.
     4. `_detect_freshness_delay`: Bronze 파티션의 관측 시점 대비 수집 경과 시간이
        임계값 이상일 때 감지.
@@ -73,7 +76,9 @@ class BasicIncidentDetector:
     ) -> list[DetectionResult]:
         results: list[DetectionResult] = []
         for column, current_rate in sorted(request.current.null_rates.items()):
-            baseline_rate = request.baseline.null_rates.get(column, 0.0)
+            baseline_rate = request.baseline.null_rates.get(column)
+            if baseline_rate is None:
+                continue
             delta = current_rate - baseline_rate
             if delta <= 0 or delta < request.thresholds.null_spike_delta:
                 continue
@@ -127,7 +132,10 @@ class BasicIncidentDetector:
         if freshness_at is None:
             return []
         age = current.observed_at - freshness_at
-        threshold = timedelta(minutes=request.thresholds.freshness_max_age_minutes)
+        max_age_minutes = request.thresholds.freshness_max_age_minutes
+        if max_age_minutes > _MAX_TIMEDELTA_MINUTES:
+            return []
+        threshold = timedelta(minutes=max_age_minutes)
         if age < threshold:
             return []
         age_minutes = age.total_seconds() / 60
@@ -136,7 +144,7 @@ class BasicIncidentDetector:
             "freshness_at": freshness_at.isoformat(),
             "freshness_status": current.freshness_status.value,
             "freshness_age_minutes": age_minutes,
-            "max_age_minutes": request.thresholds.freshness_max_age_minutes,
+            "max_age_minutes": max_age_minutes,
         }
         return [
             _result(

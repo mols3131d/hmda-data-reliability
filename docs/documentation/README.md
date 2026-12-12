@@ -19,7 +19,7 @@ tags:
 | Document | Use When |
 | --- | --- |
 | [Documentation Principles](principles.md) | 문서의 목적, ownership, 정본, 탐색성, 현재성과 유지보수성을 판단할 때 |
-| [Frontmatter](frontmatter.md) | 일반 문서의 frontmatter 적용 범위와 `description` 작성 기준을 확인할 때 |
+| [Frontmatter](frontmatter.md) | 일반 문서의 frontmatter 필드, 적용 범위와 `description` 작성 기준을 확인할 때 |
 | [README Authoring](readme-authoring.md) | 디렉터리나 문서 묶음에 README가 필요한지, 무엇을 담을지 판단할 때 |
 
-Field schema와 required 여부는 repository root의 [`frontmatter.json`](../../frontmatter.json)이 소유한다. Generated `INDEX.tsv`와 같은 파생 목록의 동작은 해당 generator와 tooling guide가 소유하며 이 디렉터리에서 복제하지 않는다.
+Generated `INDEX.tsv`와 같은 파생 목록의 동작은 해당 generator와 tooling guide가 소유한다.

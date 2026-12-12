@@ -21,7 +21,7 @@ tags:
 | Owning branch | `agent/refactor/evolve-reliability-agentic-architecture` |
 | Baseline HEAD | `800e613e370ee5799aa7dca11080df06e730ead2` (base `f1de6256cdd1e034f655b2f2ee3997481d0b195c`) |
 | Modified code & tests | [`src/hmda_reliability/runtime_ai/provider.py`](../../src/hmda_reliability/runtime_ai/provider.py), [`src/hmda_reliability/reliability_ai/execution/service.py`](../../src/hmda_reliability/reliability_ai/execution/service.py), [`tests/reliability_ai/test_investigation_agent.py`](../../tests/reliability_ai/test_investigation_agent.py), [`tests/reliability_ai/test_execution_service.py`](../../tests/reliability_ai/test_execution_service.py) |
-| OpenSpec tracking | [Migration Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md) Task 2·Task 4 재개 후 완료 재확인 (`7/7 all_done`) |
+| OpenSpec tracking | [Migration Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md) Task 2·Task 4 재개 후 완료 재확인 (`7/7 all_done`) |
 | Independent review | 2차 `mols-review-dualvantage` 판정 `clear` (1차 리뷰 `C1` 테스트 인자 스키마 정합성 보완 완료) |
 
 ## Completed Remediations (RED → GREEN)

@@ -26,7 +26,7 @@ tags:
 | F2 | Major | bounded context projection이 존재하지만 실제 Evidence 도구가 원본 payload를 별도로 전달한다. | provider 입력 의미를 기존 projection owner로 모으고 실제 tool 메시지까지 연결해 검증한다. |
 | F3 | Major | 조사와 Recovery 각각의 유효성이 둘을 조합한 사건·대상 일치를 보장하지 않는다. | 기존 execution 진입점에서 교차 입력 preflight를 소유하고 충돌 시 실행 차단을 검증한다. |
 
-F1~F3은 모두 기존 PR 목표와 [Migration Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md) 안의 미완료 접점이다. Caller는 `current_required`로 분류한다. 이는 해당 구현을 이번 문서 작업에서 수정하라는 권한이 아니다. 선택적 추가 모듈 분리와 개발 생산성 실험은 아래에서 별도로 구분한다.
+F1~F3은 모두 기존 PR 목표와 [Migration Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md) 안의 미완료 접점이다. Caller는 `current_required`로 분류한다. 이는 해당 구현을 이번 문서 작업에서 수정하라는 권한이 아니다. 선택적 추가 모듈 분리와 개발 생산성 실험은 아래에서 별도로 구분한다.
 
 ## Goal Clarification
 

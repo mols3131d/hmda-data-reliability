@@ -37,8 +37,8 @@ class Scope:
     python: bool = False
     lock: bool = False
     build: bool = False
+    mise: bool = False
     lefthook: bool = False
-    routes: bool = False
     tach: bool = False
     zizmor: bool = False
     actionlint: bool = False
@@ -107,6 +107,15 @@ def classify(paths: list[str]) -> Scope:
     for path in paths:
         if not path or path.startswith("inbox/"):
             continue
+        mise_root_changed = path in {"mise.toml", "mise.lock"}
+        if mise_root_changed or path.startswith(".mise/locks/"):
+            scope.mise = True
+            if mise_root_changed or path.startswith(
+                ".mise/locks/npm-fission-ai-openspec/"
+            ):
+                scope.openspec = scope.openspec_bulk = True
+            if path != "mise.toml":
+                continue
         if matches(
             path,
             ".github/workflows/*.yml",
@@ -120,17 +129,6 @@ def classify(paths: list[str]) -> Scope:
             scope.actionlint = True
         exists = Path(path).is_file()
         dependency_changed = path in DEPENDENCY_INPUTS
-        if matches(
-            path,
-            ".rulesync/rules/*",
-            ".rulesync/skills/*/SKILL.md",
-            "rulesync.jsonc",
-            "rulesync.lock",
-            "skills-lock.json",
-            ".agents/route/*",
-            "scripts/agent_routes/*",
-        ):
-            scope.routes = True
         if exists and matches(path, "*.json", "*.jsonc"):
             scope.json = True
         if exists and matches(path, "*.toml"):

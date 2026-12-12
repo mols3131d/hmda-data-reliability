@@ -19,7 +19,7 @@ tags:
 
 - **Work unit:** PR #284, branch `agent/refactor/evolve-reliability-agentic-architecture`.
 - **Evidence basis:** 2026-11-07 확인한 head `1b0bd473e1f0e6c8318974e4b150aeb50968c959`, base `57cd2bd49aa380273f677719c6b2aa68f49641ee` 및 05·06의 제한된 검증 근거.
-- **Planning owner:** 기존 Change `reliability-agentic-review-enable-bounded-tools`의 [Proposal](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/proposal.md), [Design](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/design.md), [Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md). 확인 시 구현 과제는 0/7이며 선행 코드의 존재와 acceptance 완료는 구분한다.
+- **Planning owner:** 기존 Change `reliability-agentic-review-enable-bounded-tools`의 [Proposal](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/proposal.md), [Design](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/design.md), [Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md). 확인 시 구현 과제는 0/7이며 선행 코드의 존재와 acceptance 완료는 구분한다.
 - **Current action:** 이 문서만 추가한다. 05·06, OpenSpec, 제품 코드·테스트, 원격 평가 자산과 PR 상태는 변경하지 않는다.
 
 ## Goals and Boundaries
@@ -103,9 +103,9 @@ Task 6은 기존 원격 Prompt·Dataset inventory와 등록 부작용을 확인�
 
 | Artifact | Proposed Revision | Preserved Boundary |
 | --- | --- | --- |
-| [Proposal](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/proposal.md) | 제품 기능과 개발 에이전트의 독립 변경·정확한 통합을 동등한 목표로 명시하고 05·06 근거를 연결한다. | Intent·scope·impact만 소유한다. 작업 순서나 review process를 넣거나 새 capability를 만들지 않는다. |
-| [Design](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/design.md) | D2에 provider 자료 정책의 단일 소유와 실제 도구 경로의 소비 관계를, D5에 execution 교차 입력 검증의 소유권을 명확히 한다. | 기술적 책임과 이전 선택만 소유한다. 새로운 동작·완료 기준을 발명하거나 generic 공통 계층을 추가하지 않는다. |
-| [Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md) | 기존 7개 과제에 의존성·조건부 병렬화·실제 연결 검증·동반 문서 이전·개발 협업 근거를 구체화한다. | 기존 번호와 미완료 상태 0/7을 유지한다. Review·승인 대기를 새 구현 과제로 만들지 않는다. |
+| [Proposal](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/proposal.md) | 제품 기능과 개발 에이전트의 독립 변경·정확한 통합을 동등한 목표로 명시하고 05·06 근거를 연결한다. | Intent·scope·impact만 소유한다. 작업 순서나 review process를 넣거나 새 capability를 만들지 않는다. |
+| [Design](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/design.md) | D2에 provider 자료 정책의 단일 소유와 실제 도구 경로의 소비 관계를, D5에 execution 교차 입력 검증의 소유권을 명확히 한다. | 기술적 책임과 이전 선택만 소유한다. 새로운 동작·완료 기준을 발명하거나 generic 공통 계층을 추가하지 않는다. |
+| [Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md) | 기존 7개 과제에 의존성·조건부 병렬화·실제 연결 검증·동반 문서 이전·개발 협업 근거를 구체화한다. | 기존 번호와 미완료 상태 0/7을 유지한다. Review·승인 대기를 새 구현 과제로 만들지 않는다. |
 | Delta specs | 현재 F1~F3을 이미 포괄하므로 이번 보강만을 위한 수정은 제안하지 않는다. | 이후 새 observable behavior가 필요해지면 Design·Tasks에 숨기지 않고 해당 Spec에서 먼저 합의한다. |
 
 ## Next Action

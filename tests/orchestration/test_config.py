@@ -22,13 +22,21 @@ def test_runtime_adapter_applies_environment_values() -> None:
         environment={
             "HMDA_RELIABILITY_DUCKDB_PATH": "scratch/environment.duckdb",
             "HMDA_RELIABILITY_SOURCE_ROOT": "scratch/environment-hmda",
-            "HMDA_RELIABILITY_SOURCE_YEAR": "2024",
         },
     )
 
     assert request.database_path == Path("scratch/environment.duckdb")
     assert request.source_root == Path("scratch/environment-hmda")
-    assert request.source_year == 2024
+    assert request.source_year == 2025
+
+
+def test_runtime_adapter_ignores_source_year_environment_variable() -> None:
+    request = data_operation_request_from_runtime(
+        {},
+        environment={"HMDA_RELIABILITY_SOURCE_YEAR": "2024"},
+    )
+
+    assert request.source_year == 2025
 
 
 def test_runtime_adapter_applies_explicit_values() -> None:
@@ -63,11 +71,11 @@ def test_runtime_adapter_prefers_explicit_values_over_environment() -> None:
 
 def test_valid_explicit_value_masks_invalid_environment_value() -> None:
     request = data_operation_request_from_runtime(
-        {"source_year": 2025},
-        environment={"HMDA_RELIABILITY_SOURCE_YEAR": "not-a-year"},
+        {"database_path": "scratch/configured.duckdb"},
+        environment={"HMDA_RELIABILITY_DUCKDB_PATH": ""},
     )
 
-    assert request.source_year == 2025
+    assert request.database_path == Path("scratch/configured.duckdb")
 
 
 def test_runtime_adapter_rejects_invalid_explicit_year() -> None:

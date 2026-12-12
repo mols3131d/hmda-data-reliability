@@ -25,7 +25,7 @@ tags:
 | Code Head SHA | `6870ca2986b5671394278e3555e2b8e8299e598c` (이후 커밋은 본 인박스 보고서 전용) |
 | GitHub mergeability | `mergeable: true`, `mergeable_state: "clean"` |
 | Remote CI (`CI Lite`) | [Run 42487737431](https://github.com/mols3131d/hmda-data-reliability/actions/runs/42487737431), [Run 42491693205](https://github.com/mols3131d/hmda-data-reliability/actions/runs/42491693205) — `completed / success` |
-| OpenSpec tracking | [Migration Tasks](../../openspec/changes/reliability-agentic-review-enable-bounded-tools/tasks.md) `7/7 all_done` |
+| OpenSpec tracking | [Migration Tasks](../../openspec/changes/archive/2026-12-10-reliability-agentic-review-enable-bounded-tools/tasks.md) `7/7 all_done` |
 
 ## Self-Review Checklist
 

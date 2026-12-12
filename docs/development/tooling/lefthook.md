@@ -11,7 +11,7 @@ tags:
 
 # Lefthook
 
-Lefthook 자체의 설치 방법, configuration option과 command reference는 [Lefthook 공식 문서](https://lefthook.dev/)를 따른다. 이 repository에서는 [`lefthook.yml`](../../../lefthook.yml)이 hook 동작을 소유하고 [`scripts/bootstrap.py`](../../../scripts/bootstrap.py)의 `setup`이 hook 설치를 담당한다.
+Lefthook 자체의 설치 방법, configuration option과 command reference는 [Lefthook 공식 문서](https://lefthook.dev/)를 따른다. 이 repository에서는 [`lefthook.yml`](../../../lefthook.yml)이 hook 동작을 소유하고 `mise run setup`이 hook 설치를 담당한다.
 
 Git hook은 local Git runtime을 사용할 수 있는 기여자에게 빠른 feedback을 주는 local guard다. 모든 기여 환경이 hook을 실행할 수 있다고 가정하지 않는다. Hook을 확장할 때는 검사 수를 늘리는 것보다 **commit과 push 시점에 필요한 최소 품질 경계를 낮은 마찰로 유지하는 것**을 우선한다.
 
@@ -20,10 +20,10 @@ Git hook은 local Git runtime을 사용할 수 있는 기여자에게 빠른 fee
 Clone 이후 별도로 `lefthook install`을 기억해서 실행하지 않는다. Repository setup entrypoint를 사용한다.
 
 ```bash
-uv run --no-sync python scripts/bootstrap.py setup
+mise run setup
 ```
 
-`session`과 `update`는 Git hook을 다시 설치하지 않는다.
+`sync`와 `upgrade`는 Git hook을 다시 설치하지 않는다.
 
 ## Baseline
 

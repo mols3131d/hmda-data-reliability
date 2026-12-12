@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+import time
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from multiprocessing import get_context
+from multiprocessing.synchronize import Event as ProcessEvent
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Thread, current_thread
@@ -1253,7 +1256,7 @@ def test_backfill_preserves_committed_state_on_staging_cleanup_failure(
     database_path = tmp_path / "target.duckdb"
 
     @contextmanager
-    def fail_staging_cleanup() -> Iterator[str]:
+    def fail_staging_cleanup() -> Generator[str]:
         try:
             with TemporaryDirectory(dir=tmp_path) as directory:
                 yield directory
@@ -1348,6 +1351,153 @@ def test_backfill_request_rejects_non_path_source_items() -> None:
                 ),
             }
         )
+
+
+def _hold_backfill_target_lock(
+    database_path: Path,
+    locked_event: ProcessEvent,
+) -> None:
+    with (
+        duckdb_module.database_mutation_lock(database_path),
+        DuckDBConnectionManager(database_path) as connection,
+    ):
+        connection.execute("CREATE TABLE IF NOT EXISTS holder_probe (id INTEGER)")
+        locked_event.set()
+        time.sleep(0.3)
+
+
+@pytest.mark.component
+def test_path_backfill_locks_before_opening_database(tmp_path: Path) -> None:
+    """Path 대상 backfill은 lock 실패 시 DB 파일을 생성하거나 열지 않는다."""
+
+    source_path = _write_hmda_csv(tmp_path)
+    proposal = _proposal_for_source(source_path)
+    request = _request(
+        approval=_approval(ApprovalStatus.APPROVED, proposal=proposal),
+        proposal=proposal,
+        source_paths=(source_path,),
+    )
+    database_path = tmp_path / "db" / "target.duckdb"
+    lock_path = database_path.with_name(f".{database_path.name}.mutation.lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path.mkdir()
+
+    with pytest.raises(BackfillValidationError, match="mutation lock") as raised:
+        execute_approved_backfill(database_path, request)
+
+    assert raised.value.mutation_state is None
+    assert not database_path.exists()
+
+
+@pytest.mark.integration
+def test_path_backfill_waits_for_synthetic_lock_and_db_holder(
+    tmp_path: Path,
+) -> None:
+    """선행 프로세스가 lock과 DuckDB를 점유 중이어도 대기 후 복구·replay한다."""
+
+    source_path = _write_hmda_csv(tmp_path)
+    proposal = _proposal_for_source(source_path)
+    request = _request(
+        approval=_approval(ApprovalStatus.APPROVED, proposal=proposal),
+        proposal=proposal,
+        source_paths=(source_path,),
+    )
+    database_path = tmp_path / "db" / "target.duckdb"
+    with DuckDBConnectionManager(database_path) as connection:
+        connection.execute("SELECT 1")
+
+    ctx = get_context("spawn")
+    locked_event = ctx.Event()
+    holder = ctx.Process(
+        target=_hold_backfill_target_lock,
+        args=(database_path, locked_event),
+    )
+    holder.start()
+    try:
+        assert locked_event.wait(timeout=10)
+        recovery = execute_approved_backfill(database_path, request)
+        holder.join(timeout=10)
+        assert holder.exitcode == 0
+    finally:
+        if holder.is_alive():
+            holder.kill()
+            holder.join(timeout=2)
+        holder.close()
+
+    replay = execute_approved_backfill(database_path, request)
+    assert recovery.mutation_state == "partition_changed"
+    assert recovery.validation_passed
+    assert replay.mutation_state == "already_recovered"
+    assert replay.validation_passed
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("replay", [False, True])
+@pytest.mark.parametrize("failure", ["unlock", "close"])
+def test_path_backfill_cleanup_failure_preserves_completed_result_and_can_replay(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replay: bool,
+    failure: str,
+) -> None:
+    """Path 대상 backfill은 close/unlock 실패 시 완료 결과를 보존한다."""
+
+    source_path = _write_hmda_csv(tmp_path)
+    candidate_path, proposal = _freshness_proposal_for_source(source_path, tmp_path)
+    request = _freshness_request(
+        _freshness_approval(proposal), proposal, candidate_path
+    )
+    database_path = tmp_path / "target.duckdb"
+    with DuckDBConnectionManager(database_path) as connection:
+        _load_stale_freshness_target(connection, source_path)
+        if replay:
+            connection.execute(
+                "UPDATE raw.hmda_loans "
+                "SET ingested_at = TIMESTAMPTZ '2026-08-15 09:00:00+00'"
+            )
+
+    original_flock = duckdb_module.fcntl.flock
+
+    def fail_target_unlock(file: TextIO, operation: int) -> None:
+        if (
+            Path(file.name).name == f".{database_path.name}.mutation.lock"
+            and operation == duckdb_module.fcntl.LOCK_UN
+        ):
+            raise OSError("target unlock failed")
+        original_flock(file, operation)
+
+    @contextmanager
+    def fail_target_close(
+        database_path: Path,
+    ) -> Generator[duckdb.DuckDBPyConnection]:
+        with DuckDBConnectionManager(database_path) as connection:
+            yield connection
+        raise duckdb.IOException("target close failed")
+
+    with monkeypatch.context() as faults:
+        if failure == "close":
+            faults.setattr(
+                recovery_executor, "DuckDBConnectionManager", fail_target_close
+            )
+        else:
+            faults.setattr(duckdb_module.fcntl, "flock", fail_target_unlock)
+        with pytest.raises(BackfillValidationError) as error:
+            execute_approved_backfill(database_path, request)
+
+    assert error.value.mutation_state == (
+        "already_recovered" if replay else "partition_changed"
+    )
+    assert error.value.reconciliation_action == "resume_verification"
+    assert error.value.context["validation_passed"] is True
+    assert error.value.context["freshness_validation_passed"] is True
+    if failure == "close":
+        assert isinstance(error.value.__cause__, duckdb.IOException)
+    else:
+        assert isinstance(error.value.__cause__, duckdb_module.DuckDBMutationLockError)
+
+    resumed = execute_approved_backfill(database_path, request)
+    assert resumed.mutation_state == "already_recovered"
+    assert resumed.validation_passed and resumed.freshness_validation_passed
 
 
 def _request(

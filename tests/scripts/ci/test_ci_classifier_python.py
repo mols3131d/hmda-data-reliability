@@ -32,12 +32,12 @@ def test_architecture_changes_prepare_and_run_boundary_check(path: str) -> None:
     )
     steps = {step["name"]: step for step in workflow["jobs"]["check"]["steps"]}
     for name in (
-        "Set up Python",
+        "Set up Python with uv",
         "Set up uv",
         "Sync dependencies",
         "Check Python dependency boundaries",
     ):
-        if name == "Set up Python":
+        if name in {"Set up Python with uv", "Set up uv"}:
             assert "if" not in steps[name]
             continue
         # 실제 workflow의 OR selector를 확인해 setup 누락도 회귀로 잡는다.
@@ -67,7 +67,6 @@ def test_unrelated_changes_do_not_select_architecture(path: str) -> None:
 @pytest.mark.parametrize(
     "script_path",
     [
-        "scripts/agent_routes/__main__.py",
         "scripts/agent_assets.py",
         "scripts/new_helper.py",
         "scripts/renamed_entrypoint.py",
@@ -85,26 +84,6 @@ def test_scripts_select_full_validation_without_name_exceptions(
 
 
 @pytest.mark.component
-@pytest.mark.parametrize(
-    "path",
-    [
-        "scripts/agent_routes/__init__.py",
-        "scripts/agent_routes/__main__.py",
-        "scripts/agent_routes/metadata.py",
-        "scripts/agent_routes/sources.py",
-        "scripts/agent_routes/indexes.py",
-    ],
-)
-def test_route_bundle_changes_select_routes_and_full_tests(path: str) -> None:
-    out = run_classifier([path])
-    assert out["routes"] == "true"
-    assert out["python"] == "true"
-    assert out["targets"] == ""
-    assert out["full_tests"] == "true"
-    assert out["full_type"] == "true"
-
-
-@pytest.mark.component
 def test_shared_commands_selects_full_validation() -> None:
     """공용 helper의 consumer 목록을 유지하지 않고 전체 검사를 선택한다."""
     out = run_classifier(["scripts/_commands.py"])
@@ -115,8 +94,8 @@ def test_shared_commands_selects_full_validation() -> None:
 
 
 @pytest.mark.component
-def test_bootstrap_selects_full_validation_without_node_tooling() -> None:
-    out = run_classifier(["scripts/bootstrap.py"])
+def test_dev_tool_selects_full_validation_without_data_changes() -> None:
+    out = run_classifier(["scripts/dev_tool.py"])
     assert out["tests"] == "true"
     assert out["full_tests"] == "true"
     assert out["full_type"] == "true"

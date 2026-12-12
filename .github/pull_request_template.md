@@ -1,43 +1,28 @@
-<!--
-Keep Summary, Goal, Tasks, Checklist, and Boundaries as the five required H2 sections, in order.
-Split a long H2 into descriptive H3 subsections when distinct topics or workstreams make it easier to scan; otherwise omit H3. Keep the three fixed Checklist H3 groups.
-Remove unused optional sections, empty headings, placeholders, and authoring comments before submitting.
--->
+## Linked Issues
 
-## Summary
+<!-- 병합으로 해결하면 Closes #번호, 부분 작업이면 Refs #번호를 일반 텍스트로 적으세요. 제한된 이슈 필드 값과 비공개 메모는 제외하세요. -->
 
-<!-- Summarize the outcome; link a related Issue or task when one exists. -->
+## Reasoning
 
-## Goal
+<!-- 어떤 사용자 경험이나 실행 흐름에 문제가 있었고, 왜 이 방법을 선택했나요? -->
 
-<!-- State the problem, intended outcome, and success criteria. Avoid repeating the Tasks list. -->
+## Goals
 
-## Tasks
+<!-- 이 PR에서 달라지는 동작과 성공 여부를 확인할 기준을 적으세요. -->
 
-<!-- Track concrete deliverables using - [ ] and - [x]. Check only completed work. Group longer task lists under descriptive H3 headings when helpful; do not duplicate the changed-files list or commit history. -->
+## Non-goals
+
+<!-- 의도적으로 제외한 범위, 유지할 계약이나 절충점을 적으세요. 해당 사항이 없으면 생략하세요. -->
+
+## QA
+
+<!-- 실제로 실행한 조건과 관찰 결과를 연결하세요. 버그는 수정 전후, 데이터 변경은 실패·재시도 후 남은 상태가 중요합니다. 검사 실행이나 측정 결과를 링크하고, 실패하거나 확인하지 못한 부분과 이유를 남기세요. -->
 
 ## Checklist
 
-<!-- Keep the fixed checks below. Check only a criterion that was actually satisfied. Keep failed, pending, or unverified checks unchecked and explain why. For an inapplicable check, replace its entire checkbox item with a plain Markdown bullet in the form `- N/A: <reason>` (for example, `- N/A: no runtime behavior to verify`); do not use any checkbox syntax for N/A because it affects GitHub task progress. Add relevant checks as needed without copying CI logs. -->
+<!-- 충족한 항목만 체크하세요. 적용할 수 없는 항목은 지우고 중요한 검증 한계는 QA에 남기세요. -->
 
-### Self-review
-
-- [ ] Confirmed the Goal and Boundaries against the actual diff.
-- [ ] Reviewed the diff for unintended changes and regressions.
-
-### Automated checks
-
-- [ ] Applicable formatting and lint checks passed.
-- [ ] Applicable automated tests passed.
-- [ ] Applicable GitHub CI checks passed.
-
-### Verification
-
-- [ ] Task-specific acceptance criteria and runtime/manual behavior verified where applicable.
-- [ ] Recorded failed, skipped, or unverified checks and unresolved risks (or confirmed none).
-
-## Boundaries
-
-<!-- Describe deliberate exclusions, material constraints, permissions, side effects, or follow-up work; use N/A when none apply. -->
-
-<!-- Optional: add useful H2 sections such as Risks, Review Focus, Compatibility, Migration, Security, Handoff, or References. Omit empty sections. Add descriptive H3 subsections only when they improve readability. -->
+- [ ] 실제 변경이 위 목표와 범위에 맞는지 확인했다.
+- [ ] 변경한 동작을 검증할 테스트를 추가하거나 갱신했다.
+- [ ] 달라진 계약이나 사용법을 명세와 문서에 반영했다.
+- [ ] 직접 확인한 결과와 남은 위험을 QA에 기록했다.

@@ -18,8 +18,8 @@ tags:
 | Area | Current implementation |
 | --- | --- |
 | Prompt | Native text composition과 history placeholder를 가진 chat prompt 세 개. `production` 기본 label·실제 version·compiled digest 보존 |
-| Setup | [setup.py](../../src/hmda_reliability/review_ai/evaluation/setup.py)에서 한국어 Markdown seed·합성 Dataset을 명시적으로 최초 등록 |
-| Experiment | [experiment.py](../../src/hmda_reliability/review_ai/evaluation/experiment.py)에서 `get_client()` → `get_dataset()` → `dataset.run_experiment(task=...)` → native `format()` |
+| Setup | [setup.py](https://github.com/mols3131d/hmda-data-reliability/blob/061a2f6435879d466dda329c14b8232d03e95b7d/src/hmda_reliability/review_ai/evaluation/setup.py)에서 한국어 Markdown seed·합성 Dataset을 명시적으로 최초 등록 |
+| Experiment | [experiment.py](https://github.com/mols3131d/hmda-data-reliability/blob/061a2f6435879d466dda329c14b8232d03e95b7d/src/hmda_reliability/review_ai/evaluation/experiment.py)에서 `get_client()` → `get_dataset()` → `dataset.run_experiment(task=...)` → native `format()` |
 | Model calls | 실제 호출 구간의 native generation에 prompt·model·전체 허용 메시지·저장된 원문·usage 연결 |
 | Human evaluation | UI의 Score Config·Annotation Queue·compare. 별도 점수 조회·완비 gate·합계·비교 저장 모델 제거 |
 | Configuration | 기본 SDK 4.15.6·표준 `LANGFUSE_*`·`OPENAI_BASE_URL`·`OPENAI_API_KEY`. 실험 모델·token·읽기 timeout은 첫 prompt config |
@@ -66,6 +66,6 @@ Offline fake·실제 설치 SDK 계약·wheel 검사는 실행 계약의 증거�
 
 ## Follow Through
 
-구체적인 명령과 실패 조사는 [현재 Evaluation Guide](../../docs/development/review-ai-evaluation.md)를, 사람이 읽을 사례·수치·다섯 기준은 [Human Review Guide](02-guide-review-ai-human-guide.md)를 따른다. 환경 예제와 [Prompt Guide](../../docs/development/review-ai-prompts.md)도 native 경계에 맞췄다. 정본 요구사항과 현재 작업 계획은 [owning OpenSpec Change](../../openspec/changes/review-ai-native-langfuse-evaluation/proposal.md)에 반영했다.
+구체적인 명령과 실패 조사는 [현재 Evaluation Guide](../../docs/development/review-ai-evaluation.md)를, 사람이 읽을 사례·수치·다섯 기준은 [Human Review Guide](02-guide-review-ai-human-guide.md)를 따른다. 환경 예제와 [Prompt Guide](../../docs/development/review-ai-prompts.md)도 native 경계에 맞췄다. 정본 요구사항과 현재 작업 계획은 [owning OpenSpec Change](../../openspec/changes/archive/2026-12-10-review-ai-native-langfuse-evaluation/proposal.md)에 반영했다.
 
 실제 서버 연결과 모델을 준비한 뒤 최초 setup → 고정 조건의 experiment → native UI 출력 확인 → 사람 평가 순서로 증거를 확보한다. 그 결과와 GitHub의 Ready·승인·병합은 별도 판단이다.

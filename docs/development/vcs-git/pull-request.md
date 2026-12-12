@@ -23,24 +23,23 @@ Pull Request는 branch의 변경을 검토하고 repository에 반영할지 결�
 
 ## Description
 
-본문에는 **현재 변경을 판단하는 데 필요한 정보만** 남긴다. 필수 section의 순서, checklist group과 optional section은 [Pull Request Template](../../../.github/pull_request_template.md)을 따른다.
+본문에는 **현재 변경을 판단하는 데 필요한 정보만** 남긴다. [Pull Request Template](../../../.github/pull_request_template.md)을 따라 변경 이유와 검증 근거를 연결한다.
 
-- `Summary`는 변경의 핵심 결과를 먼저 설명한다.
-- `Goal`은 변경 이유, 기대 결과와 성공 기준을 설명한다.
-- `Tasks`는 구체적인 deliverable을 체크박스로 관리하며 완료한 작업만 체크한다.
-- `Checklist`는 `Self-review`, `Automated checks`, `Verification`의 세 그룹을 유지하고 실제 충족한 항목만 체크한다. 미실행·실패 항목은 체크하지 않고 이유를 설명하며, 적용하지 않는 항목은 checkbox 없이 `N/A`로 명시한다.
-- `Boundaries`는 의도적으로 제외한 범위, 권한, 제약과 후속 작업을 구분한다.
+- `Linked Issues`에는 [종료 대상과 부분 작업](../../../.github/templates/README.md#references)을 구분해 연결한다. 계획 정보는 [연결된 이슈와 Project](github-work-management.md)에서 확인한다.
+- `Reasoning`에는 문제가 드러난 사용자 경험이나 실행 흐름과 이 접근을 선택한 이유를 적는다.
+- `Goals`에 이번 변경으로 확인할 결과를 적는다. 유지할 계약, 권한·승인 경계, 의도적으로 제외한 범위나 절충점이 있으면 `Non-goals`에 밝힌다.
+- `QA`에 실제로 수행한 검사와 관찰 결과를 짝지어 적는다. 버그는 수정 전후, 복구는 재시도 후의 데이터 상태, 성능은 같은 조건의 측정 결과를 비교한다. 실패·미실행 항목은 이유와 영향을 구분한다.
+- `Checklist`에서는 해당하는 항목만 남기고 실제 충족한 항목만 체크한다.
 
 다음 정보는 PR description에 복제하지 않는다.
 
 - Agent의 작업 과정, 상세 reasoning, RPI 단계별 진행 기록과 시행착오
 - commit별 변경 내역
 - 판단에 필요한 추가 맥락 없이 GitHub UI나 CI가 이미 충분히 제공하는 정보
-- OpenSpec change, inbox artifact 또는 canonical document가 소유하는 요구사항과 acceptance criteria
+- OpenSpec change, inbox artifact, GitHub Issue 또는 canonical document가 소유하는 요구사항과 acceptance criteria
+- 제한된 이슈 필드 값과 비공개 Project의 내부 정보
 
-관련 OpenSpec change, inbox artifact 또는 canonical document가 있으면 `References`로 연결한다. 과정 자체를 보존할 가치가 있으면 owning artifact에 기록하고 PR에서는 최종 결과나 필요한 reference만 남긴다.
-
-Optional metadata의 사용 조건과 형식은 [GitHub Templates](../../../.github/templates/README.md)에 위임한다.
+검토에 필요한 명세와 근거는 해당 문장에서 연결한다. 작성 안내, 빈 섹션과 예시 문구는 제출 전에 지운다.
 
 ## Review And Validation
 
@@ -101,4 +100,4 @@ flowchart TB
 - [Commits](commit.md): Pull Request history를 구성하는 commit 기준
 - [Pull Request Reviews](pull-request-review.md): Pull Request review 기준과 기록 방식
 - [Pull Request Template](../../../.github/pull_request_template.md): PR body의 section 구성과 작성 형식
-- [GitHub Templates](../../../.github/templates/README.md): 공통 metadata 규칙
+- [GitHub Templates](../../../.github/templates/README.md): 이슈 연결과 검색 기준
