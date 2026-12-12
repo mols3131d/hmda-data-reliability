@@ -1,4 +1,4 @@
-"""Enforce offline execution for the Reliability AI and Runtime AI suites."""
+"""Enforce offline execution for AI suites and mixed flows that invoke AI."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExportResult
 
 _TESTS = Path(__file__).parent
-_OFFLINE_AI_SUITES = (_TESTS / "reliability_ai", _TESTS / "runtime_ai")
+
 _DNS_EVENTS = frozenset(
     {
         "socket.getaddrinfo",
@@ -64,6 +64,9 @@ def _allow_pytest_export(exporter: OTLPSpanExporter, patch: pytest.MonkeyPatch) 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers", "offline_ai: enforce the AI network policy in a mixed flow"
+    )
     if config.getoption("export_traces", default=False):
         config.stash[_PROVIDER_BEFORE_PYTEST_EXPORT] = trace.get_tracer_provider()
 
@@ -88,15 +91,22 @@ def pytest_sessionstart(session: pytest.Session) -> None:
                 _allow_pytest_export(exporter, patch)
 
 
+def _requires_offline_ai(item: pytest.Item) -> bool:
+    if item.get_closest_marker("offline_ai") is not None:
+        return True
+    if not item.path.is_relative_to(_TESTS):
+        return False
+    return any(
+        part in {"ai", "investigation"} or part.endswith("_ai")
+        for part in item.path.parent.relative_to(_TESTS).parts
+    )
+
+
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item: pytest.Item) -> Generator[None, bool, bool]:
     global _active_ai_test
     previous_item = _active_ai_test
-    _active_ai_test = (
-        item
-        if any(item.path.is_relative_to(suite) for suite in _OFFLINE_AI_SUITES)
-        else None
-    )
+    _active_ai_test = item if _requires_offline_ai(item) else None
     try:
         return (yield)
     finally:

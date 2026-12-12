@@ -152,7 +152,9 @@ import pytest
 def test_export_trace(collector):
     started, result = collector
     started.set()
-    assert result.get(timeout=10) == 'exported'
+    observed = result.get(timeout=10)
+    print('collector result:', observed)
+    assert observed == 'exported'
 
 def test_block_ai_connection():
     with ThreadPoolExecutor(max_workers=1) as executor:
@@ -188,10 +190,16 @@ def test_block_ai_connection():
         )
         result = pytester.run(sys.executable, str(runner), *args)
         result.assert_outcomes(failed=2)
-        result.stdout.fnmatch_lines(["*test_export_trace - AssertionError*"])
+        result.stdout.fnmatch_lines(
+            [
+                "*collector result: AI tests must use offline transports*",
+                "*test_export_trace - AssertionError*",
+            ]
+        )
     else:
         result = pytester.runpytest_subprocess(*args)
         result.assert_outcomes(passed=1, failed=1)
+        result.stdout.fnmatch_lines(["*collector result: exported*"])
 
     result.stdout.fnmatch_lines(
         ["*AI worker network blocked*", "*AI test attempted to resolve or connect*"]
