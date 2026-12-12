@@ -1,7 +1,5 @@
 path	description
-ai-agent/	Repository의 agent instruction surface 선택과 Rule/Skill/Subagent asset management guidance를 모으는 docs/development/ai-agent directory의 entrypoint입니다.
-ai-agent/rule.md	Repository structure로 applicability가 결정되는 instruction surface인 Rule의 선택 기준, canonical source와 책임 경계를 정의합니다.
-ai-agent/skill.md	Task intent와 semantic relevance에 따라 선택적으로 load하는 Skill의 선택 기준, loading 방식과 source ownership을 정의합니다.
+ai-agent/	프로젝트 지침, 스킬과 훅을 어디에서 수정하고 언제 적용할지 정합니다.
 ci/	CI를 추가·변경하거나 병합 검증을 판단할 때 목적, 원칙, 운영 패턴, 권한·신뢰 경계와 검증별 계약을 확인하는 진입점입니다.
 ci/admission.md	main 대상 PR의 필수 검증, prospective merge와 required workflow 생성 조건을 판단할 때 사용하는 병합 계약입니다.
 ci/change-impact.md	변경에 필요한 검증을 선택하거나 영향이 불확실한 경로와 CI 자체 변경을 처리할 때 사용하는 검증 선택 계약입니다.
@@ -17,7 +15,7 @@ tooling/bootstrap.md	mise 태스크로 개발 환경을 준비하고 도구를 �
 tooling/formatting.md	이 repository에서 Python, Markdown, JSON/JSONC, TOML을 formatting·linting할 때 사용하는 fix/check command와 owning source를 정리합니다.
 tooling/lefthook.md	이 repository의 Git hook 설치 경로와 pre-commit/pre-push가 지켜야 할 운영 baseline을 설명합니다.
 tooling/openspec.md	이 repository에서 OpenSpec을 실행·갱신하는 integration 방식과 project-specific owning source를 연결합니다.
-tooling/rulesync.md	Rulesync 기반 프로젝트 에이전트 자산의 복원, 생성, 검증 절차를 설명합니다.
+tooling/rulesync.md	Rulesync CLI로 프로젝트 지침·스킬·훅을 생성하고 검증하며 이전 설치를 정리합니다.
 tooling/tach.md	이 repository에서 Tach가 소유하는 Python dependency boundary, configuration과 검증 경계를 설명합니다.
 vcs-git/	GitHub 작업 관리, 브랜치, 커밋, PR과 리뷰에 필요한 가이드를 찾습니다.
 vcs-git/branch.md	하나의 변경 목적을 격리하고 검토 가능한 단위로 전달하기 위한 branch 생성, naming, reuse와 agent 제약을 정의합니다.

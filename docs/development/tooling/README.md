@@ -50,7 +50,7 @@ uv는 Python 버전, 가상 환경, Python 의존성과 Ruff·ty·pytest 같은 
 | --- | --- |
 | [Bootstrap](bootstrap.md) | clone 이후 setup, session 준비와 intentional external tooling update entrypoint |
 | [OpenSpec](openspec.md) | 이 repository의 OpenSpec integration과 project configuration 경로 |
-| [Rulesync](rulesync.md) | Rulesync 소스 복원과 자산 생성 |
+| [Rulesync](rulesync.md) | 에이전트 자산 생성·검증과 이전 설치 정리 |
 | [Lefthook](lefthook.md) | Git hook 설치, current behavior와 pre-commit/pre-push 운영 baseline |
 | [Formatting](formatting.md) | Ruff, rumdl, Biome, Tombi의 repository-owned fix/check 경로와 configuration |
 | [Tach](tach.md) | Python dependency boundary의 repository-specific ownership, coverage와 검증 경계 |
@@ -63,7 +63,7 @@ uv는 Python 버전, 가상 환경, Python 의존성과 Ruff·ty·pytest 같은 
 | Non-Python tools | [`mise.toml`](../../../mise.toml), [`mise.lock`](../../../mise.lock) | 도구 버전 요청과 잠긴 설치 상태 |
 | OpenSpec project configuration | [`openspec/config.yaml`](../../../openspec/config.yaml) | repository-specific schema와 context/rule owner |
 | Rulesync project projection | [`rulesync.jsonc`](../../../rulesync.jsonc) | HMDA 전용 자산의 생성 대상 |
-| Agent Asset operation | [`scripts/rulesync.py`](../../../scripts/rulesync.py) | 프로젝트 자산 복원, 갱신 및 생성 |
+| Agent assets | [`.rulesync/`](../../../.rulesync/README.md) | 프로젝트 지침, 스킬과 훅의 원본 |
 | Git hooks | [`lefthook.yml`](../../../lefthook.yml) | hook behavior owner |
 | Python formatter/linter | [`pyproject.toml`](../../../pyproject.toml) | Ruff configuration owner |
 | Markdown formatter/linter | [`.rumdl.toml`](../../../.rumdl.toml) | rumdl configuration owner |

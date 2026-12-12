@@ -1,10 +1,6 @@
-# Source Development
+# Source
 
-`src/` 아래 source code에 공통으로 적용되는 개발 규칙이다.
-
-- Keep dependencies directional; do not bypass an established interface to reach another module's internals.
-- Separate domain logic from I/O, framework glue, and environment configuration where practical.
-- Do not hard-code secrets, machine-specific paths, environment-dependent values, or operational configuration. Keep genuine domain constants with their owner.
-- Preserve observable behavior, including public APIs, return values, exceptions, state transitions, side-effect order, validation, and observability, unless the contract changes.
-- Prefer code that explains itself. Use comments only for non-obvious rationale, policy, constraints, invariants, exceptions, or ordering; keep them near their owner and update them with the code.
-- When behavior changes, update the owning contract and relevant tests or documentation.
+- 다른 모듈은 공개 인터페이스로 사용한다. 도메인 로직을 입출력, 프레임워크 연결부, 환경 설정과 분리한다.
+- 비밀값, 시스템 경로와 운영 설정은 코드에 고정하지 않는다. 도메인 상수는 해당 도메인에 둔다.
+- 계약을 변경하지 않는 한 공개 API, 반환값, 예외, 검증, 상태 전이, 부수 효과 순서와 관측 동작을 보존한다. 동작을 변경하면 해당 계약과 테스트, 관련 문서를 함께 갱신한다.
+- 코드에서 알기 어려운 근거, 불변 조건과 순서 제약만 해당 코드 가까이에 설명한다.

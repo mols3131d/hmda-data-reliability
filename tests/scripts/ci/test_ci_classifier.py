@@ -290,3 +290,26 @@ def test_workflow_change_targets_classifier_test() -> None:
     out = run_classifier([".github/workflows/ci-lite.yml"])
     assert out["tests"] == "true"
     assert "tests/scripts/ci" in out["targets"].split()
+
+
+@pytest.mark.component
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("rulesync.jsonc", True),
+        (".mise/locks/npm-rulesync/45.0.0/package.json", True),
+        ("mise.lock", True),
+        (".rulesync/skills/removed/SKILL.md", True),
+        (".rulesync/hooks.jsonc", True),
+        ("AGENTS.md", True),
+        ("src/hmda_reliability/AGENTS.md", True),
+        (".github/copilot-instructions.md", True),
+        (".github/instructions/removed.instructions.md", True),
+        (".github/hooks/copilot-hooks.json", True),
+        ("docs/README.md", False),
+    ],
+)
+def test_agent_sources_and_outputs_select_rulesync_even_on_deletion(
+    path: str, expected: bool
+) -> None:
+    assert run_classifier([path])["rulesync"] == str(expected).lower()

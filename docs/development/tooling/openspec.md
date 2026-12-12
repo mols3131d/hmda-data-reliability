@@ -16,10 +16,8 @@ OpenSpec의 일반 workflow, slash command와 CLI reference는 [OpenSpec 공식 
 
 - [`openspec/config.yaml`](../../../openspec/config.yaml)은 사용할 schema와 repository-specific context/rule을 소유하며 `spec-driven-tdd` schema를 선택한다.
 - Project-local `spec-driven-tdd` workflow/schema contract는 [`openspec/schemas/spec-driven-tdd/`](../../../openspec/schemas/spec-driven-tdd/)가 소유한다.
-- 프로젝트는 [`mise.toml`](../../../mise.toml)에서 OpenSpec 2.x를 추종한다. `mise run setup`은 공유 `.agents/skills`에 프로젝트 스킬을 생성한다. `mise run upgrade`는 `skillsScope: project`로 스킬을 갱신한다. 두 태스크는 OpenSpec에 별도 Codex 경로를 전달해 사용자 프롬프트를 보존한다.
-- CI와 pre-push도 같은 잠긴 OpenSpec 버전으로 strict 명세 검증을 실행한다.
-
-Bootstrap의 OpenSpec step은 installed instruction/integration surface를 refresh하는 경로다. Project-local config와 schema의 source ownership을 대체하지 않는다.
+- [mise.toml](../../../mise.toml)에서 OpenSpec CLI 버전을 관리한다. CI와 pre-push는 잠긴 버전으로 명세를 검증한다.
+- 에이전트 자산은 [Rulesync](rulesync.md)로 생성한다. 환경 준비와 갱신에서 `openspec init`과 `openspec update`를 실행하면 별도 스킬이 설치되므로 두 명령은 사용하지 않는다.
 
 새로운 OpenSpec command, option 또는 tool 자체의 동작이 필요하면 repository 문서에 복제하지 않고 [공식 CLI reference](https://openspec.dev/docs/cli)를 확인한다.
 

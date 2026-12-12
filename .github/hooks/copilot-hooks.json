@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "hooks": {
+    "subagentStart": [
+      {
+        "type": "command",
+        "command": "uv run python scripts/log_agent_event.py",
+        "timeoutSec": 5,
+        "cwd": "."
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "command": "uv run python scripts/log_agent_event.py",
+        "timeoutSec": 5,
+        "cwd": "."
+      }
+    ],
+    "subagentStop": [
+      {
+        "type": "command",
+        "command": "uv run python scripts/log_agent_event.py",
+        "timeoutSec": 5,
+        "cwd": "."
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "command": "uv run python scripts/log_agent_event.py",
+        "timeoutSec": 5,
+        "cwd": "."
+      }
+    ]
+  }
+}

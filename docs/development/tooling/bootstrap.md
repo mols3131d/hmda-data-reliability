@@ -17,19 +17,17 @@ mise trust
 mise run setup
 ```
 
-Rulesync가 GitHub API 요청 한도에 걸리면 `gh auth login`으로 인증하고 `GH_TOKEN="$(gh auth token)" mise run setup`을 실행한다. `sync`와 `upgrade`도 `GH_TOKEN`을 사용할 수 있다.
-
 | Task | Use |
 | --- | --- |
-| `setup` | 잠긴 환경을 복원하고 Lefthook과 공유 OpenSpec 스킬을 설치한다. |
-| `sync` | 잠긴 mise 도구, Python 환경과 프로젝트 Rulesync 자산을 복원한다. |
-| `upgrade` | mise 잠금, Python 패치 릴리스와 uv의 개발 도구 그룹을 갱신하고, Rulesync 소스와 OpenSpec 프로젝트 스킬을 갱신한다. |
+| `setup` | 환경을 동기화하고 Lefthook을 설치한다. |
+| `sync` | 잠긴 mise 도구와 Python 환경을 복원하고 [에이전트 자산](rulesync.md)을 생성한다. |
+| `upgrade` | mise 잠금, Python 패치 릴리스와 uv의 개발 도구 그룹을 갱신하고, 에이전트 자산을 다시 생성한다. |
 | `format` | Ruff, Biome, Tombi와 rumdl로 Python·JSON·TOML과 유지보수 Markdown을 포맷한다. |
-| `lint` | Ruff·ty, Biome·Tombi, Markdown과 GitHub Actions를 검사한다. |
+| `lint` | Ruff·ty, Biome·Tombi, Markdown, GitHub Actions와 Rulesync 생성물을 검사한다. |
 | `test` | 프로젝트의 기본 pytest suite를 실행한다. 예를 들어 `mise run test -- tests/scripts`로 범위를 지정할 수 있다. |
 
 평소 작업을 시작할 때는 `mise run sync`를 사용한다. 환경을 준비한 뒤 `format`, `lint`, `test`를 각각 실행할 수 있다. 태스크는 선언 순서대로 실행되며 실패한 단계 뒤의 명령은 중단된다.
 
 `upgrade`는 기존 버전 범위 안에서 도구 잠금을 갱신한다. 고정 버전 교체는 먼저 해당 선언을 수정한다. 갱신 결과는 잠금 파일과 생성물의 diff를 검토한다. 도구별 버전 범위는 [Tooling](README.md)이 소유한다.
 
-mise는 이 저장소에 선언된 도구에 프로젝트 잠금 파일을 적용한다. 전역 도구는 각 사용자의 mise 설정을 따른다. `setup`과 `upgrade`에서 OpenSpec이 참조하는 Codex 디렉터리는 저장소의 비추적 경로를 사용한다.
+mise는 이 저장소에 선언된 도구에 프로젝트 잠금 파일을 적용한다. 전역 도구는 각 사용자의 mise 설정을 따른다.

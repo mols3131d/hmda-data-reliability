@@ -24,23 +24,20 @@ def load_logger_module() -> ModuleType:
     return module
 
 
-def test_hook_config_uses_supported_vscode_events() -> None:
-    config_path = (
-        REPOSITORY_ROOT / ".github" / "hooks" / "dogfooding-observability.json"
-    )
-
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-
+def test_rulesync_generates_one_copilot_hook_per_event() -> None:
+    hook_dir = REPOSITORY_ROOT / ".github" / "hooks"
+    config = json.loads((hook_dir / "copilot-hooks.json").read_text(encoding="utf-8"))
     assert config["version"] == 1
-    assert set(config["hooks"]) == {
-        "PostToolUse",
-        "Stop",
-        "SubagentStart",
-        "SubagentStop",
+    command = {
+        "type": "command",
+        "command": "uv run python scripts/log_agent_event.py",
+        "cwd": ".",
+        "timeoutSec": 5,
     }
-    assert all(
-        hook["cwd"] == "." for hooks in config["hooks"].values() for hook in hooks
-    )
+    assert config["hooks"] == {
+        event: [command]
+        for event in ("postToolUse", "agentStop", "subagentStart", "subagentStop")
+    }
 
 
 def test_env_example_defines_common_artifact_root() -> None:
