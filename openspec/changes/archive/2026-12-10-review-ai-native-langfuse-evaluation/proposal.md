@@ -7,7 +7,7 @@ description: 프롬프트·실험·관측·사람 평가를 Langfuse에 맡기�
 
 ## Why
 
-현재 구현은 native API를 사용하지만 Dataset·점수·대기열 초기화, 별도 프로세스, 사후 관측 재구성과 사람 평가 완비 검사를 직접 운영한다. 사용자가 [조사 결과](../../../../inbox/github-280-improve-review-ai-output-quality/13-research-review-ai-langfuse-reduce-custom-code.md)를 바탕으로 Langfuse의 기본 기능과 공식 튜토리얼 관행을 최대한 사용하고 직접 구현을 최소화하도록 승인했다.
+현재 구현은 native API를 사용하지만 Dataset·점수·대기열 초기화, 별도 프로세스, 사후 관측 재구성과 사람 평가 완비 검사를 직접 운영한다. 사용자가 [조사 결과](https://github.com/mols3131d/hmda-data-reliability/blob/b8c3cbb8e158e83f98c577239c1cef58c8b8f1da/inbox/github-280-improve-review-ai-output-quality/13-research-review-ai-langfuse-reduce-custom-code.md)를 바탕으로 Langfuse의 기본 기능과 공식 튜토리얼 관행을 최대한 사용하고 직접 구현을 최소화하도록 승인했다.
 
 ## What Changes
 

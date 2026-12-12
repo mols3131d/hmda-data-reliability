@@ -11,7 +11,7 @@ PR #284의 작업 소스는 `review_ai`의 고정 3단계 검토를 `reliability
 
 사건 근거를 실제로 조회하는 조사 기능과 그 결과를 이용하는 보고 기능을 검증 가능한 계약으로 전환해야 한다. 기존 입력 일관성, 승인 분리, native Prompt·Dataset·관측, 원문 보존과 사람 평가를 전환 과정에서 잃지 않아야 한다.
 
-동등한 목표는 여러 개발 에이전트가 올바른 책임 안에서 변경을 완결하고 공유 계약을 유지하며 정확하게 통합할 수 있는 구조다. 현재 API와 안내의 불일치, provider 입력 정책의 별도 경로, 조사·Recovery 조합의 검증 공백은 독립 변경과 통합을 어렵게 한다. [05 Progress Report](../../../../inbox/github-284-evolve-reliability-agentic-architecture/05-report-reliability-agentic-progress-and-remaining-work.md)와 [06 Architecture Review](../../../../inbox/github-284-evolve-reliability-agentic-architecture/06-review-reliability-multi-agent-development-architecture.md)는 이 미완료 접점의 근거이며, 정본 요구사항을 대신하지 않는다.
+동등한 목표는 여러 개발 에이전트가 올바른 책임 안에서 변경을 완결하고 공유 계약을 유지하며 정확하게 통합할 수 있는 구조다. 현재 API와 안내의 불일치, provider 입력 정책의 별도 경로, 조사·Recovery 조합의 검증 공백은 독립 변경과 통합을 어렵게 한다. [05 Progress Report](https://github.com/mols3131d/hmda-data-reliability/blob/b8c3cbb8e158e83f98c577239c1cef58c8b8f1da/inbox/github-284-evolve-reliability-agentic-architecture/05-report-reliability-agentic-progress-and-remaining-work.md)와 [06 Architecture Review](https://github.com/mols3131d/hmda-data-reliability/blob/b8c3cbb8e158e83f98c577239c1cef58c8b8f1da/inbox/github-284-evolve-reliability-agentic-architecture/06-review-reliability-multi-agent-development-architecture.md)는 이 미완료 접점의 근거이며, 정본 요구사항을 대신하지 않는다.
 
 ## What Changes
 
