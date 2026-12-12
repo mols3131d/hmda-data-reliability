@@ -1,5 +1,7 @@
-"""Opt-in profiling and quality gate workloads on a healthy W0 partition."""
+"""Opt-in profiling and quality gate workloads on W0 partitions."""
 
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -7,6 +9,10 @@ from pytest_benchmark.fixture import BenchmarkFixture
 
 from hmda_reliability.data_operations import DataOperationRequest, evaluate_quality_gate
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
+from hmda_reliability.hmda_data import (
+    PartitionContentIdentity,
+    partition_content_identity,
+)
 from hmda_reliability.reliability import (
     FreshnessMeasurementStatus,
     ProfileSnapshot,
@@ -14,8 +20,16 @@ from hmda_reliability.reliability import (
     QualityGateError,
     create_profile_snapshot,
 )
-from tests.data_operations.benchmark.rounds import benchmark_loaded_bronze
-from tests.data_operations.benchmark.workload import PreparedWorkload
+from tests.data_operations.benchmark.rounds import (
+    benchmark_loaded_bronze,
+    benchmark_rejection,
+    record_workload,
+)
+from tests.data_operations.benchmark.workload import (
+    PreparedWorkload,
+    run_raw_load,
+    verify_loaded_bronze,
+)
 
 pytestmark = [pytest.mark.component, pytest.mark.benchmark]
 
@@ -89,3 +103,51 @@ def test_benchmark_quality_gate_w0(
         run=evaluate_quality_gate,
         verify=verify,
     )
+
+
+def test_benchmark_blocked_quality_gate_w0(
+    benchmark: BenchmarkFixture, w0_benchmark_workload: PreparedWorkload, tmp_path: Path
+) -> None:
+    workload = w0_benchmark_workload
+    record_workload(benchmark, workload, "quality-gate-blocked")
+
+    def prepare(
+        path: Path,
+    ) -> tuple[Callable[[], None], Callable[[QualityGateError], None]]:
+        request = DataOperationRequest(
+            database_path=path,
+            source_root=workload.source_root,
+            source_year=workload.spec.source_year,
+            observed_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        verify_loaded_bronze(request, run_raw_load(request), workload.expected)
+        with DuckDBConnectionManager(path) as connection:
+            connection.execute("UPDATE raw.hmda_loans SET loan_amount = NULL")
+
+        def blocked_state() -> PartitionContentIdentity:
+            with DuckDBConnectionManager(path, read_only=True) as connection:
+                counts = connection.execute(
+                    "SELECT count(*), count(loan_amount), count(income) "
+                    "FROM raw.hmda_loans"
+                ).fetchone()
+                identity = partition_content_identity(
+                    connection, source_year=workload.spec.source_year
+                )
+            assert counts == (
+                workload.expected.row_count,
+                0,
+                workload.expected.row_count,
+            )
+            assert identity.row_count == workload.expected.row_count
+            return identity
+
+        before = blocked_state()
+
+        def verify(error: QualityGateError) -> None:
+            assert error.detected_incident_types == ["null_spike(loan_amount)"]
+            assert f"source_year={request.source_year} " in str(error)
+            assert blocked_state() == before
+
+        return lambda: evaluate_quality_gate(request), verify
+
+    benchmark_rejection(benchmark, tmp_path, QualityGateError, prepare)

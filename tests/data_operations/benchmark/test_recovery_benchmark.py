@@ -1,7 +1,7 @@
-"""Opt-in timing of approved W0 content recovery on fresh DuckDB files."""
+"""Opt-in timing of W0 recovery decisions on fresh DuckDB files."""
 
 import fcntl
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
@@ -28,6 +28,7 @@ from hmda_reliability.hmda_data import (
 )
 from hmda_reliability.reliability import (
     Approval,
+    ApprovalGateError,
     ApprovalStatus,
     ApprovedBackfillRequest,
     BackfillValidationResult,
@@ -35,7 +36,7 @@ from hmda_reliability.reliability import (
     RecoveryProposal,
     execute_approved_backfill,
 )
-from tests.data_operations.benchmark.rounds import record_workload
+from tests.data_operations.benchmark.rounds import benchmark_rejection, record_workload
 from tests.data_operations.benchmark.workload import (
     PreparedWorkload,
     build_synthetic_workload,
@@ -62,6 +63,21 @@ def w0_dirty_workload(
     )
 
 
+def _record_recovery(
+    benchmark: BenchmarkFixture,
+    clean: PreparedWorkload,
+    dirty: PreparedWorkload,
+    scenario: str,
+) -> None:
+    record_workload(benchmark, clean, scenario)
+    benchmark.extra_info["candidate_parquet_sha256"] = sha256(
+        clean.source_path.read_bytes()
+    ).hexdigest()
+    benchmark.extra_info["initial_parquet_sha256"] = sha256(
+        dirty.source_path.read_bytes()
+    ).hexdigest()
+
+
 def _load_verified(
     workload: PreparedWorkload, database_path: Path
 ) -> PartitionContentIdentity:
@@ -73,10 +89,12 @@ def _load_verified(
     return verify_loaded_bronze(request, run_raw_load(request), workload.expected)
 
 
-def _approved_request(
+def _backfill_request(
     clean: PreparedWorkload,
     before: PartitionContentIdentity,
     expected: PartitionContentIdentity,
+    *,
+    rejected: bool = False,
 ) -> ApprovedBackfillRequest:
     # The executor receives synthetic approval evidence. dbt has its own benchmark.
     proposal = RecoveryProposal(
@@ -95,11 +113,13 @@ def _approved_request(
     approval = Approval(
         approval_id="w0-recovery-approval",
         incident_id=proposal.incident_id,
-        status=ApprovalStatus.APPROVED,
+        status=ApprovalStatus.REJECTED if rejected else ApprovalStatus.APPROVED,
         requested_by="synthetic-operator",
         requested_at=_OBSERVED_AT,
-        approved_by="synthetic-owner",
-        approved_at=_OBSERVED_AT,
+        approved_by=None if rejected else "synthetic-owner",
+        approved_at=None if rejected else _OBSERVED_AT,
+        rejected_by="synthetic-owner" if rejected else None,
+        rejected_at=_OBSERVED_AT if rejected else None,
         requested_actions=proposal.target_actions,
         recovery_proposal=proposal,
     )
@@ -220,13 +240,7 @@ def test_benchmark_approved_backfill_w0(
     clean = w0_benchmark_workload
     dirty = w0_dirty_workload
     scenario = "approved-backfill-lock-wait" if contended else "approved-backfill"
-    record_workload(benchmark, clean, scenario)
-    benchmark.extra_info["candidate_parquet_sha256"] = sha256(
-        clean.source_path.read_bytes()
-    ).hexdigest()
-    benchmark.extra_info["initial_parquet_sha256"] = sha256(
-        dirty.source_path.read_bytes()
-    ).hexdigest()
+    _record_recovery(benchmark, clean, dirty, scenario)
     waits: list[float] = []
     if contended:
         benchmark.extra_info["controlled_hold_seconds"] = _CONTROLLED_HOLD_SECONDS
@@ -252,7 +266,7 @@ def test_benchmark_approved_backfill_w0(
                 "approved_before_digest", before.digest
             )
             assert recorded_before_digest == before.digest
-            request = _approved_request(clean, before, expected)
+            request = _backfill_request(clean, before, expected)
             waits_before_round = len(waits)
             if contended:
                 round_resources.enter_context(
@@ -284,3 +298,41 @@ def test_benchmark_approved_backfill_w0(
             benchmark.extra_info["observed_lock_wait_seconds_by_round"] = waits[
                 _WARMUP_ROUNDS : _WARMUP_ROUNDS + _MEASURED_ROUNDS
             ]
+
+
+def test_benchmark_rejected_backfill_w0(
+    benchmark: BenchmarkFixture,
+    w0_benchmark_workload: PreparedWorkload,
+    w0_dirty_workload: PreparedWorkload,
+    tmp_path: Path,
+) -> None:
+    clean, dirty = w0_benchmark_workload, w0_dirty_workload
+    _record_recovery(benchmark, clean, dirty, "rejected-backfill")
+    with TemporaryDirectory(dir=tmp_path) as reference:
+        expected = _load_verified(clean, Path(reference) / "reference.duckdb")
+
+    def prepare(
+        path: Path,
+    ) -> tuple[
+        Callable[[], BackfillValidationResult], Callable[[ApprovalGateError], None]
+    ]:
+        load = DataOperationRequest(
+            database_path=path,
+            source_root=dirty.source_root,
+            source_year=dirty.spec.source_year,
+        )
+        result = run_raw_load(load)
+        before = verify_loaded_bronze(load, result, dirty.expected)
+        assert before != expected
+        request = _backfill_request(clean, before, expected, rejected=True)
+
+        def verify(error: ApprovalGateError) -> None:
+            assert (
+                f"approval_id={request.approval.approval_id}, status=rejected"
+                in str(error)
+            )
+            assert verify_loaded_bronze(load, result, dirty.expected) == before
+
+        return lambda: execute_approved_backfill(path, request), verify
+
+    benchmark_rejection(benchmark, tmp_path, ApprovalGateError, prepare)
