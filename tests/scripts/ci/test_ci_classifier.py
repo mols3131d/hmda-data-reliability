@@ -34,7 +34,7 @@ from tests.scripts.ci.helpers import (
         (".github/workflows/classify_changes.sh", False),
         ("src/hmda_reliability/example.py", False),
         ("README.md", False),
-        ("inbox/example/action.yml", False),
+        ("inbox/example/action.yml", True),
         ("tools/action.yaml.txt", False),
     ],
 )
@@ -250,31 +250,38 @@ def test_changed_markdown_paths_are_selected(path: str) -> None:
 @pytest.mark.component
 def test_markdown_path_selection_stays_within_changed_scope() -> None:
     """Mixed Markdown에서도 입력된 changed path만 workflow에 전달한다."""
-    paths = [
-        "inbox/2026-09-04/07-12-guide-orchestration-sandbox-dag-testing.md",
-        "docs/development/ci/README.md",
-        "inbox/AGENTS.md",
-    ]
-    assert run_markdown_paths(paths) == ["docs/development/ci/README.md"]
+    paths = ["removed.md", "docs/development/ci/README.md", "AGENTS.md"]
+    assert run_markdown_paths(paths) == ["docs/development/ci/README.md", "AGENTS.md"]
 
 
 @pytest.mark.component
-@pytest.mark.parametrize("suffix", ["md", "json", "jsonc", "toml", "py", "yml"])
-def test_inbox_only_changes_select_no_validation(repo: Path, suffix: str) -> None:
-    path = f"inbox/nested/note.{suffix}"
-    target = repo / path
-    target.parent.mkdir(parents=True)
-    target.write_text("fixture\n")
-    out = run_classifier([path], repo_root=repo)
-    assert all(value == "false" or not value for value in out.values())
+@pytest.mark.parametrize(
+    ("suffix", "flag"),
+    [
+        ("md", "markdown"),
+        ("json", "json"),
+        ("jsonc", "json"),
+        ("toml", "toml"),
+        ("py", "python"),
+    ],
+)
+def test_nested_paths_follow_the_same_validation_rules(
+    repo: Path, suffix: str, flag: str
+) -> None:
+    paths = [f"{folder}/nested/note.{suffix}" for folder in ("inbox", "other")]
+    for path in paths:
+        target = repo / path
+        target.parent.mkdir(parents=True)
+        target.write_text("fixture\n")
+    scope = run_classifier(paths[:1], repo_root=repo)
+    assert scope[flag] == "true"
+    assert scope == run_classifier(paths[1:], repo_root=repo)
 
 
 @pytest.mark.component
-def test_inbox_deleted_and_renamed_paths_do_not_hide_other_changes() -> None:
-    out = run_classifier(
-        ["inbox/deleted.py", "inbox/renamed.json", "scripts/ci/markdown.py"]
-    )
-    assert out == run_classifier(["scripts/ci/markdown.py"])
+def test_deleted_python_path_still_selects_validation() -> None:
+    out = run_classifier(["inbox/deleted.py", "scripts/ci/markdown.py"])
+    assert out["python"] == out["full_type"] == out["full_tests"] == "true"
 
 
 @pytest.mark.component

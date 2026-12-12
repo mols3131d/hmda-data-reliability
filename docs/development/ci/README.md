@@ -22,7 +22,6 @@ CI를 추가하거나 바꾸고, 병합 검증을 판단할 때 여기서 시작
 | 병합 전 필수 검증과 대상 상태는? | [Admission Boundary](admission.md) |
 | 검증 선택과 불확실한 영향 범위의 처리는? | [Change Impact](change-impact.md) |
 | Markdown의 포맷 수정과 차단 lint 범위는? | [Markdown Validation](markdown-validation.md) |
-| Inbox CI 제외 범위는? | [Inbox Exclusion](markdown-validation.md#inbox-exclusion) |
 
 ## Goal
 

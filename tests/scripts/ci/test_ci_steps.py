@@ -21,7 +21,7 @@ from tests.scripts.ci.helpers import (
 pytestmark = pytest.mark.component
 
 
-def test_actual_zizmor_collects_ignored_inputs_and_excludes_mixed_inbox(
+def test_actual_zizmor_collects_ignored_inputs(
     repo: Path,
 ) -> None:
     if shutil.which("zizmor") is None:
@@ -46,7 +46,6 @@ def test_actual_zizmor_collects_ignored_inputs_and_excludes_mixed_inbox(
         {
             ".github/workflows/check.yml": workflow,
             "tools/with spaces/action.yml": unsafe_action,
-            "inbox/probe/action.yml": "runs: [invalid\n",
         },
     )
     commit_change(repo, {".gitignore": "tools/\n"})
@@ -65,11 +64,10 @@ def test_actual_zizmor_collects_ignored_inputs_and_excludes_mixed_inbox(
     safe = run_step("zizmor", repo, environment)
 
     assert safe.returncode == 0, safe.stdout + safe.stderr
-    assert "inbox/probe" not in safe.stdout + safe.stderr
 
 
 @pytest.mark.parametrize("failure", ["", "zizmor"])
-def test_zizmor_audits_tracked_ignored_definitions_without_inbox(
+def test_zizmor_audits_tracked_ignored_definitions(
     repo: Path, tool_env: dict[str, str], failure: str
 ) -> None:
     commit_change(
@@ -105,6 +103,7 @@ def test_zizmor_audits_tracked_ignored_definitions_without_inbox(
             "--format=github",
             "./.github/workflows/check.yaml",
             "./action.yml",
+            "./inbox/example/action.yml",
             "./tools/with spaces/action.yaml",
         ]
     ]
@@ -248,13 +247,14 @@ def test_changed_files_preserves_git_paths(repo: Path) -> None:
             "deleted.md": None,
             'docs/quote"name.md': "# Quote\n",
             "docs/tab\tname.md": "# Tab\n",
-            "inbox/note.md": "# Excluded\n",
+            "inbox/note.md": "# Note\n",
         },
     )
 
     assert collect_changed_files(patterns=("*.md",), cwd=repo) == [
         'docs/quote"name.md',
         "docs/tab\tname.md",
+        "inbox/note.md",
     ]
 
 
@@ -273,15 +273,16 @@ def test_markdown_lints_only_changed_docs(repo: Path, tool_env: dict[str, str]) 
 
     assert proc.returncode == 0, proc.stderr
     assert tool_calls(tool_env) == [
-        ["rumdl", "fmt", "docs/changed.md"],
+        ["rumdl", "fmt", "docs/changed.md", "inbox/note with spaces.md"],
         ["rumdl", "check", "docs/changed.md"],
     ]
 
 
-def test_inbox_changes_do_not_run_formatter(
+def test_deleted_markdown_does_not_run_formatter(
     repo: Path, tool_env: dict[str, str]
 ) -> None:
-    commit_change(repo, {"inbox/note.md": "# Note\n"})
+    commit_change(repo, {"note.md": "# Note\n"})
+    commit_change(repo, {"note.md": None})
 
     proc = run_step("markdown", repo, tool_env, FORMAT_OUTPUT="Broken link diagnostic")
 
@@ -430,7 +431,7 @@ def test_python_scoped_types_include_changed_files(
         {
             "deleted.py": None,
             "changed file.py": "value = 1\n",
-            "inbox/note.py": "invalid\n",
+            "inbox/note.py": "value = 2\n",
         },
     )
 
@@ -438,8 +439,17 @@ def test_python_scoped_types_include_changed_files(
 
     assert proc.returncode == 0, proc.stderr
     assert tool_calls(tool_env) == [
-        ["uv", "run", "--no-sync", "ruff", "check", "changed file.py"],
-        ["uv", "run", "--no-sync", "ruff", "format", "--check", "changed file.py"],
+        ["uv", "run", "--no-sync", "ruff", "check", "changed file.py", "inbox/note.py"],
+        [
+            "uv",
+            "run",
+            "--no-sync",
+            "ruff",
+            "format",
+            "--check",
+            "changed file.py",
+            "inbox/note.py",
+        ],
         [
             "uv",
             "run",
@@ -449,6 +459,7 @@ def test_python_scoped_types_include_changed_files(
             "src/domain",
             "tests/domain",
             "changed file.py",
+            "inbox/note.py",
         ],
     ]
 
@@ -468,8 +479,6 @@ def test_python_dependency_only_full_type_check(
             "--no-sync",
             "ty",
             "check",
-            "--exclude",
-            "inbox/**",
         ]
     ]
 

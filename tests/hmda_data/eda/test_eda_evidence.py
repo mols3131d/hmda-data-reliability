@@ -121,6 +121,7 @@ def test_repository_revision_returns_exact_head_when_clean(tmp_path: Path) -> No
         "unstaged",
         "staged",
         "untracked",
+        "nested_untracked",
     ],
 )
 def test_repository_revision_raises_on_dirty_tree(
@@ -147,6 +148,9 @@ def test_repository_revision_raises_on_dirty_tree(
         subprocess.run(["git", "add", "tracked.txt"], cwd=tmp_path, check=True)
     elif setup_action == "untracked":
         (tmp_path / "new_untracked.txt").write_text("untracked", encoding="utf-8")
+    elif setup_action == "nested_untracked":
+        (tmp_path / "inbox").mkdir()
+        (tmp_path / "inbox" / "note.md").write_text("untracked", encoding="utf-8")
 
     with pytest.raises(EvidenceProvenanceError, match="dirty"):
         _repository_revision(tmp_path)
