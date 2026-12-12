@@ -12,7 +12,7 @@ description: >-
 
 | Need | Load |
 | --- | --- |
-| `tests/` authored file 수정 또는 test 배치 판단 | [`tests/AGENTS.md`](../../../tests/AGENTS.md) |
+| `tests/` authored file 수정 또는 test 배치 판단 | 저장소 루트의 `.rulesync/rules/tests.md` |
 | requirement, scenario, oracle, assertion 또는 test level 설계 | [`docs/development/test-design.md`](../../../docs/development/test-design.md) |
 | pytest 실행·선택·debug, marker, coverage, report 또는 CI test behavior | [`docs/development/testing.md`](../../../docs/development/testing.md) |
 | 정확한 pytest default, marker 또는 plugin configuration | [`pyproject.toml`](../../../pyproject.toml) |

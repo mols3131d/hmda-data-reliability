@@ -25,6 +25,7 @@ tags:
 
 | Change | Expected Result |
 | --- | --- |
+| 에이전트 원본, Rulesync 설정·버전 또는 `.gitignore` 변경 | [Rulesync](../tooling/rulesync.md)로 다시 생성하고 모든 출력 경로가 Git 추적에서 제외되는지 확인한다. |
 | 영향이 해당 CI script에 한정 | 대응 contract test로 검증한다. |
 | CI script와 소스 또는 의존성을 함께 변경 | CI 계약 검사로 다른 변경의 검증을 대체하지 않고 각 영향을 검증한다. |
 | 공용 영역 또는 영향 불명확 | 검증을 넓히거나 선택을 실패시킨다. 모르는 범위를 제외하지 않는다. |

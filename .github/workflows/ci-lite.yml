@@ -45,11 +45,23 @@ jobs:
         run: python3 scripts/ci/classify_changes.py "$GITHUB_OUTPUT"
 
       - name: Set up mise
-        if: steps.scope.outputs.mise == 'true' || steps.scope.outputs.markdown == 'true' || steps.scope.outputs.openspec == 'true' || steps.scope.outputs.json == 'true' || steps.scope.outputs.toml == 'true' || steps.scope.outputs.lefthook == 'true' || steps.scope.outputs.actionlint == 'true' || steps.scope.outputs.zizmor == 'true' || steps.scope.outputs.tests == 'true'
+        if: steps.scope.outputs.mise == 'true' || steps.scope.outputs.rulesync == 'true' || steps.scope.outputs.markdown == 'true' || steps.scope.outputs.openspec == 'true' || steps.scope.outputs.json == 'true' || steps.scope.outputs.toml == 'true' || steps.scope.outputs.lefthook == 'true' || steps.scope.outputs.actionlint == 'true' || steps.scope.outputs.zizmor == 'true' || steps.scope.outputs.tests == 'true'
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: "2026.12.6"
           install_args: --locked
+
+      - name: Validate Rulesync assets
+        if: steps.scope.outputs.rulesync == 'true'
+        run: |
+          rulesync doctor --strict
+          output=$(mktemp -d)
+          rulesync generate --output-roots "$output"
+          rulesync generate --output-roots "$output" --check
+          files="$RUNNER_TEMP/rulesync-files"
+          find "$output" -type f -printf '%P\n' | sort > "$files"
+          git check-ignore --stdin < "$files" > "$files.ignored"
+          diff -u "$files" "$files.ignored"
 
       - name: Validate GitHub Actions with actionlint
         if: steps.scope.outputs.actionlint == 'true'

@@ -38,6 +38,7 @@ class Scope:
     lock: bool = False
     build: bool = False
     mise: bool = False
+    rulesync: bool = False
     lefthook: bool = False
     tach: bool = False
     zizmor: bool = False
@@ -108,6 +109,22 @@ def classify(paths: list[str]) -> Scope:
         if not path:
             continue
         mise_root_changed = path in {"mise.toml", "mise.lock"}
+        if mise_root_changed or matches(
+            path,
+            ".mise/locks/npm-rulesync/*",
+            "rulesync.jsonc",
+            "rulesync.lock",
+            ".rulesync/*",
+            ".gitignore",
+            "*/.gitignore",
+            "AGENTS.md",
+            "*/AGENTS.md",
+            ".agents/*",
+            ".github/copilot-instructions.md",
+            ".github/instructions/*",
+            ".github/skills/*",
+        ):
+            scope.rulesync = True
         if mise_root_changed or path.startswith(".mise/locks/"):
             scope.mise = True
             if mise_root_changed or path.startswith(

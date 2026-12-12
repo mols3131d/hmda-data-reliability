@@ -15,7 +15,7 @@ tags:
 
 이 문서는 requirement 또는 기존 observable behavior contract를 사람이 읽고 유지할 수 있는 pytest test로 바꾸는 방법을 설명한다. 목표는 implementation detail을 고정하는 것이 아니라, 사용자가 관찰할 수 있는 behavior를 빠르고 신뢰성 있게 보호하는 것이다.
 
-Test command와 marker 선택은 [Testing Guide](testing.md)를 따른다. `tests/` file의 agent write boundary는 [`tests/AGENTS.md`](../../tests/AGENTS.md)가 소유한다.
+Test command와 marker 선택은 [Testing Guide](testing.md)를 따른다. `tests/` file의 agent write boundary는 [테스트 작업 지침](../../.rulesync/rules/tests.md)이 소유한다.
 
 ## What A Good Test Proves
 
@@ -176,5 +176,5 @@ Red test가 governing contract가 아니라 test 설계의 빈틈을 드러내�
 ## Related Guides
 
 - [Testing Guide](testing.md): command, marker, report, debugging
-- [`tests/AGENTS.md`](../../tests/AGENTS.md): test file 작업을 위한 agent context
+- [테스트 작업 지침](../../.rulesync/rules/tests.md): test file 작업을 위한 agent context
 - [`pyproject.toml`](../../pyproject.toml): pytest defaults와 marker 등록

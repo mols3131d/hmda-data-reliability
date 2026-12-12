@@ -1,13 +1,12 @@
 # Rulesync
 
-Repository Agent asset policy는 [`docs/development/ai-agent/README.md`](../docs/development/ai-agent/README.md)를 따른다.
+[작성 기준](../docs/development/ai-agent/README.md)에 따라 이 디렉터리의 원본을 변경한다. 대상은 [rulesync.jsonc](../rulesync.jsonc)에서 지정한다.
 
-## Projection Ownership
+Git에는 원본과 설정, 잠금 파일만 포함한다. 새로 복제한 뒤 `mise run sync`를 실행하면 다음 파일이 로컬에 생성된다.
 
-| Surface | Git | Role |
-| --- | --- | --- |
-| `.rulesync/rules`, `.rulesync/skills/prj-*`, 프로젝트 config | Track | HMDA 전용 자산과 생성 대상 |
-| `.github/instructions` | Track | GitHub.com이 repository에서 직접 소비하는 projection |
-| `.agents/rules`, `.agents/skills`, `.claude/**`, `.codex/**`, `.github/skills/**`, generated `CLAUDE.md` | Ignore | runtime projection이며 필요할 때 Rulesync로 재생성 |
+| 원본 | 로컬 생성물 |
+| --- | --- |
+| [rules/](rules/) | 루트·하위 `AGENTS.md`, `.agents/rules/`, `.github/copilot-instructions.md`, `.github/instructions/` |
+| [skills/](skills/) | `.agents/skills/`, `.github/skills/` |
 
-공용 자산은 사용자 범위에서 읽는다. 프로젝트 외부 스킬은 [rulesync.jsonc](../rulesync.jsonc)의 고정 소스에서 복원한다.
+원본을 수정한 뒤에는 `mise exec -- rulesync generate`로 갱신하고 [검증과 삭제 절차](../docs/development/tooling/rulesync.md)를 따른다.

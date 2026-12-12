@@ -1,20 +1,13 @@
 ---
 root: false
-targets:
-  - claudecode
-  - copilot
-  - copilotcli
-  - antigravity-ide
-description: "Use when writing or editing Markdown docs, README, notes, or AGENTS-style guidelines. Covers GFM callouts, tables, Mermaid, and language."
-globs:
-  - "**/*.md"
+targets: [copilot, copilotcli, antigravity-ide, antigravity-cli]
+description: "Markdown 문서와 README를 작성할 때 적용하는 언어·표현 지침"
+globs: ["**/*.md"]
 copilot:
-  name: "Markdown"
+  name: Markdown
 ---
 
 # Markdown
 
-- Follow [Language Policy](../../docs/language.md).
-- Use GFM callouts, tables, or Mermaid when useful.
-- Do not insert line breaks within a paragraph.
-- Write with readability for both humans and agents in mind.
+- 저장소 루트의 `docs/language.md`를 따르고 한 문단 안에서 임의로 줄을 나누지 않는다.
+- 주의사항에는 GFM 알림을, 비교에는 표를, 흐름 설명에는 Mermaid를 필요할 때 사용한다.
