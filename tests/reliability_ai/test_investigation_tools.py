@@ -151,7 +151,7 @@ def test_profile_tool_compares_bound_incident_snapshot(
     )
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[evidence],
+        evidence=(evidence,),
         draft=material.draft,
         project_revision="profile-tool-test",
     )
@@ -201,7 +201,7 @@ def test_profile_snapshot_reference_cannot_bypass_response_bound(
     registry = ToolRegistry.from_review_input(
         AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[evidence],
+            evidence=(evidence,),
             draft=material.draft,
             project_revision="bounded-snapshot-reference",
         )
@@ -241,7 +241,7 @@ def test_dbt_tool_analyzes_bound_artifact_projection(
     material = null_spike_review_material
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=material.draft,
         project_revision="dbt-tool-test",
     )
@@ -314,7 +314,7 @@ def test_dbt_empty_downstream_does_not_claim_verified_no_impact(
     results.write_text("{}", encoding="utf-8")
     review_input = AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=material.draft,
         project_revision="empty-impact",
     )
