@@ -42,9 +42,20 @@ Profile 도구는 live profiling이 아니다. Dbt의 current 관측은 과거 �
 
 결과의 canonical facts는 입력에서 유지하고 모델은 findings·hypotheses·uncertainties를 작성한다. `completed`는 유효한 최종 구조와 필수 로컬 저장만 뜻한다. 설명의 사실성·한국어 준수·효용은 별도 평가 대상이다. 실패 상태와 이미 회수한 partial 기록을 성공으로 바꾸거나 재생성으로 감추지 않는다.
 
+### Turn And Failure Boundaries
+
+1. `investigate_incident`에서 초기 Prompt를 가져오지 못하면 `prompt_unavailable`로 끝난다. 모델은 호출하지 않는다.
+2. 같은 파일의 `_investigate`가 대화 이력과 이미 실행한 도구·인자 조합을 관리한다. 모델 응답마다 [InvestigationRun](../../src/hmda_reliability/reliability_ai/investigation/records.py)이 원문과 호출 자료를 저장한다. 저장이 끝나야 응답을 관측에 전달하고, 남은 시간과 허용 범위 안에서 중복되지 않은 도구를 실행한다.
+3. 도구 요청이 없으면 최종 보고를 검증한다. `InvestigationRun.finish`가 기한 안에 manifest를 게시해야 `completed`를 반환한다. 게시 도중 만료되면 만료 상태를 기록한다. 게시 자체가 실패하면 최종 보고 필드와 manifest 경로를 비우고 앞서 저장한 경로를 반환한다.
+4. [Observations](../../src/hmda_reliability/reliability_ai/investigation/observations.py)는 선택적 관측 오류를 별도로 남긴다. 빈 본문을 포함해 원문이나 도구 호출 자료를 저장하지 못한 턴은 원격 결과에서 제외한다. 이전 턴의 보존된 근거와 응답 없이 끝난 전송 오류의 메타데이터는 유지한다.
+
+향후 재생에서도 모델·도구 경계에서 입력과 반환을 대조하고 같은 턴의 중단 판정을 따라야 한다. 현재 manifest만으로 전송 시도별 결과나 저장 직후 기한을 재구성할 수 있다고 가정하지 않는다.
+
 ## Delegated Execution
 
 [execute_delegated_task](../../src/hmda_reliability/reliability_ai/execution/service.py)는 Task·조사 입력·caller의 approved request를 먼저 대조한다. 다른 incident·target·partition·snapshot reference, 동시 Backfill/schema 요청은 차단한다. Task와 caller 설정의 교집합·최소 예산을 사용하고 조사 실패 뒤에는 mutation으로 진행하지 않는다.
+
+조사 결과가 `completed`가 아니면 승인 요청이 있어도 `failed` 보고로 끝나며 실행 영수증은 없다. 별도 승인으로 [복구 API](../../src/hmda_reliability/reliability/remediation/__init__.py)를 직접 호출하면 해당 API가 승인과 대상 상태를 확인하고 재검증 결과를 반환한다. 이때 실패한 위임 보고는 바뀌지 않는다.
 
 AI의 `ActionProposal`이나 상위 모델의 위임은 승인이 아니다. Caller가 별도로 제공한 authoritative request만 기존 deterministic executor로 전달한다. [ReportEnvelope](../../src/hmda_reliability/reliability_ai/execution/contracts.py)는 원래 Task, 조사·proposal·실행 receipt와 차단·미확인 사항을 함께 전달한다. 실행 receipt는 실제 결과의 소비자이며 domain의 mutation·재검증·reconciliation 의미를 다시 정의하지 않는다.
 
@@ -58,6 +69,10 @@ Native generation과 tool은 실제 호출 구간에 생성되고 같은 조사 
 
 ## Change And Verification
 
-[공개 API](../../src/hmda_reliability/reliability_ai/__init__.py)에서 입력·조사·Task·보고 계약을 찾을 수 있다. 공유 입력·오류·상태 의미를 바꾸면 해당 생산자와 소비자를 함께 확인한다. 기존 [도구 테스트](../../tests/reliability_ai/test_investigation_tools.py), [조사 테스트](../../tests/reliability_ai/test_investigation_agent.py), [위임 연결 테스트](../../tests/reliability_ai/test_execution_service.py), [실험 테스트](../../tests/reliability_ai/test_experiment_runner.py)가 가까운 검증점이다.
+[공개 API](../../src/hmda_reliability/reliability_ai/__init__.py)에서 입력·조사·Task·보고 계약을 찾을 수 있다. 공유 입력·오류·상태 의미를 바꾸면 해당 생산자와 소비자를 함께 확인한다.
+
+- 조사 시작과 도구 선택은 [입력과 Prompt](../../tests/reliability_ai/test_investigation_agent.py), [도구 계약](../../tests/reliability_ai/test_investigation_tools.py), [호출과 중복 판정](../../tests/reliability_ai/test_investigation_dispatch.py)에서 확인한다.
+- 조사 중단과 완료는 [예산](../../tests/reliability_ai/test_investigation_budget.py), [원문 보존](../../tests/reliability_ai/test_investigation_retention.py), [결과 검증](../../tests/reliability_ai/test_investigation_finalization.py)에서 확인한다.
+- 외부 연동 경계는 [관측 순서](../../tests/reliability_ai/test_investigation_observations.py), [관측 실패 대조](../../tests/reliability_ai/test_investigation_observation_failures.py), [위임과 독립 복구](../../tests/reliability_ai/test_execution_service.py), [실험](../../tests/reliability_ai/test_experiment_runner.py)에서 확인한다.
 
 도구 의미 변경은 context·registry, 호출 lifecycle 변경은 investigation, 복구 조합 변경은 execution이 소유한다. 같은 service나 공유 계약을 함께 바꾸는 작업은 독립 변경으로 가정하지 않는다. Package 분리·개별 green은 연결 검증이나 개발 협업 비용 감소의 증거를 대신하지 않는다.

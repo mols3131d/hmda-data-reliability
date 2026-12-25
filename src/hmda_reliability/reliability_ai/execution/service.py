@@ -30,7 +30,10 @@ from hmda_reliability.reliability_ai.execution.contracts import (
     ReportEnvelope,
     TaskEnvelope,
 )
-from hmda_reliability.reliability_ai.investigation.service import investigate_incident
+from hmda_reliability.reliability_ai.investigation import (
+    InvestigationResult,
+    investigate_incident,
+)
 from hmda_reliability.reliability_ai.settings import ReliabilityAISettings
 from hmda_reliability.runtime_ai.provider import OpenAICompatibleAdapter
 from hmda_reliability.runtime_ai.settings import RuntimeAISettings
@@ -57,6 +60,78 @@ def execute_delegated_task(
     - 허가되지 않은 도구 호출이나 작업(`allowed_actions`)은 시도되지 않는다.
     - 실행된 복구 작업에 대해서만 공식 `ExecutionReceipt`가 발행된다.
     """
+    conflicts = _request_conflicts(
+        task, review_input, approved_backfill_request, approved_schema_recovery_request
+    )
+    if conflicts:
+        return ReportEnvelope(
+            report_id=f"rep-{uuid.uuid4().hex}",
+            task_id=task.task_id,
+            recipient="supervisor" if task.recipient == "supervisor" else "human",
+            status="blocked",
+            task=task,
+            facts=review_input.deterministic_facts.model_dump(mode="json"),
+            blocked_or_unknown=tuple(conflicts),
+            evidence_refs=tuple(review_input.incident.evidence_refs),
+            next_requests=(
+                "사건 입력과 일치하는 단일 복구 요청 및 snapshot 참조 필요",
+            ),
+        )
+    configured = ai_settings or ReliabilityAISettings()
+    bounded_settings = configured.model_copy(
+        update={
+            "max_tool_calls": min(configured.max_tool_calls, task.max_tool_calls),
+            "workflow_budget_seconds": min(
+                configured.workflow_budget_seconds, task.workflow_budget_seconds
+            ),
+        }
+    )
+    investigation_result = investigate_incident(
+        review_input,
+        settings=settings,
+        ai_settings=bounded_settings,
+        provider=provider,
+        allowed_tools=task.allowed_tools,
+        dbt_artifact_paths=dbt_artifact_paths,
+        artifact_root=artifact_root,
+        clock=clock,
+    )
+
+    if investigation_result.status != "completed":
+        return ReportEnvelope(
+            report_id=f"rep-{uuid.uuid4().hex}",
+            task_id=task.task_id,
+            recipient="supervisor" if task.recipient == "supervisor" else "human",
+            status="failed",
+            task=task,
+            investigation=investigation_result,
+            facts=investigation_result.facts,
+            hypotheses=investigation_result.hypotheses,
+            evidence_refs=tuple(review_input.incident.evidence_refs),
+            blocked_or_unknown=(
+                "investigation: "
+                f"{investigation_result.failure_code or investigation_result.status}",
+            ),
+            next_requests=("조사 실패 원인 확인 필요",),
+        )
+
+    return _execute_and_report(
+        task,
+        review_input,
+        investigation_result,
+        connection=connection,
+        approved_backfill_request=approved_backfill_request,
+        approved_schema_recovery_request=approved_schema_recovery_request,
+    )
+
+
+def _request_conflicts(
+    task: TaskEnvelope,
+    review_input: AgenticReviewInput,
+    approved_backfill_request: ApprovedBackfillRequest | None,
+    approved_schema_recovery_request: ApprovedSchemaRecoveryRequest | None,
+) -> list[str]:
+    """위임 범위와 대상만 대조한다. 실제 승인과 복구 검증은 복구 API가 맡는다."""
     incident = review_input.incident
     conflicts: list[str] = []
     snapshot_refs = {evidence.evidence_id for evidence in review_input.evidence}
@@ -103,58 +178,18 @@ def execute_delegated_task(
             or request.proposal.incident_type != incident.incident_type
         ):
             conflicts.append("backfill scope conflicts with the incident input")
-    if conflicts:
-        return ReportEnvelope(
-            report_id=f"rep-{uuid.uuid4().hex}",
-            task_id=task.task_id,
-            recipient="supervisor" if task.recipient == "supervisor" else "human",
-            status="blocked",
-            task=task,
-            facts=review_input.deterministic_facts.model_dump(mode="json"),
-            blocked_or_unknown=tuple(conflicts),
-            evidence_refs=tuple(incident.evidence_refs),
-            next_requests=(
-                "사건 입력과 일치하는 단일 복구 요청 및 snapshot 참조 필요",
-            ),
-        )
-    configured = ai_settings or ReliabilityAISettings()
-    bounded_settings = configured.model_copy(
-        update={
-            "max_tool_calls": min(configured.max_tool_calls, task.max_tool_calls),
-            "workflow_budget_seconds": min(
-                configured.workflow_budget_seconds, task.workflow_budget_seconds
-            ),
-        }
-    )
-    investigation_result = investigate_incident(
-        review_input,
-        settings=settings,
-        ai_settings=bounded_settings,
-        provider=provider,
-        allowed_tools=task.allowed_tools,
-        dbt_artifact_paths=dbt_artifact_paths,
-        artifact_root=artifact_root,
-        clock=clock,
-    )
+    return conflicts
 
-    if investigation_result.status != "completed":
-        return ReportEnvelope(
-            report_id=f"rep-{uuid.uuid4().hex}",
-            task_id=task.task_id,
-            recipient="supervisor" if task.recipient == "supervisor" else "human",
-            status="failed",
-            task=task,
-            investigation=investigation_result,
-            facts=investigation_result.facts,
-            hypotheses=investigation_result.hypotheses,
-            evidence_refs=tuple(review_input.incident.evidence_refs),
-            blocked_or_unknown=(
-                "investigation: "
-                f"{investigation_result.failure_code or investigation_result.status}",
-            ),
-            next_requests=("조사 실패 원인 확인 필요",),
-        )
 
+def _execute_and_report(
+    task: TaskEnvelope,
+    review_input: AgenticReviewInput,
+    investigation_result: InvestigationResult,
+    *,
+    connection: Any | None,
+    approved_backfill_request: ApprovedBackfillRequest | None,
+    approved_schema_recovery_request: ApprovedSchemaRecoveryRequest | None,
+) -> ReportEnvelope:
     incident = review_input.incident
     receipts: list[ExecutionReceipt] = []
     proposals: list[ActionProposal] = []

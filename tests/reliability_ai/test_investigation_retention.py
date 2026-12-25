@@ -75,15 +75,15 @@ def test_evidence_write_failure_cannot_be_completed(
     monkeypatch: pytest.MonkeyPatch,
     failed_store: str,
 ) -> None:
-    from hmda_reliability.reliability_ai.investigation import service
+    from hmda_reliability.reliability_ai import store
 
     def fail_write(*args: object, **kwargs: object) -> Path:
         raise InvocationEvidenceWriteError("synthetic storage failure")
 
     if failed_store == "response":
-        monkeypatch.setattr(service.InvocationResponseStore, "write", fail_write)
+        monkeypatch.setattr(store.InvocationResponseStore, "write", fail_write)
     else:
-        monkeypatch.setattr(service, "write_review_json", fail_write)
+        monkeypatch.setattr(store, "write_review_json", fail_write)
     material = null_spike_review_material
     content = json.dumps(
         {
@@ -177,7 +177,7 @@ def test_tool_call_data_precedes_remote_output_and_survives_manifest_failure(
     content: str,
     malformed_raw: bool,
 ) -> None:
-    from hmda_reliability.reliability_ai.investigation import service
+    from hmda_reliability.reliability_ai import store
 
     response_directory = tmp_path / "reliability-ai" / "responses"
     expected_call = {
@@ -233,7 +233,7 @@ def test_tool_call_data_precedes_remote_output_and_survives_manifest_failure(
         )
         return {"column": arguments["column"], "checked": True}
 
-    write_review_json = service.write_review_json
+    write_review_json = store.write_review_json
     manifest_attempts: list[Path] = []
 
     def fail_manifest(path: Path, payload: dict[str, object], **kwargs: Any) -> Path:
@@ -242,7 +242,7 @@ def test_tool_call_data_precedes_remote_output_and_survives_manifest_failure(
             raise InvocationEvidenceWriteError("synthetic manifest failure")
         return write_review_json(path, payload, **kwargs)
 
-    monkeypatch.setattr(service, "write_review_json", fail_manifest)
+    monkeypatch.setattr(store, "write_review_json", fail_manifest)
     material = null_spike_review_material
     transport = ScriptedTransport(
         [
@@ -361,9 +361,9 @@ def test_tool_call_data_write_failure_stops_before_dispatch_and_remote_output(
     native_prompt_client: MagicMock,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from hmda_reliability.reliability_ai.investigation import service
+    from hmda_reliability.reliability_ai import store
 
-    write_review_json = service.write_review_json
+    write_review_json = store.write_review_json
     failed_paths: list[Path] = []
 
     def fail_call_data(path: Path, payload: dict[str, object], **kwargs: Any) -> Path:
@@ -373,18 +373,18 @@ def test_tool_call_data_write_failure_stops_before_dispatch_and_remote_output(
         return write_review_json(path, payload, **kwargs)
 
     def fail_response(
-        store: service.InvocationResponseStore,
+        responses: store.InvocationResponseStore,
         invocation_id: str,
         *args: object,
         **kwargs: object,
     ) -> Path:
-        failed_paths.append(store.path_for(invocation_id))
+        failed_paths.append(responses.path_for(invocation_id))
         raise InvocationEvidenceWriteError("synthetic response storage failure")
 
     if failed_file == "response":
-        monkeypatch.setattr(service.InvocationResponseStore, "write", fail_response)
+        monkeypatch.setattr(store.InvocationResponseStore, "write", fail_response)
     else:
-        monkeypatch.setattr(service, "write_review_json", fail_call_data)
+        monkeypatch.setattr(store, "write_review_json", fail_call_data)
     dispatches: list[dict[str, object]] = []
 
     def inspect_profiles(arguments: dict[str, object]) -> dict[str, object]:

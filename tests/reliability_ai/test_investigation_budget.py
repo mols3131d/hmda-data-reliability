@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -115,7 +116,7 @@ def test_budget_expiring_during_argument_preflight_never_starts_tool(
         ),
     )
     transport = ScriptedTransport([TransportResponse(content="", tool_calls=(call,))])
-    clock_values = iter((0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0))
+    clock_values = iter((0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0))
 
     result = investigate_incident(
         AgenticReviewInput(
@@ -360,3 +361,58 @@ def test_deadline_after_tool_call_retention_controls_dispatch(
         assert result.failure_code == "workflow_budget_exhausted"
         assert dispatches == []
         assert len(transport.requests) == 1
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("stage", ["generation", "tool"])
+def test_observation_start_consuming_remaining_budget_prevents_call(
+    stage: str,
+    native_prompt_client: MagicMock,
+    null_spike_review_material: NullSpikeReviewMaterial,
+    tmp_path: Path,
+) -> None:
+    now = 0.0
+    expired = MagicMock()
+
+    def start(*, as_type: str, **kwargs: object) -> MagicMock:
+        nonlocal now
+        if as_type == stage:
+            now = 1.0
+            return expired
+        return MagicMock()
+
+    root = native_prompt_client.start_observation.return_value
+    root.start_observation.side_effect = start
+    material = null_spike_review_material
+    call = ToolCall(
+        id="deadline",
+        function=ToolCallFunction(
+            name="compare_profiles",
+            arguments='{"column":"income"}',
+        ),
+    )
+    transport = ScriptedTransport([TransportResponse(content="", tool_calls=(call,))])
+    handler = MagicMock(return_value={"ok": True})
+    result = investigate_incident(
+        AgenticReviewInput(
+            incident=material.detection.incident,
+            evidence=(material.detection.evidence,),
+            draft=material.draft,
+            project_revision="observation-deadline",
+        ),
+        settings=investigation_settings(),
+        ai_settings=ReliabilityAISettings(workflow_budget_seconds=1),
+        provider=OpenAICompatibleAdapter(investigation_settings(), transport=transport),
+        artifact_root=tmp_path,
+        tool_registry=ToolRegistry(profile_comparison_handler=handler),
+        clock=lambda: now,
+    )
+    assert result.status == "budget_exhausted"
+    assert result.failure_code == "workflow_budget_exhausted"
+    assert (
+        len(transport.requests)
+        == len(result.response_paths)
+        == (1 if stage == "tool" else 0)
+    )
+    handler.assert_not_called()
+    expired.end.assert_called_once_with()
