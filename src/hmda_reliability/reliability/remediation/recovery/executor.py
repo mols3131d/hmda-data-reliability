@@ -6,7 +6,7 @@ from contextlib import nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import NamedTuple, cast
+from typing import Literal, NamedTuple
 
 import duckdb
 from pydantic import ValidationError
@@ -40,6 +40,9 @@ from hmda_reliability.reliability.errors import (
     BackfillValidationError,
     ProfileSnapshotError,
 )
+from hmda_reliability.reliability.remediation.recovery.committed_state import (
+    committed_state_reader,
+)
 from hmda_reliability.reliability.remediation.recovery.profile_scope import (
     ensure_recovery_profile_population,
 )
@@ -56,72 +59,49 @@ _REQUIRED_APPROVAL_ACTIONS = frozenset(
 )
 
 
-class ReconciliationDecision(NamedTuple):
-    """파티션 복구 대상 상태 조정 결과 (상태명, 수행할 조치, 실행할 전체 액션 목록)."""
+class _PartitionState(NamedTuple):
+    identity: PartitionContentIdentity
+    freshness_at: datetime | None
 
-    mutation_state: str
-    reconciliation_action: str
-    executed_actions: list[str]
+    def compare(
+        self, proposal: RecoveryProposal
+    ) -> Literal["expected_after", "approved_before", "diverged"]:
+        """두 상태가 같으면 재실행을 우선한다. 지연 복구만 시각까지 대조한다."""
+        binding = proposal.freshness_binding
+        if self.identity == proposal.expected_after_identity and (
+            binding is None or self.freshness_at == binding.expected_after_freshness_at
+        ):
+            return "expected_after"
+        if self.identity == proposal.approved_before_identity and (
+            binding is None or self.freshness_at == binding.approved_before.freshness_at
+        ):
+            return "approved_before"
+        return "diverged"
+
+
+class _CompletedBackfill(NamedTuple):
+    mutation_state: Literal["partition_changed", "already_recovered"]
+    row_count: int
 
 
 class ApprovalBackfillValidator:
-    """후보 소스 접근 및 대상 변이 전에 승인 범위를 엄격히 검증한다.
+    """파일 경로는 잠금 안에서 연결을 열고 닫는다.
 
-    ``connection``이 파일 경로면 공통 mutation lock 안에서 연결을 열고 닫는다.
-    이미 열린 파일 연결을 넘기는 호출자는 연결을 열기 전부터 닫을 때까지
+    열린 파일 연결을 넘기는 호출자는 연결을 열기 전부터 닫을 때까지
     공통 mutation lock을 유지해야 한다.
-
-    검증 및 복구 불변식:
-    1. 사전 승인 검증: 대상 DB 또는 후보 Parquet 소스를 조작하기 전에
-       `Approval`과 `RecoveryProposal` 계약 일치성 및 권한을 먼저 확인한다.
-    2. 격리된 스테이징: 후보 소스는 임시 디렉토리의 Parquet으로 먼저 구체화 및
-       내용 식별자 검증을 거친 후에만 대상 DB에 반영된다.
-    3. 원자적 교체 및 조정: 파티션 상태가 이미 복구된 상태(`already_recovered`)인 경우
-       덮어쓰기 없이 프로파일 검증만 재개하며, `approved_before_identity`와 일치하는
-       경우에만 `overwrite_partition`을 원자적으로 수행한다.
-    4. 프로파일 실패 시 상태 보존: 파티션 커밋 후 프로파일 스냅샷 계산 실패 시
-       `BackfillValidationError`에 분기(`diverged`) 정보를 명시적으로 반환한다.
     """
 
     def __init__(self, connection: duckdb.DuckDBPyConnection | str | Path) -> None:
         self._target = connection
 
-    def _reconcile_state(
-        self,
-        connection: duckdb.DuckDBPyConnection,
-        *,
-        request: ApprovedBackfillRequest,
-        proposal: RecoveryProposal,
-        current_identity: PartitionContentIdentity,
-    ) -> ReconciliationDecision:
-        """Proposal 바인딩 종류(content vs freshness)에 따라 목표 상태를 조정한다."""
-        if proposal.freshness_binding is None:
-            return _reconcile_content_state(current_identity, proposal)
-
-        current_freshness_at = partition_max_ingested_at(
-            connection,
-            table_name=request.table_name,
-            source_year=request.source_year,
-            source_file=request.source_file,
-        )
-        return _reconcile_freshness_state(
-            current_identity=current_identity,
-            current_freshness_at=current_freshness_at,
-            observed_at=request.profile_request.observed_at,
-            proposal=proposal,
-            binding=proposal.freshness_binding,
-        )
-
     def execute(self, request: ApprovedBackfillRequest) -> BackfillValidationResult:
-        """승인된 이전 상태로 복구하거나 재현(replay) 시 정확한 상태를 검증한다."""
-
-        # Approval scope is validated before the candidate source is read.
+        """후보와 대상 접근 전에 승인을 확인하고 잠금 안에서 재검증을 마친다."""
         request = _ensure_approved(request)
         if isinstance(self._target, str | Path):
-            database_path: Path | None = (
+            database_path = (
                 None if str(self._target) == ":memory:" else Path(self._target)
             )
-            owns_connection = True
+            connection_context = DuckDBConnectionManager(database_path)
         else:
             try:
                 database_path = current_database_path(self._target)
@@ -129,231 +109,32 @@ class ApprovalBackfillValidator:
                 raise BackfillValidationError(
                     "backfill target database를 확인할 수 없습니다."
                 ) from exc
-            owns_connection = False
+            connection_context = nullcontext(self._target)
 
-        completed_result: BackfillValidationResult | None = None
-        connection_context = (
-            DuckDBConnectionManager(database_path)
-            if owns_connection
-            else nullcontext(cast(duckdb.DuckDBPyConnection, self._target))
-        )
+        completed_result = None
         try:
             with (
                 database_mutation_lock(database_path),
                 connection_context as connection,
             ):
-                completed_result = self._execute_locked(connection, request)
+                completed_result = _execute_locked(connection, request, database_path)
             return completed_result
-        except DuckDBMutationLockError as exc:
-            if completed_result is not None:
+        except (DuckDBMutationLockError, duckdb.Error) as exc:
+            lock_error = isinstance(exc, DuckDBMutationLockError)
+            if completed_result is None:
                 raise BackfillValidationError(
-                    "backfill 완료 후 target mutation lock 해제에 실패했습니다.",
-                    mutation_state=completed_result.mutation_state,
-                    reconciliation_action="resume_verification",
-                    context=completed_result.model_dump(mode="json"),
+                    "backfill target mutation lock을 획득할 수 없습니다."
+                    if lock_error
+                    else _execution_failure(request)
                 ) from exc
             raise BackfillValidationError(
-                "backfill target mutation lock을 획득할 수 없습니다."
+                "backfill 완료 후 target mutation lock 해제에 실패했습니다."
+                if lock_error
+                else "backfill 완료 후 target database 연결 종료에 실패했습니다.",
+                mutation_state=completed_result.mutation_state,
+                reconciliation_action="resume_verification",
+                context=completed_result.model_dump(mode="json"),
             ) from exc
-        except duckdb.Error as exc:
-            if completed_result is not None:
-                raise BackfillValidationError(
-                    "backfill 완료 후 target database 연결 종료에 실패했습니다.",
-                    mutation_state=completed_result.mutation_state,
-                    reconciliation_action="resume_verification",
-                    context=completed_result.model_dump(mode="json"),
-                ) from exc
-            msg = (
-                "승인된 backfill validation 실행에 실패했습니다: "
-                f"incident_id={request.approval.incident_id}, "
-                f"source_year={request.source_year}"
-            )
-            raise BackfillValidationError(msg) from exc
-
-    def _execute_locked(
-        self,
-        connection: duckdb.DuckDBPyConnection,
-        request: ApprovedBackfillRequest,
-    ) -> BackfillValidationResult:
-        approval, proposal = request.approval, request.proposal
-        completed_mutation_state: str | None = None
-        try:
-            with TemporaryDirectory() as temporary_directory:
-                staged_source_path = _stage_approved_candidate_source(
-                    request,
-                    Path(temporary_directory),
-                )
-                current_identity = partition_content_identity(
-                    connection,
-                    table_name=request.table_name,
-                    source_year=request.source_year,
-                    source_file=request.source_file,
-                )
-                ensure_recovery_profile_population(connection, request.profile_request)
-                mutation_state, reconciliation_action, executed_actions = (
-                    self._reconcile_state(
-                        connection,
-                        request=request,
-                        proposal=proposal,
-                        current_identity=current_identity,
-                    )
-                )
-                if reconciliation_action == "overwrite_partition":
-                    _LOGGER.info(
-                        "recovery partition overwrite attempt",
-                        extra={
-                            "incident_id": approval.incident_id,
-                            "approval_id": approval.approval_id,
-                            "source_year": request.source_year,
-                            "table_name": request.table_name,
-                        },
-                    )
-                    # Keep compare-and-replace inside the loader's mutation transaction.
-                    row_count = _replace_approved_partition(
-                        connection=connection,
-                        staged_source_path=staged_source_path,
-                        request=request,
-                        proposal=proposal,
-                        binding=proposal.freshness_binding,
-                    )
-                else:
-                    row_count = current_identity.row_count
-                completed_mutation_state = mutation_state
-                snapshot = create_profile_snapshot(
-                    connection,
-                    request.profile_request,
-                )
-        except (ProfileSnapshotError, OSError) as exc:
-            if isinstance(exc, OSError) and completed_mutation_state is None:
-                raise BackfillValidationError(
-                    "승인된 backfill validation 실행에 실패했습니다: "
-                    f"incident_id={request.approval.incident_id}, "
-                    f"source_year={request.source_year}"
-                ) from exc
-            actual_identity = partition_content_identity(
-                connection,
-                table_name=request.table_name,
-                source_year=request.source_year,
-                source_file=request.source_file,
-            )
-            actual_freshness_at = (
-                partition_max_ingested_at(
-                    connection,
-                    table_name=request.table_name,
-                    source_year=request.source_year,
-                    source_file=request.source_file,
-                )
-                if proposal.freshness_binding is not None
-                else None
-            )
-            failure_operation = (
-                "profile validation"
-                if isinstance(exc, ProfileSnapshotError)
-                else "staging cleanup"
-            )
-            msg = (
-                f"partition commit 후 {failure_operation}에 실패했습니다: "
-                f"incident_id={request.approval.incident_id}, "
-                f"source_year={request.source_year}"
-            )
-            diverged = actual_identity != proposal.expected_after_identity or (
-                proposal.freshness_binding is not None
-                and actual_freshness_at
-                != proposal.freshness_binding.expected_after_freshness_at
-            )
-            raise BackfillValidationError(
-                msg,
-                mutation_state=(
-                    "diverged_after_profile_failure"
-                    if diverged and isinstance(exc, ProfileSnapshotError)
-                    else mutation_state
-                ),
-                reconciliation_action=(
-                    "request_new_validation_and_approval"
-                    if diverged
-                    else "resume_verification"
-                ),
-                context={
-                    "actual_identity": actual_identity.model_dump(mode="json"),
-                    "expected_after_identity": (
-                        proposal.expected_after_identity.model_dump(mode="json")
-                    ),
-                    "execution_mutation_state": mutation_state,
-                    (
-                        "profile_error"
-                        if isinstance(exc, ProfileSnapshotError)
-                        else "cleanup_error"
-                    ): str(exc),
-                    "actual_freshness_at": (
-                        actual_freshness_at.isoformat()
-                        if actual_freshness_at is not None
-                        else None
-                    ),
-                    "expected_after_freshness_at": (
-                        proposal.freshness_binding.expected_after_freshness_at.isoformat()
-                        if proposal.freshness_binding is not None
-                        else None
-                    ),
-                },
-            ) from exc
-        except HMDAStalePartitionError as exc:
-            raise ApprovalGateError(
-                "recovery target이 승인 후 변경되어 "
-                "새 validation과 approval이 필요합니다."
-            ) from exc
-        except (HMDADataLoadError, duckdb.Error) as exc:
-            msg = (
-                "승인된 backfill validation 실행에 실패했습니다: "
-                f"incident_id={request.approval.incident_id}, "
-                f"source_year={request.source_year}"
-            )
-            raise BackfillValidationError(msg) from exc
-
-        actual_identity = partition_content_identity(
-            connection,
-            table_name=request.table_name,
-            source_year=request.source_year,
-            source_file=request.source_file,
-        )
-        approved_before_freshness = (
-            proposal.freshness_binding.approved_before
-            if proposal.freshness_binding is not None
-            else None
-        )
-        expected_after_freshness_at = (
-            proposal.freshness_binding.expected_after_freshness_at
-            if proposal.freshness_binding is not None
-            else None
-        )
-        actual_freshness = (
-            _snapshot_freshness_observation(snapshot)
-            if proposal.freshness_binding is not None
-            else None
-        )
-        freshness_validation_passed = (
-            _freshness_matches_binding(actual_freshness, proposal.freshness_binding)
-            if actual_freshness is not None and proposal.freshness_binding is not None
-            else None
-        )
-
-        return BackfillValidationResult(
-            approval_id=approval.approval_id,
-            incident_id=approval.incident_id,
-            partition=str(request.source_year),
-            row_count=row_count,
-            profile_snapshot=snapshot,
-            approved_before_identity=proposal.approved_before_identity,
-            expected_after_identity=proposal.expected_after_identity,
-            actual_identity=actual_identity,
-            mutation_state=mutation_state,
-            reconciliation_action=reconciliation_action,
-            validation_passed=(actual_identity == proposal.expected_after_identity),
-            approved_before_freshness=approved_before_freshness,
-            expected_after_freshness_at=expected_after_freshness_at,
-            actual_freshness=actual_freshness,
-            freshness_validation_passed=freshness_validation_passed,
-            executed_actions=executed_actions,
-        )
 
 
 def execute_approved_backfill(
@@ -367,6 +148,260 @@ def execute_approved_backfill(
     """
 
     return ApprovalBackfillValidator(connection).execute(request)
+
+
+def _execute_locked(
+    connection: duckdb.DuckDBPyConnection,
+    request: ApprovedBackfillRequest,
+    database_path: Path | None,
+) -> BackfillValidationResult:
+    completed = None
+    try:
+        with TemporaryDirectory() as directory:
+            candidate = _stage_approved_candidate_source(request, Path(directory))
+            completed = _apply_or_resume(connection, request, candidate, database_path)
+            snapshot = create_profile_snapshot(connection, request.profile_request)
+        actual_identity = _partition_identity(connection, request)
+    except (ProfileSnapshotError, OSError, HMDADataLoadError, duckdb.Error) as exc:
+        if completed is None:
+            raise BackfillValidationError(_execution_failure(request)) from exc
+        raise _verification_failure(connection, request, completed, exc) from exc
+
+    return _validation_result(request, completed, snapshot, actual_identity)
+
+
+def _apply_or_resume(
+    connection: duckdb.DuckDBPyConnection,
+    request: ApprovedBackfillRequest,
+    candidate: Path,
+    database_path: Path | None,
+) -> _CompletedBackfill:
+    current = _read_partition(connection, request)
+    ensure_recovery_profile_population(connection, request.profile_request)
+    binding = request.proposal.freshness_binding
+    observation = (
+        _freshness_observation(
+            freshness_at=current.freshness_at,
+            observed_at=request.profile_request.observed_at,
+        )
+        if binding
+        else None
+    )
+    state = current.compare(request.proposal)
+    if state == "expected_after":
+        if (
+            binding
+            and observation
+            and not _freshness_is_acceptable(observation, binding.max_age_minutes)
+        ):
+            raise ApprovalGateError(
+                "replay freshness가 만료되어 새 validation과 approval이 필요합니다."
+            )
+        return _CompletedBackfill("already_recovered", current.identity.row_count)
+    if state != "approved_before":
+        raise ApprovalGateError(
+            "recovery target이 approved before/after state와 다른 diverged state입니다."
+            if binding is None
+            else "freshness recovery target이 approved compound state와 달라 "
+            "새 validation과 approval이 필요합니다."
+        )
+
+    _LOGGER.info(
+        "recovery partition overwrite attempt",
+        extra={
+            "incident_id": request.approval.incident_id,
+            "approval_id": request.approval.approval_id,
+            "source_year": request.source_year,
+            "table_name": request.table_name,
+        },
+    )
+    # 적재기가 교체 트랜잭션 안에서 승인된 원본을 한 번 더 대조한다.
+    try:
+        row_count = load_hmda_loans_partition(
+            connection,
+            [candidate],
+            request.source_year,
+            source_file=request.source_file,
+            table_name=request.table_name,
+            expected_identity=request.proposal.approved_before_identity,
+            expected_max_ingested_at=current.freshness_at,
+            preserve_source_metadata=True,
+        )
+    except HMDAStalePartitionError as exc:
+        raise ApprovalGateError(
+            "recovery target이 승인 후 변경되어 새 validation과 approval이 필요합니다."
+        ) from exc
+    except (HMDADataLoadError, duckdb.Error) as exc:
+        # 적재기는 COMMIT 후에 행 수를 읽는다. 예외만으로 롤백을 단정할 수 없다.
+        raise _load_failure(connection, database_path, request) from exc
+    return _CompletedBackfill("partition_changed", row_count)
+
+
+def _partition_identity(
+    connection: duckdb.DuckDBPyConnection, request: ApprovedBackfillRequest
+) -> PartitionContentIdentity:
+    return partition_content_identity(
+        connection,
+        table_name=request.table_name,
+        source_year=request.source_year,
+        source_file=request.source_file,
+    )
+
+
+def _read_partition(
+    connection: duckdb.DuckDBPyConnection, request: ApprovedBackfillRequest
+) -> _PartitionState:
+    identity = _partition_identity(connection, request)
+    freshness_at = None
+    if request.proposal.freshness_binding is not None:
+        freshness_at = partition_max_ingested_at(
+            connection,
+            table_name=request.table_name,
+            source_year=request.source_year,
+            source_file=request.source_file,
+        )
+    return _PartitionState(identity, freshness_at)
+
+
+def _execution_failure(request: ApprovedBackfillRequest) -> str:
+    return (
+        "승인된 backfill validation 실행에 실패했습니다: "
+        f"incident_id={request.approval.incident_id}, source_year={request.source_year}"
+    )
+
+
+def _load_failure(
+    connection: duckdb.DuckDBPyConnection,
+    database_path: Path | None,
+    request: ApprovedBackfillRequest,
+) -> BackfillValidationError:
+    try:
+        with committed_state_reader(connection, database_path) as reader:
+            actual = _read_partition(reader, request)
+    except duckdb.Error as exc:
+        return BackfillValidationError(
+            _execution_failure(request),
+            reconciliation_action="request_new_validation_and_approval",
+            context={"target_state": "unavailable", "state_error": str(exc)},
+        )
+    state = actual.compare(request.proposal)
+    action = None
+    if state == "expected_after":
+        action = "resume_verification"
+    elif state == "diverged":
+        action = "request_new_validation_and_approval"
+    return BackfillValidationError(
+        _execution_failure(request),
+        mutation_state="partition_changed" if state == "expected_after" else None,
+        reconciliation_action=action,
+        context={
+            "target_state": state,
+            "actual_identity": actual.identity.model_dump(mode="json"),
+            "actual_freshness_at": actual.freshness_at.isoformat()
+            if actual.freshness_at
+            else None,
+        },
+    )
+
+
+def _verification_failure(
+    connection: duckdb.DuckDBPyConnection,
+    request: ApprovedBackfillRequest,
+    completed: _CompletedBackfill,
+    error: Exception,
+) -> BackfillValidationError:
+    proposal = request.proposal
+    binding = proposal.freshness_binding
+    if isinstance(error, ProfileSnapshotError):
+        operation, error_key = "profile validation", "profile_error"
+    elif isinstance(error, OSError):
+        operation, error_key = "staging cleanup", "cleanup_error"
+    else:
+        operation, error_key = "state verification", "verification_error"
+
+    context: dict[str, object] = {
+        "execution_mutation_state": completed.mutation_state,
+        error_key: str(error),
+        "expected_after_identity": proposal.expected_after_identity.model_dump(
+            mode="json"
+        ),
+        "expected_after_freshness_at": (
+            binding.expected_after_freshness_at.isoformat() if binding else None
+        ),
+    }
+    try:
+        actual = _read_partition(connection, request)
+    except duckdb.Error as state_error:
+        actual = None
+        context["state_error"] = str(state_error)
+    state = actual.compare(proposal) if actual else "unavailable"
+    context.update(
+        target_state=state,
+        actual_identity=actual.identity.model_dump(mode="json") if actual else None,
+        actual_freshness_at=(
+            actual.freshness_at.isoformat() if actual and actual.freshness_at else None
+        ),
+    )
+    # 기존 프로파일 오류는 기대 상태와 다르면 같은 상태명을 사용한다.
+    diverged = state in {"approved_before", "diverged"}
+    return BackfillValidationError(
+        f"partition commit 후 {operation}에 실패했습니다: "
+        f"incident_id={request.approval.incident_id}, "
+        f"source_year={request.source_year}",
+        mutation_state=(
+            "diverged_after_profile_failure"
+            if diverged and isinstance(error, ProfileSnapshotError)
+            else completed.mutation_state
+        ),
+        reconciliation_action=(
+            "resume_verification"
+            if state == "expected_after"
+            else "request_new_validation_and_approval"
+        ),
+        context=context,
+    )
+
+
+def _validation_result(
+    request: ApprovedBackfillRequest,
+    completed: _CompletedBackfill,
+    snapshot: ProfileSnapshot,
+    actual_identity: PartitionContentIdentity,
+) -> BackfillValidationResult:
+    proposal = request.proposal
+    binding = proposal.freshness_binding
+    freshness = _snapshot_freshness_observation(snapshot) if binding else None
+    changed = completed.mutation_state == "partition_changed"
+    return BackfillValidationResult(
+        approval_id=request.approval.approval_id,
+        incident_id=request.approval.incident_id,
+        partition=str(request.source_year),
+        row_count=completed.row_count,
+        profile_snapshot=snapshot,
+        approved_before_identity=proposal.approved_before_identity,
+        expected_after_identity=proposal.expected_after_identity,
+        actual_identity=actual_identity,
+        mutation_state=completed.mutation_state,
+        reconciliation_action="overwrite_partition"
+        if changed
+        else "resume_verification",
+        validation_passed=actual_identity == proposal.expected_after_identity,
+        approved_before_freshness=binding.approved_before if binding else None,
+        expected_after_freshness_at=binding.expected_after_freshness_at
+        if binding
+        else None,
+        actual_freshness=freshness,
+        freshness_validation_passed=(
+            _freshness_matches_binding(freshness, binding)
+            if binding and freshness
+            else None
+        ),
+        executed_actions=(
+            ["overwrite_partition", "rerun_profile_snapshot"]
+            if changed
+            else ["rerun_profile_snapshot"]
+        ),
+    )
 
 
 def _ensure_approved(
@@ -439,12 +474,7 @@ def _stage_approved_candidate_source(
             table_name=request.table_name,
             preserve_source_metadata=binding is not None,
         )
-        source_identity = partition_content_identity(
-            source_connection,
-            table_name=request.table_name,
-            source_year=request.source_year,
-            source_file=request.source_file,
-        )
+        source_identity = _partition_identity(source_connection, request)
         if source_identity != request.proposal.candidate_identity:
             raise ApprovalGateError(
                 "recovery source가 승인된 candidate content와 일치하지 않습니다."
@@ -480,100 +510,6 @@ def _stage_approved_candidate_source(
     finally:
         source_connection.close()
     return staged_source_path
-
-
-def _replace_approved_partition(
-    *,
-    connection: duckdb.DuckDBPyConnection,
-    staged_source_path: Path,
-    request: ApprovedBackfillRequest,
-    proposal: RecoveryProposal,
-    binding: FreshnessRecoveryBinding | None,
-) -> int:
-    if binding is None:
-        return load_hmda_loans_partition(
-            connection,
-            [staged_source_path],
-            request.source_year,
-            source_file=request.source_file,
-            table_name=request.table_name,
-            expected_identity=proposal.approved_before_identity,
-            preserve_source_metadata=True,
-        )
-    expected_freshness_at = binding.approved_before.freshness_at
-    if expected_freshness_at is None:
-        raise ApprovalGateError("approved before freshness measurement가 없습니다.")
-    return load_hmda_loans_partition(
-        connection,
-        [staged_source_path],
-        request.source_year,
-        source_file=request.source_file,
-        table_name=request.table_name,
-        expected_identity=proposal.approved_before_identity,
-        expected_max_ingested_at=expected_freshness_at,
-        preserve_source_metadata=True,
-    )
-
-
-def _reconcile_content_state(
-    current_identity: PartitionContentIdentity,
-    proposal: RecoveryProposal,
-) -> ReconciliationDecision:
-    if current_identity == proposal.expected_after_identity:
-        return ReconciliationDecision(
-            mutation_state="already_recovered",
-            reconciliation_action="resume_verification",
-            executed_actions=["rerun_profile_snapshot"],
-        )
-    if current_identity == proposal.approved_before_identity:
-        return ReconciliationDecision(
-            mutation_state="partition_changed",
-            reconciliation_action="overwrite_partition",
-            executed_actions=["overwrite_partition", "rerun_profile_snapshot"],
-        )
-    raise ApprovalGateError(
-        "recovery target이 approved before/after state와 다른 diverged state입니다."
-    )
-
-
-def _reconcile_freshness_state(
-    *,
-    current_identity: PartitionContentIdentity,
-    current_freshness_at: datetime | None,
-    observed_at: datetime,
-    proposal: RecoveryProposal,
-    binding: FreshnessRecoveryBinding,
-) -> ReconciliationDecision:
-    current_observation = _freshness_observation(
-        freshness_at=current_freshness_at,
-        observed_at=observed_at,
-    )
-    if (
-        current_identity == proposal.expected_after_identity
-        and current_observation.freshness_at == binding.expected_after_freshness_at
-    ):
-        if not _freshness_is_acceptable(current_observation, binding.max_age_minutes):
-            raise ApprovalGateError(
-                "replay freshness가 만료되어 새 validation과 approval이 필요합니다."
-            )
-        return ReconciliationDecision(
-            mutation_state="already_recovered",
-            reconciliation_action="resume_verification",
-            executed_actions=["rerun_profile_snapshot"],
-        )
-    if (
-        current_identity == proposal.approved_before_identity
-        and current_observation.freshness_at == binding.approved_before.freshness_at
-    ):
-        return ReconciliationDecision(
-            mutation_state="partition_changed",
-            reconciliation_action="overwrite_partition",
-            executed_actions=["overwrite_partition", "rerun_profile_snapshot"],
-        )
-    raise ApprovalGateError(
-        "freshness recovery target이 approved compound state와 달라 새 validation과 "
-        "approval이 필요합니다."
-    )
 
 
 def _freshness_observation(
