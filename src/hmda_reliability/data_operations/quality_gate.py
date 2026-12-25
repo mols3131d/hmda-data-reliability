@@ -28,10 +28,12 @@ def evaluate_quality_gate(request: DataOperationRequest) -> None:
     (`raw.hmda_loans`, `activity_year`)와 일치하지 않으면 `ValueError`를 발생시킨다.
     """
 
-    _validate_dbt_source_contract(request)
+    _validate_dbt_source_contract(request.raw_table_name, request.partition_column)
     observed_at = request.observed_at or datetime.now(UTC)
     with DuckDBConnectionManager(request.database_path, read_only=True) as connection:
-        partitions = _bronze_partitions(connection, request)
+        partitions = _bronze_partitions(
+            connection, asset_name=request.asset_name, source_year=request.source_year
+        )
         for partition in partitions:
             current = create_profile_snapshot(
                 connection,
@@ -49,44 +51,48 @@ def evaluate_quality_gate(request: DataOperationRequest) -> None:
 
 def _bronze_partitions(
     connection: duckdb.DuckDBPyConnection,
-    request: DataOperationRequest,
+    *,
+    asset_name: str,
+    source_year: int,
 ) -> tuple[str, ...]:
-    """Bronze 테이블에 존재하는 파티션 목록과 request.source_year를 정렬 반환한다.
+    """Bronze 테이블에 존재하는 파티션 목록과 source_year를 정렬 반환한다.
 
     파티션 컬럼(`activity_year`)이 NULL인 행이 하나라도 존재하면 조기에
     `reject_missing_partition_discriminator()`를 통해 차단한다.
     """
+    table = qualify_table_name(HMDA_LOANS_TABLE)
+    column = quote_identifier(_DBT_SOURCE_PARTITION_COLUMN)
     missing_partition_count = connection.execute(
         f"""
         SELECT count(*)
-        FROM {qualify_table_name(request.raw_table_name)}
-        WHERE {quote_identifier(request.partition_column)} IS NULL
+        FROM {table}
+        WHERE {column} IS NULL
         """
     ).fetchone()
     if missing_partition_count and int(missing_partition_count[0]) > 0:
         reject_missing_partition_discriminator(
-            asset_name=request.asset_name,
+            asset_name=asset_name,
             row_count=int(missing_partition_count[0]),
         )
 
     rows = connection.execute(
         f"""
-        SELECT DISTINCT CAST({quote_identifier(request.partition_column)} AS VARCHAR)
-        FROM {qualify_table_name(request.raw_table_name)}
-        WHERE {quote_identifier(request.partition_column)} IS NOT NULL
+        SELECT DISTINCT CAST({column} AS VARCHAR)
+        FROM {table}
+        WHERE {column} IS NOT NULL
         ORDER BY 1
         """
     ).fetchall()
     partitions = {str(row[0]) for row in rows}
-    partitions.add(str(request.source_year))
+    partitions.add(str(source_year))
     return tuple(sorted(partitions))
 
 
-def _validate_dbt_source_contract(request: DataOperationRequest) -> None:
+def _validate_dbt_source_contract(table_name: str, partition_column: str) -> None:
     """테이블과 파티션 컬럼이 dbt canonical 소스 규약과 일치하는지 검증한다."""
     if (
-        request.raw_table_name != HMDA_LOANS_TABLE
-        or request.partition_column != _DBT_SOURCE_PARTITION_COLUMN
+        table_name != HMDA_LOANS_TABLE
+        or partition_column != _DBT_SOURCE_PARTITION_COLUMN
     ):
         message = (
             "quality gate request는 canonical dbt source를 사용해야 합니다: "

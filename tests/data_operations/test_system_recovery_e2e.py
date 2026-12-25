@@ -28,13 +28,13 @@ import pytest
 from hmda_reliability.data_operations import (
     DataOperationRequest,
     RawLoadResult,
+    dbt_build,
     evaluate_quality_gate,
     load_raw_data,
     promote_dbt_artifacts,
     run_dbt_build,
     run_incident_lifecycle,
     run_quality_gated_dbt_build,
-    runner,
 )
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
 from hmda_reliability.hmda_data import (
@@ -285,7 +285,7 @@ def test_writer_waits_for_live_dbt_connection(
     writer: Literal["load", "backfill"],
 ) -> None:
     monkeypatch.setenv("DBT_LOG_PATH", str(tmp_path / "dbt_logs"))
-    monkeypatch.setattr(runner, "_DBT_BUILD_TIMEOUT_SECONDS", 35)
+    monkeypatch.setattr(dbt_build, "_DBT_BUILD_TIMEOUT_SECONDS", 35)
     clean_csv, target_db, request, clean_identity, dirty_identity = _setup_dirty_target(
         tmp_path
     )
@@ -316,7 +316,7 @@ def test_writer_waits_for_live_dbt_connection(
         )
 
     project = tmp_path / "dbt"
-    repository_dbt = Path(runner.__file__).resolve().parents[3] / "dbt"
+    repository_dbt = Path(dbt_build.__file__).resolve().parents[3] / "dbt"
     shutil.copytree(
         repository_dbt,
         project,
