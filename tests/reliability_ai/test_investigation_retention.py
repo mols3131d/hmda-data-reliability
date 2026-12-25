@@ -467,7 +467,7 @@ def test_tool_call_data_write_failure_stops_before_dispatch_and_remote_output(
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("failed_file", ["response", "tool_calls"])
+@pytest.mark.parametrize("failed_file", ["response", "empty_response", "tool_calls"])
 def test_later_write_failure_keeps_only_retained_turns_in_remote_output(
     failed_file: str,
     null_spike_review_material: NullSpikeReviewMaterial,
@@ -478,7 +478,7 @@ def test_later_write_failure_keeps_only_retained_turns_in_remote_output(
     from hmda_reliability.reliability_ai import store
 
     sync = store._fsync_directory
-    suffix = "-1.txt" if failed_file == "response" else "-1-tool-calls.json"
+    suffix = "-1.txt" if failed_file != "tool_calls" else "-1-tool-calls.json"
 
     def fail_second_write(directory: Path) -> None:
         if list(directory.glob(f"*{suffix}")):
@@ -499,11 +499,12 @@ def test_later_write_failure_keeps_only_retained_turns_in_remote_output(
             name="get_incident_evidence", arguments='{"evidence_id":"unwritten"}'
         ),
     )
+    content = "" if failed_file == "empty_response" else "second response"
     transport = ScriptedTransport(
         [
             TransportResponse(content="first response", tool_calls=(first,)),
             TransportResponse(
-                content="second response",
+                content=content,
                 tool_calls=(second,) if failed_file == "tool_calls" else (),
             ),
         ]
@@ -538,7 +539,7 @@ def test_later_write_failure_keeps_only_retained_turns_in_remote_output(
     assert result.manifest_path is not None
     assert (
         json.loads(result.manifest_path.read_bytes())["result"]["turns"][-1]["content"]
-        == "second response"
+        == content
     )
 
     root = native_prompt_client.start_observation.return_value
@@ -557,3 +558,46 @@ def test_later_write_failure_keeps_only_retained_turns_in_remote_output(
     assert "second response" not in sent
     assert second.id not in sent
     assert "unwritten" not in sent
+
+
+@pytest.mark.integration
+def test_unavailable_provider_keeps_error_metadata_without_a_response(
+    null_spike_review_material: NullSpikeReviewMaterial,
+    tmp_path: Path,
+    native_prompt_client: MagicMock,
+) -> None:
+    from hmda_reliability.runtime_ai.provider import ProviderTransportError
+
+    material = null_spike_review_material
+    transport = MagicMock()
+    transport.create.side_effect = ProviderTransportError(
+        failure_code="provider_unavailable", retryable=False
+    )
+    result = investigate_incident(
+        AgenticReviewInput(
+            incident=material.detection.incident,
+            evidence=(material.detection.evidence,),
+            draft=material.draft,
+            project_revision="unavailable-provider",
+        ),
+        settings=investigation_settings(),
+        provider=OpenAICompatibleAdapter(
+            investigation_settings(), transport=transport, clock=lambda: 0.0
+        ),
+        artifact_root=tmp_path,
+        observe_io=True,
+    )
+    transport.create.assert_called_once()
+    assert result.response_paths == ()
+    assert result.failure_code == "provider_unavailable"
+    root = native_prompt_client.start_observation.return_value
+    (turn,) = root.update.call_args.kwargs["output"]["turns"]
+    assert turn["failure_code"] == "provider_unavailable"
+    assert turn["attempt_count"] == 1
+    assert turn["latency_ms"] == 0.0
+    generation = root.start_observation.return_value
+    generation.update.assert_called_once_with(
+        level="ERROR",
+        status_message="provider_unavailable",
+        metadata={"attempt_count": 1, "latency_ms": 0.0},
+    )

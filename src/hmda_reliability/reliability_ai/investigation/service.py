@@ -101,6 +101,8 @@ def investigate_incident(
         status: str,
         failure_code: str | None = None,
         payload: dict[str, Any] | None = None,
+        *,
+        unretained_response: bool = False,
     ) -> InvestigationResult:
         if status == "completed" and clock() >= deadline:
             return finish("budget_exhausted", "workflow_budget_exhausted")
@@ -225,21 +227,10 @@ def investigate_incident(
         remote_result: dict[str, Any] = {}
         if observe_io:
             remote_result = result.model_dump(mode="json")
-            # 원문 저장 실패 시 해당 턴에서 즉시 중단하므로 응답 경로는
-            # 저장을 마친 모델 턴 순서와 일치한다. 도구 호출 자료도 따로 확인한다.
-            remote_result["turns"] = [
-                turn
-                for turn in remote_result["turns"]
-                if (
-                    turn["role"] != "assistant"
-                    or not turn["content"]
-                    or turn["turn"] < len(result.response_paths)
-                )
-                and (
-                    turn["tool_calls_path"] is not None
-                    or (not turn["tool_calls"] and turn["raw_tool_calls"] is None)
-                )
-            ]
+            # 응답 또는 호출 자료를 쓰지 못하면 해당 모델 턴에서 즉시 종료한다.
+            # 본문이 비어 있어도 응답이 없는 전송 실패와 구분해야 한다.
+            if unretained_response:
+                remote_result["turns"].pop()
         _update_observation(
             root_observation,
             observation_errors,
@@ -449,7 +440,9 @@ def investigate_incident(
                     update={"tool_calls_path": tool_calls_path}
                 )
         except InvocationEvidenceStoreError:
-            return finish("error", "response_persistence_failed")
+            return finish(
+                "error", "response_persistence_failed", unretained_response=True
+            )
 
         _update_observation(
             generation,
