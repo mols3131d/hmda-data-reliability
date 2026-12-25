@@ -82,6 +82,27 @@ Partition content recovery, freshness-bound recovery와 schema/table restoration
 
 Partition content와 freshness recovery는 `RecoveryProposal`과 `Approval`을 사용한다. Schema/table restoration은 별도 `SchemaRecoveryProposal`과 `SchemaRecoveryApproval`을 사용한다. 두 contract 계열은 exact target/candidate/state/action binding 원칙을 공유하지만 서로를 대체하지 않는다.
 
+## Synthetic Evaluation
+
+[결측 급증 평가](../../src/hmda_reliability/incident_evaluation/null_spike.py)는 격리된 DB를 준비해 [읽기 전용 분석](../../src/hmda_reliability/data_operations/incident_lifecycle.py)을 호출한다. 결측 급증 여부는 [탐지기](../../src/hmda_reliability/reliability/assessment/detection/detector.py)가 판단한다. 평가기는 행 수가 보존되고 의도한 결함만 탐지됐는지 별도로 확인한다.
+
+```mermaid
+flowchart TB
+    clean["Clean DB · baseline"] --> inspect["Analyze clean partition"]
+    inspect --> inject["Inject nulls into disposable target"]
+    inject --> detect["Analyze target and check defect"]
+    detect --> candidate["Validate candidate"]
+    candidate --> approve{"External approval?"}
+    approve -->|No| stop["Keep defective target"]
+    approve -->|Yes| recover["Approved backfill and replay"]
+    recover --> verify["Validate target and analyze again"]
+    verify --> result["Return case evidence"]
+```
+
+후보 검증 실패나 승인 거절 시 복구 전 결함이 남는다. 복구 뒤 대상 검증이 실패하면 이미 바뀐 상태와 실패 단계를 함께 반환한다. 승인된 복구의 재실행은 이미 복구된 상태를 확인한다. 평가 함수 자체를 같은 경로에서 다시 호출하면 결측 급증·지연·스키마 변경은 기존 파일을 보존하고 `ValueError`를 낸다. 행 수 감소는 같은 경로에서 평가를 다시 수행할 수 있다. 보고서 저장은 호출자가 별도로 요청한다.
+
+기존 `reliability` 루트, `reliability.evaluation` 패키지와 각 하위 모듈은 같은 평가 함수와 결과 타입을 제공한다. 구현은 [incident_evaluation](../../src/hmda_reliability/incident_evaluation/)에 있다. [공개 경로 검사](../../tests/reliability/test_evaluation_imports.py), [결측 급증 회귀 검사](../../tests/reliability/test_null_spike_evaluation.py)와 [시스템 복구 검사](../../tests/data_operations/test_system_recovery_e2e.py)에서 각각 import 순서, 실패 근거와 실제 데이터 상태를 확인한다.
+
 ## Public Surface
 
 | Area               | Surface                                                                    |

@@ -12,9 +12,9 @@ from typing import cast
 import duckdb
 import pytest
 
+import hmda_reliability.incident_evaluation.volume_drop as volume_drop
 import hmda_reliability.reliability as reliability
 import hmda_reliability.reliability.evaluation as reliability_evaluation
-import hmda_reliability.reliability.evaluation.volume_drop as volume_drop
 import hmda_reliability.reliability.remediation.recovery.executor as recovery_executor
 from hmda_reliability.data_operations import (
     DataOperationRequest,
