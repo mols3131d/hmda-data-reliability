@@ -12,6 +12,7 @@ import pytest
 
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
 from hmda_reliability.hmda_data import (
+    PartitionContentIdentity,
     load_hmda_loans_partition,
     partition_content_identity,
 )
@@ -23,6 +24,7 @@ from hmda_reliability.reliability import (
     BackfillValidationResult,
     ProfileSnapshotRequest,
     RecoveryProposal,
+    execute_approved_backfill,
 )
 from hmda_reliability.reliability.errors import (
     BackfillValidationError,
@@ -717,77 +719,192 @@ def test_backfill_database_error_preserves_unknown_state_and_approval(
     assert any("실제 상태" in request for request in report.next_requests)
 
 
-@pytest.mark.integration
-@pytest.mark.usefixtures("native_prompt_client")
-def test_delegated_task_reports_real_backfill_and_domain_approval_block(
-    null_spike_review_material: NullSpikeReviewMaterial, tmp_path: Path
-) -> None:
-    material = null_spike_review_material
-    incident = material.detection.incident
+@pytest.fixture
+def loan_source(tmp_path: Path) -> Path:
     source = tmp_path / "year_2025.csv"
     source.write_text(
         "activity_year,loan_purpose,action_taken,loan_amount,income,state_code,county_code\n"
         "2025,1,1,100000,120,CA,06001\n",
         encoding="utf-8",
     )
+    return source
+
+
+def _approved_backfill(
+    material: NullSpikeReviewMaterial,
+    source: Path,
+    before: PartitionContentIdentity,
+    *,
+    approval_id: str,
+) -> ApprovedBackfillRequest:
+    incident = material.detection.incident
     with DuckDBConnectionManager() as candidate:
         load_hmda_loans_partition(candidate, [source], 2025)
         expected = partition_content_identity(candidate, source_year=2025)
+    proposal = RecoveryProposal(
+        proposal_id="real-backfill",
+        incident_id=incident.incident_id,
+        incident_type="null_spike",
+        table_name=incident.asset_name,
+        source_year=2025,
+        candidate_identity=expected,
+        approved_before_identity=before,
+        expected_after_identity=expected,
+        validation_evidence_refs=("candidate-content", "candidate-dbt"),
+        dbt_projection_id="dbt:candidate",
+        target_actions=("overwrite_partition", "rerun_profile_snapshot"),
+    )
+    observed_at = datetime(2026, 11, 7, tzinfo=UTC)
+    approval = Approval(
+        approval_id=approval_id,
+        incident_id=incident.incident_id,
+        status=ApprovalStatus.APPROVED,
+        requested_by="operator",
+        requested_at=observed_at,
+        approved_by="data-owner",
+        approved_at=observed_at,
+        requested_actions=proposal.target_actions,
+        recovery_proposal=proposal,
+    )
+    return ApprovedBackfillRequest(
+        approval=approval,
+        proposal=proposal,
+        source_paths=(source,),
+        source_year=2025,
+        profile_request=ProfileSnapshotRequest(
+            asset_name=incident.asset_name,
+            table_name=incident.asset_name,
+            partition_column="source_year",
+            partition=2025,
+            profile_columns=("income",),
+            observed_at=observed_at,
+        ),
+    )
+
+
+def _backfill_task(
+    material: NullSpikeReviewMaterial,
+) -> tuple[TaskEnvelope, AgenticReviewInput]:
+    incident = material.detection.incident
+    task = TaskEnvelope(
+        task_id="real-domain",
+        requester="operator",
+        recipient="human",
+        goal="recover approved incident",
+        allowed_actions=("execute_approved_backfill",),
+        snapshot_refs=(material.detection.evidence.evidence_id,),
+    )
+    review_input = AgenticReviewInput(
+        incident=incident,
+        evidence=(material.detection.evidence,),
+        draft=material.draft,
+        project_revision="real-domain-binding",
+    )
+    return task, review_input
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
+def test_failed_investigation_leaves_backfill_to_an_independent_approval(
+    null_spike_review_material: NullSpikeReviewMaterial,
+    tmp_path: Path,
+    loan_source: Path,
+) -> None:
+    material = null_spike_review_material
+    task, review_input = _backfill_task(material)
+    database = tmp_path / "target.duckdb"
+    load_hmda_loans_partition(database, [loan_source], 2025)
+    with DuckDBConnectionManager(database) as connection:
+        connection.execute("UPDATE raw.hmda_loans SET income = NULL")
+        before = partition_content_identity(connection, source_year=2025)
+        assert connection.execute("SELECT income FROM raw.hmda_loans").fetchall() == [
+            (None,)
+        ]
+        original_rows = connection.execute("SELECT * FROM raw.hmda_loans").fetchall()
+    delegated = _approved_backfill(
+        material, loan_source, before, approval_id="delegated"
+    )
+    assert delegated.proposal.candidate_identity != before
+    approval_before = delegated.approval.model_dump(mode="json")
+    transport = ScriptedTransport([TransportResponse(content="invalid report")])
+
+    def clock() -> float:
+        return 0.0
+
+    report = execute_delegated_task(
+        task,
+        review_input,
+        settings=_settings(),
+        provider=OpenAICompatibleAdapter(_settings(), transport=transport, clock=clock),
+        connection=database,
+        approved_backfill_request=delegated,
+        artifact_root=tmp_path,
+        clock=clock,
+    )
+
+    assert report.status == "failed"
+    assert report.investigation is not None
+    assert report.investigation.failure_code == "invalid_investigation_output"
+    assert len(transport.requests) == 1
+    _assert_investigation_artifacts(report.investigation, tmp_path)
+    assert (
+        report.investigation.response_paths[0].read_text(encoding="utf-8")
+        == "invalid report"
+    )
+    assert report.execution_receipts == ()
+    assert delegated.approval.model_dump(mode="json") == approval_before
+    with DuckDBConnectionManager(database, read_only=True) as connection:
+        assert (
+            connection.execute("SELECT * FROM raw.hmda_loans").fetchall()
+            == original_rows
+        )
+        assert partition_content_identity(connection, source_year=2025) == before
+
+    independent = _approved_backfill(
+        material, loan_source, before, approval_id="independent"
+    )
+    assert independent.proposal == delegated.proposal
+    assert independent.approval.approval_id != delegated.approval.approval_id
+    result = execute_approved_backfill(database, independent)
+
+    assert result.approval_id == "independent"
+    assert result.incident_id == review_input.incident.incident_id
+    assert result.executed_actions == ["overwrite_partition", "rerun_profile_snapshot"]
+    assert result.mutation_state == "partition_changed"
+    assert result.reconciliation_action == "overwrite_partition"
+    assert result.validation_passed
+    assert result.profile_snapshot.row_count == 1
+    assert result.profile_snapshot.null_rates["income"] == 0.0
+    assert result.approved_before_identity == before
+    assert result.actual_identity == independent.proposal.candidate_identity
+    with DuckDBConnectionManager(database, read_only=True) as connection:
+        assert (
+            partition_content_identity(connection, source_year=2025)
+            == result.actual_identity
+        )
+        assert connection.execute("SELECT income FROM raw.hmda_loans").fetchall() == [
+            (120,)
+        ]
+    assert len(transport.requests) == 1
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("native_prompt_client")
+def test_delegated_task_reports_real_backfill_and_domain_approval_block(
+    null_spike_review_material: NullSpikeReviewMaterial,
+    tmp_path: Path,
+    loan_source: Path,
+) -> None:
+    material = null_spike_review_material
+    incident = material.detection.incident
+    task, review_input = _backfill_task(material)
     with DuckDBConnectionManager() as connection:
         before = partition_content_identity(connection, source_year=2025)
-        proposal = RecoveryProposal(
-            proposal_id="real-backfill",
-            incident_id=incident.incident_id,
-            incident_type="null_spike",
-            table_name=incident.asset_name,
-            source_year=2025,
-            candidate_identity=expected,
-            approved_before_identity=before,
-            expected_after_identity=expected,
-            validation_evidence_refs=("candidate-content", "candidate-dbt"),
-            dbt_projection_id="dbt:candidate",
-            target_actions=("overwrite_partition", "rerun_profile_snapshot"),
+        request = _approved_backfill(
+            material, loan_source, before, approval_id="real-approval"
         )
-        observed_at = datetime(2026, 11, 7, tzinfo=UTC)
-        approval = Approval(
-            approval_id="real-approval",
-            incident_id=incident.incident_id,
-            status=ApprovalStatus.APPROVED,
-            requested_by="operator",
-            requested_at=observed_at,
-            approved_by="data-owner",
-            approved_at=observed_at,
-            requested_actions=proposal.target_actions,
-            recovery_proposal=proposal,
-        )
-        request = ApprovedBackfillRequest(
-            approval=approval,
-            proposal=proposal,
-            source_paths=(source,),
-            source_year=2025,
-            profile_request=ProfileSnapshotRequest(
-                asset_name=incident.asset_name,
-                table_name=incident.asset_name,
-                partition_column="source_year",
-                partition=2025,
-                profile_columns=("income",),
-                observed_at=observed_at,
-            ),
-        )
-        task = TaskEnvelope(
-            task_id="real-domain",
-            requester="operator",
-            recipient="human",
-            goal="recover approved incident",
-            allowed_actions=("execute_approved_backfill",),
-            snapshot_refs=(material.detection.evidence.evidence_id,),
-        )
-        review_input = AgenticReviewInput(
-            incident=incident,
-            evidence=(material.detection.evidence,),
-            draft=material.draft,
-            project_revision="real-domain-binding",
-        )
+        approval, proposal = request.approval, request.proposal
+        expected = proposal.candidate_identity
         for approved, expected_status in ((False, "blocked"), (True, "completed")):
             active_request = (
                 request
@@ -817,8 +934,11 @@ def test_delegated_task_reports_real_backfill_and_domain_approval_block(
             actual = partition_content_identity(connection, source_year=2025)
             assert actual == (expected if approved else before)
             if approved:
+                assert len(report.execution_receipts) == 1
                 receipt = report.execution_receipts[0]
                 assert receipt.success and receipt.revalidated
+                assert receipt.proposal_id == proposal.proposal_id
+                assert receipt.mutation_state == "partition_changed"
                 assert receipt.details["actual_identity"] == expected.model_dump(
                     mode="json"
                 )

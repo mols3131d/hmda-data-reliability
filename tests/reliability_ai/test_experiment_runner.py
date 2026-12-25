@@ -359,3 +359,125 @@ def test_unapproved_dataset_stops_before_native_experiment(
     dataset.run_experiment.assert_not_called()
     invoke.assert_not_called()
     client.flush.assert_not_called()
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("fixed_revision")
+@pytest.mark.parametrize(
+    ("case", "fail_manifest"),
+    [
+        ("response", False),
+        ("response", True),
+        ("empty_response", False),
+        ("empty_response", True),
+        ("tool_calls", False),
+        ("tool_calls", True),
+        ("no_response", False),
+        ("retained_empty", False),
+    ],
+)
+def test_dataset_task_publishes_only_retained_responses(
+    case: str,
+    fail_manifest: bool,
+    null_spike_review_material: NullSpikeReviewMaterial,
+    native_prompt_client: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from hmda_reliability.reliability_ai import store
+    from hmda_reliability.runtime_ai import provider
+    from hmda_reliability.runtime_ai.contracts import (
+        ToolCall,
+        ToolCallFunction,
+        TransportResponse,
+    )
+
+    material = null_spike_review_material
+    review = AgenticReviewInput(
+        incident=material.detection.incident,
+        evidence=(material.detection.evidence,),
+        draft=material.draft,
+        project_revision=_REVISION,
+    )
+    item = SimpleNamespace(
+        id="synthetic",
+        input=review.model_dump(mode="json"),
+        metadata={"synthetic": True},
+    )
+    dataset = native_prompt_client.get_dataset.return_value
+    dataset.items = [item]
+    captured: dict[str, Any] = {}
+
+    def run_experiment(**kwargs: Any) -> SimpleNamespace:
+        captured.update(kwargs["task"](item=item))
+        return SimpleNamespace(
+            item_results=[SimpleNamespace(item=item, output=captured)],
+            format=lambda: "offline",
+        )
+
+    dataset.run_experiment.side_effect = run_experiment
+    monkeypatch.setattr(experiment, "get_client", lambda: native_prompt_client)
+    first = ToolCall(
+        id="retained",
+        function=ToolCallFunction(
+            name="compare_profiles", arguments='{"column":"income"}'
+        ),
+    )
+    second = ToolCall(
+        id="unsaved",
+        function=ToolCallFunction(
+            name="get_incident_evidence", arguments='{"evidence_id":"unsaved"}'
+        ),
+    )
+    failure = provider.ProviderTransportError(
+        failure_code="provider_timeout", retryable=False
+    )
+    response = TransportResponse(
+        content="" if case in {"empty_response", "retained_empty"} else "later",
+        tool_calls=(second,) if case == "tool_calls" else (),
+    )
+    create = MagicMock(
+        side_effect=[
+            TransportResponse(content="first", tool_calls=(first,)),
+            failure if case == "no_response" else response,
+        ]
+    )
+    monkeypatch.setattr(provider._OpenAIChatCompletionTransport, "create", create)
+    sync = store._fsync_directory
+
+    def fail_publication(directory: Path) -> None:
+        if case in {"response", "empty_response"} and list(directory.glob("*-1.txt")):
+            raise OSError("response unavailable")
+        if case == "tool_calls" and list(directory.glob("*-1-tool-calls.json")):
+            raise OSError("tool calls unavailable")
+        if (
+            fail_manifest
+            and directory.name == "investigations"
+            and any(
+                not path.name.endswith("-observations.json")
+                for path in directory.glob("*.json")
+            )
+        ):
+            raise OSError("manifest unavailable")
+        sync(directory)
+
+    monkeypatch.setattr(store, "_fsync_directory", fail_publication)
+    assert experiment.main(argv=[]) == 1
+    assert create.call_count == 2
+    assert captured["tool_calls_count"] == 1
+    assert "unsaved" not in str(captured)
+    root = native_prompt_client.start_observation.return_value
+    assert captured["turns"] == root.update.call_args.kwargs["output"]["turns"]
+    assert captured["turns"][0]["content"] == "first"
+    assert captured["turns"][1]["tool_call_id"] == "retained"
+    if case == "no_response":
+        assert captured["turns"][2]["failure_code"] == "provider_timeout"
+        assert captured["turns"][2]["attempt_count"] == 1
+    elif case == "retained_empty":
+        assert captured["turns"][2]["content"] == ""
+    else:
+        assert len(captured["turns"]) == 2
+        assert captured["failure_code"] == (
+            "manifest_persistence_failed"
+            if fail_manifest
+            else "response_persistence_failed"
+        )

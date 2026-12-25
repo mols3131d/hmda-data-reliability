@@ -24,7 +24,9 @@ from hmda_reliability.reliability_ai import (
     ReliabilityAISettings,
     investigate_incident,
 )
-from hmda_reliability.reliability_ai.context import project_remote_output
+from hmda_reliability.reliability_ai.investigation.observations import (
+    remote_investigation_output,
+)
 from hmda_reliability.runtime_ai import RuntimeAISettings
 
 
@@ -116,7 +118,7 @@ def main(*, argv: Sequence[str] | None = None) -> int:
                 ),
             )
             return {
-                **project_remote_output(result.model_dump(mode="json")),
+                **remote_investigation_output(result),
                 "tool_calls_count": len(result.tool_calls),
             }
 
