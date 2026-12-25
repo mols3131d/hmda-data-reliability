@@ -144,7 +144,6 @@ class InvestigationRun:
         failure_code: str | None = None,
         *,
         payload: dict[str, Any] | None = None,
-        unretained_response: bool = False,
     ) -> InvestigationResult:
         path = (
             self.artifact_root
@@ -186,9 +185,7 @@ class InvestigationRun:
                 response_paths=result.response_paths,
                 tool_calls=result.tool_calls,
             )
-        self.observations.finish(
-            result, observation_path, unretained_response=unretained_response
-        )
+        self.observations.finish(result, observation_path)
         return result
 
     def _result(

@@ -47,7 +47,7 @@ Profile 도구는 live profiling이 아니다. Dbt의 current 관측은 과거 �
 1. `investigate_incident`에서 초기 Prompt를 가져오지 못하면 `prompt_unavailable`로 끝난다. 모델은 호출하지 않는다.
 2. 같은 파일의 `_investigate`가 대화 이력과 이미 실행한 도구·인자 조합을 관리한다. 모델 응답마다 [InvestigationRun](../../src/hmda_reliability/reliability_ai/investigation/records.py)이 원문과 호출 자료를 저장한다. 저장이 끝나야 응답을 관측에 전달하고, 남은 시간과 허용 범위 안에서 중복되지 않은 도구를 실행한다.
 3. 도구 요청이 없으면 최종 보고를 검증한다. `InvestigationRun.finish`가 기한 안에 manifest를 게시해야 `completed`를 반환한다. 게시 도중 만료되면 만료 상태를 기록한다. 게시 자체가 실패하면 최종 보고 필드와 manifest 경로를 비우고 앞서 저장한 경로를 반환한다.
-4. [Observations](../../src/hmda_reliability/reliability_ai/investigation/observations.py)는 선택적 관측 오류를 별도로 남긴다. 빈 본문을 포함해 원문이나 도구 호출 자료를 저장하지 못한 턴은 원격 결과에서 제외한다. 이전 턴의 보존된 근거와 응답 없이 끝난 전송 오류의 메타데이터는 유지한다.
+4. [Observations](../../src/hmda_reliability/reliability_ai/investigation/observations.py)는 선택적 관측 오류를 별도로 남긴다. 조사와 Dataset 실험은 같은 함수로 원격 출력을 만든다. 빈 본문을 포함해 원문이나 도구 호출 자료를 저장하지 못한 턴은 최종 manifest의 성공 여부와 무관하게 원격 결과에서 제외한다. 이전 턴의 보존된 근거와 응답 없이 끝난 전송 오류의 메타데이터는 유지한다.
 
 향후 재생에서도 모델·도구 경계에서 입력과 반환을 대조하고 같은 턴의 중단 판정을 따라야 한다. 현재 manifest만으로 전송 시도별 결과나 저장 직후 기한을 재구성할 수 있다고 가정하지 않는다.
 

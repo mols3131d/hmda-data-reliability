@@ -172,9 +172,7 @@ def _investigate(
         try:
             run.retain_response(turn, response, latency, failure)
         except InvocationEvidenceStoreError:
-            return run.finish(
-                "error", "response_persistence_failed", unretained_response=True
-            )
+            return run.finish("error", "response_persistence_failed")
         observations.retained_response(turn, response, failure)
         if run.clock() >= run.deadline:
             return run.finish("budget_exhausted", "workflow_budget_exhausted")

@@ -12,11 +12,41 @@ from hmda_reliability.reliability_ai import store
 from hmda_reliability.reliability_ai.context import project_remote_output
 from hmda_reliability.reliability_ai.investigation.contracts import (
     InvestigationResult,
+    InvestigationTurnRecord,
     ToolCallRecord,
 )
 from hmda_reliability.runtime_ai.contracts import ProviderResponse, ToolCall
 from hmda_reliability.runtime_ai.provider import ProviderUnavailableError
 from hmda_reliability.runtime_ai.settings import RuntimeAISettings
+
+
+def remote_investigation_output(result: InvestigationResult) -> dict[str, object]:
+    """조사와 실험에서 모두 로컬 보존을 확인한 응답만 전송한다."""
+    data = result.model_dump(mode="json")
+    data["turns"] = [
+        payload
+        for record, payload in zip(result.turns, data["turns"], strict=True)
+        if _can_share(record, len(result.response_paths))
+    ]
+    return project_remote_output(data)
+
+
+def _can_share(record: InvestigationTurnRecord, response_count: int) -> bool:
+    if record.role != "assistant":
+        return True
+    if record.tool_calls_path is None and (
+        record.tool_calls or record.raw_tool_calls is not None
+    ):
+        return False
+    # 저장 실패 시 해당 턴에서 즉시 종료하므로 응답 경로는 모델 턴 순서와 같다.
+    if record.turn < response_count:
+        return True
+    # 원문이 없는 전송 오류는 메타데이터만 남긴다. 빈 응답도 원문 저장 대상이다.
+    return (
+        record.failure_code is not None
+        and record.failure_code != "invalid_provider_tool_calls"
+        and not record.content
+    )
 
 
 class Observations:
@@ -171,19 +201,10 @@ class Observations:
         self,
         result: InvestigationResult,
         record_path: Path,
-        *,
-        unretained_response: bool,
     ) -> None:
-        output = None
-        if self.observe_io and self.root is not None:
-            output = result.model_dump(mode="json")
-            # 응답 또는 호출 자료를 쓰지 못하면 해당 모델 턴에서 즉시 종료한다.
-            # 본문이 비어 있어도 응답이 없는 전송 실패와 구분해야 한다.
-            if unretained_response:
-                output["turns"].pop()
         self._update(
             self.root,
-            output=output,
+            output=result,
             metadata={"status": result.status, "failure_code": result.failure_code},
         )
         self._end(self.root)
@@ -203,14 +224,18 @@ class Observations:
         self,
         observation: Any,
         *,
-        output: dict[str, object] | None = None,
+        output: dict[str, object] | InvestigationResult | None = None,
         **kwargs: Any,
     ) -> None:
         if observation is None:
             return
         try:
             if self.observe_io and output is not None:
-                kwargs["output"] = project_remote_output(output)
+                kwargs["output"] = (
+                    remote_investigation_output(output)
+                    if isinstance(output, InvestigationResult)
+                    else project_remote_output(output)
+                )
             observation.update(**kwargs)
         except Exception:
             self.errors.append("observation_update_failed")
