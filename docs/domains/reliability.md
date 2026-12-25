@@ -95,7 +95,7 @@ flowchart TB
     candidate --> approve{"External approval?"}
     approve -->|No| stop["Keep defective target"]
     approve -->|Yes| recover["Approved backfill and replay"]
-    recover --> verify["Validate target and analyze again"]
+    recover --> verify["Analyze recovered target, then validate dbt"]
     verify --> result["Return case evidence"]
 ```
 
