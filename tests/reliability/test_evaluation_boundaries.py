@@ -18,6 +18,7 @@ _EVALUATION_EXPORTS = {f"{_RELIABILITY}.{name}" for name in evaluation.__all__}
 _FORBIDDEN = {
     "reliability": (_RUNNERS, _LEGACY),
     "data_operations": (_RUNNERS, _LEGACY),
+    "orchestration": (_RUNNERS, _LEGACY),
     "incident_evaluation": (
         _LEGACY,
         "hmda_reliability.reliability_ai",
@@ -147,3 +148,11 @@ def test_type_guard_does_not_exempt_the_runtime_branch() -> None:
         False,
         True,
     ]
+
+
+def test_airflow_cannot_import_an_evaluation_via_the_public_api() -> None:
+    tree = ast.parse(
+        "from hmda_reliability.reliability import evaluate_null_spike_vertical_slice"
+    )
+    ((imported, type_only),) = _references(tree, "hmda_reliability.orchestration")
+    assert _forbidden("orchestration", imported, type_only)

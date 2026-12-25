@@ -33,6 +33,12 @@ cannot_depend_on = [
 
 [[modules]]
 path = "hmda_reliability.orchestration"
+cannot_depend_on = [
+  "hmda_reliability.incident_evaluation",
+  "hmda_reliability.reliability.evaluation",
+  "hmda_reliability.reliability_ai",
+  "hmda_reliability.runtime_ai",
+]
 
 [[modules]]
 path = "hmda_reliability.reliability"

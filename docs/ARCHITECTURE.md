@@ -21,6 +21,8 @@ tags:
 
 Reliability lifecycle은 raw table과 dbt artifact를 읽어 incident evidence와 `RemediationDraft`를 계산하지만, 상태 변경은 검증된 recovery proposal에 대한 외부 승인 뒤 별도 recovery API에서만 수행한다.
 
+[장애별 코드와 회귀 테스트](domains/OVERVIEW.md#goal-based-reading-paths)에서 품질 차단, 복구 재시도, AI 조사 실패 시 남는 상태를 확인할 수 있다.
+
 ## System Flow
 
 ```mermaid
@@ -91,7 +93,7 @@ Partition/freshness recovery는 `RecoveryProposal`, schema/table recovery는 별
 
 - lifecycle은 caller가 제공한 baseline을 받아 profile, detection, impact와 remediation draft만 계산한다.
 - `reliability_ai`는 `reliability`와 `runtime_ai`를 사용할 수 있지만, `reliability`는 AI package를 import하지 않고 `runtime_ai`는 Reliability·Langfuse semantics를 import하지 않는다.
-- Airflow는 raw → quality gate → analytics data-plane 순서만 담당하며 reliability lifecycle, approval, recovery 또는 evaluation을 자동으로 묶지 않는다.
+- Airflow는 원천 적재 → 품질 검사 → 분석 빌드만 조율한다. 사고 분석·승인·복구를 자동으로 실행하지 않는다. `orchestration`은 합성 평가와 AI 조사·모델 호출 패키지를 실행 의존성으로 가져오지 않는다.
 - `RemediationDraft`와 validated recovery proposal은 다른 역할이다. Draft는 권고이고 proposal은 승인 가능한 exact mutation contract다.
 - Partition/freshness recovery의 `RecoveryProposal`과 schema/table recovery의 `SchemaRecoveryProposal`은 각 scope의 state identity와 action을 독립적으로 고정한다.
 - approval은 lifecycle 외부에서 결정하며 proposal과 다른 candidate, target state 또는 action에 재사용할 수 없다.
