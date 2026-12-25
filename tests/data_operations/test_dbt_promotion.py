@@ -294,6 +294,7 @@ def test_promotion_release_failure_reports_committed_current_pair(
         runner.promote_dbt_artifacts(result, request)
 
     assert error.value.context["run_target_path"] == str(run_target)
+    assert "승격 후" in str(error.value) and "해제" in str(error.value)
     assert request.dbt_manifest_path.read_text(encoding="utf-8") == "new-manifest"
     assert request.dbt_run_results_path.read_text(encoding="utf-8") == "new-results"
 

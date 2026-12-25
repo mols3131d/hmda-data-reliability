@@ -1,5 +1,6 @@
 """dbt 실행 준비, 잠금 안의 품질 재검사와 후보 검증을 확인한다."""
 
+import fcntl
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
@@ -257,6 +258,38 @@ def test_run_dbt_build_does_not_start_process_when_mutation_lock_fails(
 
     assert not process_started
     assert error.value.context["database_path"] == str(request.database_path)
+
+
+@pytest.mark.component
+def test_mutation_unlock_failure_after_process_preserves_run_target(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    request = _request(tmp_path)
+    flock = fcntl.flock
+
+    def fail_unlock(fd: int, operation: int) -> None:
+        if operation == fcntl.LOCK_UN:
+            raise OSError("cannot release mutation lock")
+        flock(fd, operation)
+
+    def write_artifacts(command: list[str], **kwargs: object) -> CompletedProcess[str]:
+        target = Path(command[-1])
+        (target / "manifest.json").write_bytes(b"manifest")
+        (target / "run_results.json").write_bytes(b"results")
+        return CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(fcntl, "flock", fail_unlock)
+    monkeypatch.setattr(subprocess, "run", write_artifacts)
+    with pytest.raises(DataOperationError, match="해제") as raised:
+        runner.run_dbt_build(request)
+
+    assert isinstance(raised.value.__cause__, DuckDBMutationLockError)
+    target = Path(raised.value.context["run_target_path"])
+    assert (target / "manifest.json").read_bytes() == b"manifest"
+    assert (target / "run_results.json").read_bytes() == b"results"
+    assert not request.dbt_manifest_path.exists()
+    assert not request.dbt_run_results_path.exists()
 
 
 @pytest.mark.component
