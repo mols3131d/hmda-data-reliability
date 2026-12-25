@@ -1,0 +1,270 @@
+"""합성 조사 하나의 필수 근거와 오프라인 재생을 실제 조사·재시도 경계에서 검증한다."""
+
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from hmda_reliability.reliability_ai.investigation import replay, synthetic
+from hmda_reliability.reliability_ai.investigation.journal import load_journal
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def pair(tmp_path: Path) -> tuple[Path, Path]:
+    manifest = tmp_path / "manifest.json"
+    results = tmp_path / "run_results.json"
+    manifest.write_bytes(synthetic.MANIFEST_BYTES)
+    results.write_bytes(synthetic.RESULTS_BYTES)
+    return manifest, results
+
+
+def _record(root: Path, pair: tuple[Path, Path], scenario: synthetic.Scenario) -> Path:
+    return replay.record_null_spike(
+        root, revision="c5cae6bc", pair=pair, scenario=scenario
+    )
+
+
+def test_deadline_is_decided_after_retaining_the_same_response(
+    tmp_path: Path, pair: tuple[Path, Path]
+) -> None:
+    fast_path = _record(tmp_path / "fast", pair, synthetic.Scenario.SUCCESS)
+    late_path = _record(tmp_path / "late", pair, synthetic.Scenario.EXPIRED)
+    fast = load_journal(fast_path)
+    late = load_journal(late_path)
+
+    assert fast.result.turns[0] == late.result.turns[0]
+    assert fast.result.turns[0].latency_ms == 8000
+    assert fast.result.turns[0].tool_calls
+    assert fast.result.status == "completed"
+    assert len(fast.result.tool_calls) == 1
+    assert late.result.status == "budget_exhausted"
+    assert late.result.failure_code == "workflow_budget_exhausted"
+    assert not late.result.tool_calls
+    for record, seconds in [(fast, 9), (late, 11)]:
+        gate = next(s for s in record.samples if s["point"] == "after_store")
+        assert gate["elapsed"] == seconds
+        assert gate["expired"] is (seconds >= 10)
+
+
+@pytest.mark.parametrize(
+    ("case", "status", "failure"),
+    [
+        (synthetic.Scenario.SUCCESS, "completed", None),
+        (synthetic.Scenario.RETRY, "completed", None),
+        (synthetic.Scenario.EMPTY, "error", "invalid_investigation_output"),
+        (synthetic.Scenario.FAILURE, "error", "provider_client_error"),
+        (synthetic.Scenario.REPEAT, "tool_cycle_detected", "duplicate_tool_call_cycle"),
+        (synthetic.Scenario.EXPIRED, "budget_exhausted", "workflow_budget_exhausted"),
+        (
+            synthetic.Scenario.LATE_PUBLICATION,
+            "budget_exhausted",
+            "workflow_budget_exhausted",
+        ),
+    ],
+)
+def test_recompute_terminal_state(
+    tmp_path: Path,
+    pair: tuple[Path, Path],
+    case: synthetic.Scenario,
+    status: str,
+    failure: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from hmda_reliability.reliability_ai.execution import service as execution
+    from hmda_reliability.reliability_ai.investigation import service
+    from hmda_reliability.runtime_ai import provider
+
+    path = _record(tmp_path / "evidence", pair, case)
+    original = load_journal(path)
+    assert original.result.status == status
+    assert original.result.failure_code == failure
+    pair[0].write_bytes(b'{"nodes":{}}')
+    target = tmp_path / "target"
+    target.write_bytes(b"synthetic-income")
+    approval = tmp_path / "approval"
+    approval.write_bytes(b"pending")
+
+    def snapshot() -> dict[Path, bytes]:
+        return {
+            file: file.read_bytes() for file in tmp_path.rglob("*") if file.is_file()
+        }
+
+    before = snapshot()
+
+    def forbidden(*args: object, **kwargs: object) -> None:
+        pytest.fail("external boundary crossed")
+
+    monkeypatch.setattr(service, "get_client", forbidden)
+    monkeypatch.setattr(provider, "OpenAI", forbidden)
+    monkeypatch.setattr(synthetic.Simulation, "create", forbidden)
+    monkeypatch.setattr(synthetic, "null_spike", forbidden)
+    monkeypatch.setattr(service.ToolRegistry, "execute", forbidden)
+    monkeypatch.setattr(execution, "execute_delegated_task", forbidden)
+    monkeypatch.setattr(execution, "execute_approved_backfill", forbidden)
+    replayed = replay.replay_investigation(path)
+    assert snapshot() == before
+    assert replayed.status == "replayed"
+    assert replayed.result == original.result
+    if status == "completed":
+        assert replayed.result.facts["current_null_rate"] == 0.12
+        assert replayed.result.findings[0].evidence_refs == (
+            "ev_null_spike_raw_hmda_loans_2025_income",
+        )
+        tool = replayed.result.tool_calls[0]
+        assert tool.result["downstream_assets"] == ["staging"]
+        assert tool.result["provenance"]["projection_id"] == synthetic.PROJECTION_ID
+    if case is synthetic.Scenario.LATE_PUBLICATION:
+        assert [s["elapsed"] for s in original.samples if s["point"] == "publish"] == [
+            9,
+            11,
+        ]
+
+
+def test_first_difference_is_the_decision_after_store(
+    tmp_path: Path, pair: tuple[Path, Path]
+) -> None:
+    fast = _record(tmp_path / "fast", pair, synthetic.Scenario.SUCCESS)
+    late = _record(tmp_path / "late", pair, synthetic.Scenario.EXPIRED)
+    comparison = replay.replay_investigation(late, expected=fast)
+    assert comparison.status == "diverged"
+    assert comparison.reason == "after_store"
+
+
+def test_replay_rejects_incomplete_evidence(tmp_path: Path) -> None:
+    missing = replay.replay_investigation(tmp_path / "manifest.json")
+    assert (missing.status, missing.reason) == ("unreplayable", "missing")
+    legacy = tmp_path / "inv-old.json"
+    legacy.write_text('{"result":{"status":"completed","incident_id":"i"}}')
+    result = replay.replay_investigation(legacy)
+    assert (result.status, result.reason) == ("unreplayable", "legacy")
+
+
+def test_retry_timeout_and_backoff_are_individually_bound(
+    tmp_path: Path, pair: tuple[Path, Path]
+) -> None:
+    path = _record(tmp_path / "retry", pair, synthetic.Scenario.RETRY)
+    run = load_journal(path)
+    starts = [event for kind, event in run.events if kind == "start"]
+    assert [(e["turn"], e["attempt"], e["elapsed"]) for e in starts] == [
+        (0, 1, 0),
+        (0, 2, 1.25),
+        (1, 1, 9),
+    ]
+    assert starts[0]["request_digest"] == starts[1]["request_digest"]
+    assert starts[1]["timeout"] == dict(connect=8.75, read=8.75, write=8.75, pool=8.75)
+    assert [e for kind, e in run.events if kind == "wait"] == [
+        {"turn": 0, "attempt": 1, "delay": 0.25}
+    ]
+    assert next(e for kind, e in run.events if kind == "outcome") == {
+        "turn": 0,
+        "attempt": 1,
+        "failure_code": "provider_timeout",
+        "retryable": True,
+        "elapsed": 1,
+    }
+    artifacts = b"".join(file.read_bytes() for file in path.parent.iterdir())
+    for private in (
+        str(tmp_path),
+        "api_key",
+        "base_url",
+        "offline.invalid",
+        "oracle",
+        "unused",
+        "/home/",
+    ):
+        assert private.encode() not in artifacts
+
+
+@pytest.mark.parametrize("point", ["outcome", "seal", "observation", "response"])
+def test_failed_writes_do_not_invalidate_older_records(
+    tmp_path: Path, pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, point: str
+) -> None:
+    from unittest.mock import patch
+
+    from hmda_reliability.reliability_ai import store
+    from hmda_reliability.reliability_ai.investigation.journal import JournalError
+
+    original = _record(tmp_path / "older", pair, synthetic.Scenario.SUCCESS)
+    root = tmp_path / "new"
+    write = store.write_review_json
+    calls = 0
+
+    def fail(
+        path: Path,
+        payload: dict[str, object],
+        *,
+        max_record_bytes: int,
+        deadline: float | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> Path:
+        nonlocal calls
+        if (
+            (point == "outcome" and payload.get("kind") == "outcome")
+            or (point == "seal" and path.name == "manifest.json")
+            or (point == "observation" and path.name.endswith("-observations.json"))
+            or (point == "response" and path.name.endswith("-tool-calls.json"))
+        ):
+            calls += 1
+            raise store.InvocationEvidenceWriteError("synthetic interruption")
+        return write(
+            path,
+            payload,
+            max_record_bytes=max_record_bytes,
+            deadline=deadline,
+            clock=clock,
+        )
+
+    with patch.object(store, "write_review_json", side_effect=fail):
+        if point == "observation":
+            assert (
+                load_journal(
+                    _record(root, pair, synthetic.Scenario.RETRY)
+                ).result.status
+                == "completed"
+            )
+        else:
+            with pytest.raises(JournalError):
+                _record(root, pair, synthetic.Scenario.RETRY)
+            assert not (root / "manifest.json").exists()
+    assert calls == 1
+
+    def no_record(*args: object, **kwargs: object) -> None:
+        pytest.fail("attempted to extend the original evidence")
+
+    monkeypatch.setattr(replay.Journal, "append", no_record)
+    monkeypatch.setattr(synthetic.Simulation, "create", no_record)
+    check = replay.replay_investigation(root / "manifest.json")
+    if point == "observation":
+        assert check.status == "replayed"
+    else:
+        assert check.status == "unreplayable"
+        if point == "outcome":
+            assert check.reason == "unknown_attempt"
+        else:
+            assert b"inspect_dbt_impact" in b"".join(
+                f.read_bytes()
+                for f in root.glob("event-*.json")
+                if b'"kind":"outcome"' in f.read_bytes()
+            )
+    assert replay.replay_investigation(original).status == "replayed"
+
+
+def test_terminal_expectation_never_drives_replay(
+    tmp_path: Path, pair: tuple[Path, Path]
+) -> None:
+    import hashlib
+    import json
+
+    from hmda_reliability.reliability_ai.prompt import canonical_json_bytes
+
+    path = _record(tmp_path / "altered", pair, synthetic.Scenario.EMPTY)
+    manifest = json.loads(path.read_bytes())
+    manifest["result"].update(status="completed", failure_code=None)
+    del manifest["digest"]
+    manifest["digest"] = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest()
+    path.write_bytes(canonical_json_bytes(manifest) + b"\n")
+    check = replay.replay_investigation(path)
+    assert (check.status, check.reason) == ("diverged", "result")

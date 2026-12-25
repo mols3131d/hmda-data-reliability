@@ -45,11 +45,19 @@ Profile 도구는 live profiling이 아니다. Dbt의 current 관측은 과거 �
 ### Turn And Failure Boundaries
 
 1. `investigate_incident`에서 초기 Prompt를 가져오지 못하면 `prompt_unavailable`로 끝난다. 모델은 호출하지 않는다.
-2. 같은 파일의 `_investigate`가 대화 이력과 이미 실행한 도구·인자 조합을 관리한다. 모델 응답마다 [InvestigationRun](../../src/hmda_reliability/reliability_ai/investigation/records.py)이 원문과 호출 자료를 저장한다. 저장이 끝나야 응답을 관측에 전달하고, 남은 시간과 허용 범위 안에서 중복되지 않은 도구를 실행한다.
+2. 같은 파일의 `run_investigation`이 대화 이력과 이미 실행한 도구·인자 조합을 관리한다. 모델 응답마다 [InvestigationRun](../../src/hmda_reliability/reliability_ai/investigation/records.py)이 원문과 호출 자료를 저장한다. 저장이 끝나야 응답을 관측에 전달하고, 남은 시간과 허용 범위 안에서 중복되지 않은 도구를 실행한다.
 3. 도구 요청이 없으면 최종 보고를 검증한다. `InvestigationRun.finish`가 기한 안에 manifest를 게시해야 `completed`를 반환한다. 게시 도중 만료되면 만료 상태를 기록한다. 게시 자체가 실패하면 최종 보고 필드와 manifest 경로를 비우고 앞서 저장한 경로를 반환한다.
 4. [Observations](../../src/hmda_reliability/reliability_ai/investigation/observations.py)는 선택적 관측 오류를 별도로 남긴다. 조사와 Dataset 실험은 같은 함수로 원격 출력을 만든다. 빈 본문을 포함해 원문이나 도구 호출 자료를 저장하지 못한 턴은 최종 manifest의 성공 여부와 무관하게 원격 결과에서 제외한다. 이전 턴의 보존된 근거와 응답 없이 끝난 전송 오류의 메타데이터는 유지한다.
 
-향후 재생에서도 모델·도구 경계에서 입력과 반환을 대조하고 같은 턴의 중단 판정을 따라야 한다. 현재 manifest만으로 전송 시도별 결과나 저장 직후 기한을 재구성할 수 있다고 가정하지 않는다.
+### Offline Replay
+
+[합성 조사 기록과 재생](../../src/hmda_reliability/reliability_ai/investigation/replay.py)은 `null-spike-zero-baseline@v1` 한 건만 지원한다. 일반 조사와 위임 실행은 이 기록기를 켜지 않는다. 쓰기를 중단하려면 `record_null_spike` 호출을 중단한다. [기록 읽기](../../src/hmda_reliability/reliability_ai/investigation/journal.py)의 `load_journal`은 무버전 manifest의 결과도 복원하며 기록 안의 과거 파일 경로를 열지 않는다.
+
+1. `record_null_spike`에 새 비공개 디렉터리, 코드 리비전, [합성 대역](../../src/hmda_reliability/reliability_ai/investigation/synthetic.py)의 고정 dbt 파일 쌍과 시나리오를 전달한다. 실제 모델과 원격 Prompt를 사용하지 않는다. 사건 프로필과 조사 당시 dbt 관측을 분리해 저장한다.
+2. 전송 직전부터 응답·실패와 가상 대기를 순서대로 기록한다. 필수 저장 실패는 `JournalError`로 중단하며 남은 파일을 덮어쓰지 않는다. 시작만 남은 시도는 전송 여부를 알 수 없어 재호출하지 않는다.
+3. 반환된 manifest 경로를 `replay_investigation`에 전달한다. 기록한 시각과 외부 입력만 공급하여 같은 조사 루프와 adapter의 재시도 및 게시 판정을 격리한 임시 저장소에서 다시 계산한다. 현재 도구·승인·복구에는 접근하지 않는다. 다른 기대 기록을 대조할 때는 `expected`를 지정한다.
+
+`replayed`는 원래의 실패까지 일치한다는 의미다. `diverged`는 최초로 어긋난 지점을, `unreplayable`은 구형 기록·누락·손상·미확정 등 검증할 수 없는 이유를 돌려준다. 파일 digest는 로컬 기록 사이의 불일치를 찾는 수단이다. 저장소 접근 권한은 신뢰할 수 있는 호출자에게만 부여한다. [저장 뒤 기한 대조와 실패 사례](../../tests/reliability_ai/test_investigation_replay.py)를 참고한다.
 
 ## Delegated Execution
 

@@ -49,6 +49,12 @@ class InvestigationRun:
     response_paths: list[Path] = field(default_factory=list)
     tool_records: list[ToolCallRecord] = field(default_factory=list)
 
+    def now(self, point: str) -> float:
+        return self.clock()
+
+    def expired(self, point: str) -> bool:
+        return self.now(point) >= self.deadline
+
     @property
     def max_turns(self) -> int:
         return self.limits.max_tool_calls + 2
@@ -152,7 +158,7 @@ class InvestigationRun:
             / f"{self.invocation_id}.json"
         )
         observation_path = path.with_name(f"{self.invocation_id}-observations.json")
-        if status == "completed" and self.clock() >= self.deadline:
+        if status == "completed" and self.expired("before_result"):
             status, failure_code, payload = (
                 "budget_exhausted",
                 "workflow_budget_exhausted",
@@ -160,7 +166,7 @@ class InvestigationRun:
             )
 
         result = self._result(status, failure_code, payload)
-        if result.status == "completed" and self.clock() >= self.deadline:
+        if result.status == "completed" and self.expired("after_result"):
             result = self._result("budget_exhausted", "workflow_budget_exhausted")
         self.observations.end_child()
         try:
