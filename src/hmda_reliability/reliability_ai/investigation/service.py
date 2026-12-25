@@ -225,11 +225,20 @@ def investigate_incident(
         remote_result: dict[str, Any] = {}
         if observe_io:
             remote_result = result.model_dump(mode="json")
+            # 원문 저장 실패 시 해당 턴에서 즉시 중단하므로 응답 경로는
+            # 저장을 마친 모델 턴 순서와 일치한다. 도구 호출 자료도 따로 확인한다.
             remote_result["turns"] = [
                 turn
                 for turn in remote_result["turns"]
-                if turn["tool_calls_path"] is not None
-                or (not turn["tool_calls"] and turn["raw_tool_calls"] is None)
+                if (
+                    turn["role"] != "assistant"
+                    or not turn["content"]
+                    or turn["turn"] < len(result.response_paths)
+                )
+                and (
+                    turn["tool_calls_path"] is not None
+                    or (not turn["tool_calls"] and turn["raw_tool_calls"] is None)
+                )
             ]
         _update_observation(
             root_observation,

@@ -156,6 +156,8 @@ def test_evidence_write_failure_cannot_be_completed(
     assert root_outputs[0]["findings"] == []
     assert root_outputs[0]["hypotheses"] == []
     assert root_outputs[0]["uncertainties"] == []
+    if failed_store == "response":
+        assert root_outputs[0]["turns"] == []
 
 
 @pytest.mark.parametrize(
@@ -462,3 +464,96 @@ def test_tool_call_data_write_failure_stops_before_dispatch_and_remote_output(
     assert "compare_profiles" not in json.dumps(root_outputs)
     assert '"raw_tool_calls"' not in json.dumps(root_outputs)
     assert '"tool_calls_path"' not in json.dumps(root_outputs)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("failed_file", ["response", "tool_calls"])
+def test_later_write_failure_keeps_only_retained_turns_in_remote_output(
+    failed_file: str,
+    null_spike_review_material: NullSpikeReviewMaterial,
+    tmp_path: Path,
+    native_prompt_client: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from hmda_reliability.reliability_ai import store
+
+    sync = store._fsync_directory
+    suffix = "-1.txt" if failed_file == "response" else "-1-tool-calls.json"
+
+    def fail_second_write(directory: Path) -> None:
+        if list(directory.glob(f"*{suffix}")):
+            raise OSError("injected write failure")
+        sync(directory)
+
+    monkeypatch.setattr(store, "_fsync_directory", fail_second_write)
+    material = null_spike_review_material
+    first = ToolCall(
+        id="retained-id",
+        function=ToolCallFunction(
+            name="compare_profiles", arguments='{"column":"income"}'
+        ),
+    )
+    second = ToolCall(
+        id="not-retained-id",
+        function=ToolCallFunction(
+            name="get_incident_evidence", arguments='{"evidence_id":"unwritten"}'
+        ),
+    )
+    transport = ScriptedTransport(
+        [
+            TransportResponse(content="first response", tool_calls=(first,)),
+            TransportResponse(
+                content="second response",
+                tool_calls=(second,) if failed_file == "tool_calls" else (),
+            ),
+        ]
+    )
+    result = investigate_incident(
+        AgenticReviewInput(
+            incident=material.detection.incident,
+            evidence=(material.detection.evidence,),
+            draft=material.draft,
+            project_revision="second-write-failure",
+        ),
+        settings=investigation_settings(),
+        provider=OpenAICompatibleAdapter(investigation_settings(), transport=transport),
+        artifact_root=tmp_path,
+        observe_io=True,
+    )
+
+    assert result.failure_code == "response_persistence_failed"
+    assert len(transport.requests) == 2
+    assert [record.call_id for record in result.tool_calls] == [first.id]
+    expected = [b"first response"]
+    if failed_file == "tool_calls":
+        expected.append(b"second response")
+        assert result.turns[-1].tool_calls[0]["id"] == second.id
+        assert result.turns[-1].tool_calls_path is None
+    assert [path.read_bytes() for path in result.response_paths] == expected
+    calls = result.turns[0].tool_calls_path
+    assert calls is not None
+    assert json.loads(calls.read_bytes())["tool_calls"] == [
+        first.model_dump(mode="json")
+    ]
+    assert result.manifest_path is not None
+    assert (
+        json.loads(result.manifest_path.read_bytes())["result"]["turns"][-1]["content"]
+        == "second response"
+    )
+
+    root = native_prompt_client.start_observation.return_value
+    remote = root.update.call_args.kwargs["output"]
+    assert [turn["role"] for turn in remote["turns"]] == ["assistant", "tool"]
+    assert remote["turns"][0]["content"] == "first response"
+    assert remote["turns"][0]["tool_calls"][0]["id"] == first.id
+    child = root.start_observation.return_value
+    outputs = [
+        call.kwargs["output"]
+        for call in child.update.call_args_list
+        if "output" in call.kwargs
+    ]
+    assert outputs[0]["content"] == "first response"
+    sent = json.dumps([remote, *outputs])
+    assert "second response" not in sent
+    assert second.id not in sent
+    assert "unwritten" not in sent
