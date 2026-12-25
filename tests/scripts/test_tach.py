@@ -37,6 +37,17 @@ def check(project: Path) -> subprocess.CompletedProcess[str]:
 @pytest.mark.parametrize(
     ("source", "target"),
     [
+        ("reliability/assessment", "data_operations"),
+        ("reliability/remediation", "incident_evaluation"),
+        ("reliability/evaluation", "data_operations"),
+        ("reliability/evaluation", "runtime_ai"),
+        ("incident_evaluation", "reliability_ai"),
+        ("incident_evaluation", "runtime_ai"),
+        ("incident_evaluation", "reliability.evaluation"),
+        ("data_operations", "incident_evaluation"),
+        ("data_operations", "reliability.evaluation"),
+        ("runtime_ai", "incident_evaluation"),
+        ("runtime_ai", "reliability.evaluation"),
         ("reliability", "reliability_ai"),
         ("reliability", "runtime_ai"),
         ("runtime_ai", "reliability_ai"),
@@ -47,7 +58,9 @@ def test_forbidden_runtime_import_fails(
     project: Path, source: str, target: str
 ) -> None:
     probe = project / "src/hmda_reliability" / source / "boundary_probe.py"
-    probe.write_text(f"import hmda_reliability.{target}\n", encoding="utf-8")
+    probe.write_text(
+        f"def probe():\n    import hmda_reliability.{target}\n", encoding="utf-8"
+    )
     result = check(project)
     assert result.returncode != 0
     assert "boundary_probe.py" in result.stdout + result.stderr

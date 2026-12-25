@@ -1,9 +1,10 @@
 """읽기 전용 상태 평가, 승인된 복구 및 조치 초안, 평가를 위한 공개 모듈."""
 
+from typing import TYPE_CHECKING
+
 from hmda_reliability.reliability import (
     assessment,
     contracts,
-    evaluation,
     remediation,
 )
 from hmda_reliability.reliability.assessment import (
@@ -61,22 +62,6 @@ from hmda_reliability.reliability.errors import (
     TableMetadataEvidenceError,
     TableStateIdentityError,
 )
-from hmda_reliability.reliability.evaluation import (
-    EvaluationCaseResult,
-    EvaluationReport,
-    FreshnessDelayVerticalSliceResult,
-    NullSpikeVerticalSliceResult,
-    SchemaDriftVerticalSliceResult,
-    VolumeDropVerticalSliceResult,
-    build_evaluation_report,
-    build_recovery_evaluation_case,
-    evaluate_freshness_delay_vertical_slice,
-    evaluate_null_spike_vertical_slice,
-    evaluate_schema_drift_vertical_slice,
-    evaluate_volume_drop_vertical_slice,
-    render_evaluation_report_markdown,
-    write_evaluation_report,
-)
 from hmda_reliability.reliability.remediation import (
     ApprovalBackfillValidator,
     ApprovedBackfillRequest,
@@ -94,6 +79,25 @@ from hmda_reliability.reliability.remediation import (
     preflight_schema_recovery_candidate,
     stage_approved_schema_recovery_candidate,
 )
+
+if TYPE_CHECKING:
+    from hmda_reliability.reliability import evaluation
+    from hmda_reliability.reliability.evaluation import (
+        EvaluationCaseResult,
+        EvaluationReport,
+        FreshnessDelayVerticalSliceResult,
+        NullSpikeVerticalSliceResult,
+        SchemaDriftVerticalSliceResult,
+        VolumeDropVerticalSliceResult,
+        build_evaluation_report,
+        build_recovery_evaluation_case,
+        evaluate_freshness_delay_vertical_slice,
+        evaluate_null_spike_vertical_slice,
+        evaluate_schema_drift_vertical_slice,
+        evaluate_volume_drop_vertical_slice,
+        render_evaluation_report_markdown,
+        write_evaluation_report,
+    )
 
 __all__ = [
     "Approval",
@@ -179,3 +183,19 @@ __all__ = [
     "validate_contract",
     "write_evaluation_report",
 ]
+
+
+def __getattr__(name: str) -> object:
+    """평가 API를 요청할 때만 조합을 불러와 운영 모듈 초기화와 분리한다."""
+    if name not in __all__:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+    import hmda_reliability.reliability.evaluation as evaluation
+
+    if name == "evaluation":
+        return evaluation
+    return getattr(evaluation, name)
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))

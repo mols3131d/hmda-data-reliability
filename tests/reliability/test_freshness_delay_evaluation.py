@@ -9,7 +9,7 @@ import duckdb
 import pytest
 
 import hmda_reliability.data_operations as data_operations
-import hmda_reliability.reliability.evaluation.freshness_delay as freshness_evaluation
+import hmda_reliability.incident_evaluation.freshness_delay as freshness_evaluation
 from hmda_reliability.data_operations import DataOperationRequest, LifecycleResult
 from hmda_reliability.data_operations.errors import DataOperationError
 from hmda_reliability.data_platform.artifacts import ArtifactProjectionLockError
