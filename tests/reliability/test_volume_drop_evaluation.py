@@ -43,94 +43,13 @@ def test_volume_drop_vertical_slice_is_deterministic_and_replay_safe(
 ) -> None:
     """Clean/volume-drop flow는 content recovery와 replay evidence를 재현한다."""
 
-    source_path = tmp_path / "year_2025.csv"
-    rows = [f"2025,1,1,{300000 + index},{100 + index},CA,06001" for index in range(10)]
-    source_path.write_text(
-        "\n".join(
-            [
-                "activity_year,loan_purpose,action_taken,loan_amount,income,state_code,county_code",
-                *rows,
-            ]
-        ),
-        encoding="utf-8",
-    )
-    target = tmp_path / "dbt" / "target"
-    target.mkdir(parents=True)
-    (target / "manifest.json").write_text(
-        '{"sources":{"source.hmda_reliability.raw.hmda_loans":{"name":"hmda_loans","schema":"raw","resource_type":"source","depends_on":{"nodes":[]}}},"nodes":{}}',
-        encoding="utf-8",
-    )
-    (target / "run_results.json").write_text("{}", encoding="utf-8")
-    request = DataOperationRequest(
-        database_path=tmp_path / "target.duckdb",
-        source_root=tmp_path,
-        dbt_manifest_path=target / "manifest.json",
-        dbt_run_results_path=target / "run_results.json",
-        dbt_run_target_path=target / "runs",
-        observed_at=datetime(2026, 6, 10, 0, 0, tzinfo=UTC),
+    source_path, request, validate_candidate = _volume_drop_dbt_fixture(
+        tmp_path, monkeypatch
     )
     initial_projection_id = artifact_projection_id(
         request.dbt_manifest_path,
         request.dbt_run_results_path,
     )
-
-    def run_dbt_stub(*args: object, **kwargs: object) -> CompletedProcess[str]:
-        raw_command = args[0]
-        assert isinstance(raw_command, list)
-        command = [str(part) for part in raw_command]
-        target_path = Path(command[command.index("--target-path") + 1])
-        target_path.mkdir(parents=True, exist_ok=True)
-        environment = kwargs.get("env")
-        assert isinstance(environment, dict)
-        duckdb_path = environment.get("HMDA_RELIABILITY_DUCKDB_PATH")
-        assert isinstance(duckdb_path, str | Path)
-        database_path = Path(duckdb_path)
-        run_kind = "candidate" if database_path.name == "candidate.duckdb" else "target"
-        with DuckDBConnectionManager(database_path) as connection:
-            row_count = connection.execute(
-                "SELECT count(*) FROM raw.hmda_loans WHERE activity_year = 2025"
-            ).fetchone()
-        assert row_count == (10,)
-        (target_path / "manifest.json").write_text(
-            f'{{"metadata":{{"run":"{run_kind}"}},"nodes":{{}},"sources":{{}}}}',
-            encoding="utf-8",
-        )
-        (target_path / "run_results.json").write_text(
-            f'{{"metadata":{{"run":"{run_kind}"}},"results":[]}}',
-            encoding="utf-8",
-        )
-        return CompletedProcess[str](command, 0, "", "")
-
-    monkeypatch.setattr(subprocess, "run", run_dbt_stub)
-
-    def approve(proposal):
-        assert request.observed_at is not None
-        return Approval(
-            approval_id="approval_volume_drop",
-            incident_id=proposal.incident_id,
-            status=ApprovalStatus.APPROVED,
-            requested_by="data-platform",
-            requested_at=datetime(2026, 6, 10, 0, 0, tzinfo=UTC),
-            approved_by="data-owner",
-            approved_at=datetime(2026, 6, 10, 0, 0, tzinfo=UTC),
-            requested_actions=list(proposal.target_actions),
-            recovery_proposal=proposal,
-        )
-
-    def validate_candidate(candidate_request: DataOperationRequest) -> str:
-        projection_before_run = artifact_projection_id(
-            request.dbt_manifest_path,
-            request.dbt_run_results_path,
-        )
-        result = run_dbt_build(candidate_request)
-        assert (
-            artifact_projection_id(
-                request.dbt_manifest_path,
-                request.dbt_run_results_path,
-            )
-            == projection_before_run
-        )
-        return result.projection_id
 
     def validate_target(target_request: DataOperationRequest) -> str:
         result = run_dbt_build(target_request)
@@ -144,7 +63,7 @@ def test_volume_drop_vertical_slice_is_deterministic_and_replay_safe(
         request=request,
         source_paths=(source_path,),
         workspace=tmp_path / "run-1",
-        approve=approve,
+        approve=_approved,
         validate_candidate=validate_candidate,
         validate_target=validate_target,
         sample_fraction=0.1,
@@ -155,7 +74,7 @@ def test_volume_drop_vertical_slice_is_deterministic_and_replay_safe(
         ),
         source_paths=(source_path,),
         workspace=tmp_path / "run-2",
-        approve=approve,
+        approve=_approved,
         validate_candidate=validate_candidate,
         validate_target=validate_target,
         sample_fraction=0.1,
@@ -182,6 +101,14 @@ def test_volume_drop_vertical_slice_is_deterministic_and_replay_safe(
         == second.target_dbt_projection_id
     )
 
+
+@pytest.mark.integration
+def test_volume_drop_candidate_failure_stops_before_approval(tmp_path: Path) -> None:
+    source_path, request = _volume_drop_fixture(tmp_path / "fixture")
+    prior_projection_id = artifact_projection_id(
+        request.dbt_manifest_path, request.dbt_run_results_path
+    )
+
     def fail_candidate(_request: DataOperationRequest) -> str:
         raise DataOperationError(
             "candidate dbt failed",
@@ -192,14 +119,12 @@ def test_volume_drop_vertical_slice_is_deterministic_and_replay_safe(
         )
 
     failed_candidate = evaluate_volume_drop_vertical_slice(
-        request=request.model_copy(
-            update={"database_path": tmp_path / "target-3.duckdb"}
-        ),
+        request=request,
         source_paths=(source_path,),
-        workspace=tmp_path / "run-3",
-        approve=approve,
+        workspace=tmp_path / "run",
+        approve=lambda _: pytest.fail("unexpected approval"),
         validate_candidate=fail_candidate,
-        validate_target=validate_target,
+        validate_target=lambda _: pytest.fail("unexpected target validation"),
         sample_fraction=0.1,
     )
 
@@ -207,8 +132,23 @@ def test_volume_drop_vertical_slice_is_deterministic_and_replay_safe(
     assert failed_candidate.post_recovery_case.failure_stage == (
         "before_target_mutation"
     )
-    assert "failed-run:" in " ".join(failed_candidate.post_recovery_case.evidence_refs)
+    assert failed_candidate.post_recovery_case.artifact_projection_ids == [
+        prior_projection_id
+    ]
+    assert (
+        f"failed-run:{tmp_path / 'candidate-failed-run'}"
+        in failed_candidate.post_recovery_case.evidence_refs
+    )
 
+
+@pytest.mark.integration
+def test_volume_drop_propagates_runtime_error_after_promotion(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source_path, request, validate_candidate = _volume_drop_dbt_fixture(
+        tmp_path, monkeypatch
+    )
     prior_projection_id = artifact_projection_id(
         request.dbt_manifest_path,
         request.dbt_run_results_path,
@@ -237,12 +177,10 @@ def test_volume_drop_vertical_slice_is_deterministic_and_replay_safe(
 
     with pytest.raises(RuntimeError, match="post-promotion"):
         evaluate_volume_drop_vertical_slice(
-            request=request.model_copy(
-                update={"database_path": tmp_path / "target-4.duckdb"}
-            ),
+            request=request,
             source_paths=(source_path,),
-            workspace=tmp_path / "run-4",
-            approve=approve,
+            workspace=tmp_path / "run",
+            approve=_approved,
             validate_candidate=validate_candidate,
             validate_target=fail_after_promotion,
             sample_fraction=0.1,
@@ -255,6 +193,31 @@ def test_volume_drop_vertical_slice_is_deterministic_and_replay_safe(
         )
         != prior_projection_id
     )
+
+
+@pytest.mark.integration
+def test_volume_drop_reuses_target_and_workspace_databases(tmp_path: Path) -> None:
+    source_path, request = _volume_drop_fixture(tmp_path / "fixture")
+
+    def evaluate() -> volume_drop.VolumeDropVerticalSliceResult:
+        return evaluate_volume_drop_vertical_slice(
+            request=request,
+            source_paths=(source_path,),
+            workspace=tmp_path / "run",
+            approve=_approved,
+            validate_candidate=lambda _: "sha256:candidate",
+            validate_target=lambda _: "sha256:target",
+        )
+
+    first = evaluate()
+    second = evaluate()
+
+    assert first.recovery is not None and second.recovery is not None
+    assert first.recovery.actual_identity == first.fixture_identity
+    assert second.recovery.actual_identity == first.fixture_identity
+    assert second.volume_drop_case.detected_incident_types == ["volume_drop"]
+    assert second.replay is not None
+    assert second.replay.mutation_state == "already_recovered"
 
 
 @pytest.mark.integration
@@ -678,6 +641,83 @@ def test_post_promotion_data_operation_failure_reports_actual_current_projection
     assert result.post_recovery_case.artifact_projection_ids == [promoted_projection_id]
     assert prior_projection_id not in result.post_recovery_case.artifact_projection_ids
     assert result.post_recovery_case.reconciliation_action == "resume_verification"
+
+
+def _volume_drop_dbt_fixture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, DataOperationRequest, Callable[[DataOperationRequest], str]]:
+    source_path = tmp_path / "year_2025.csv"
+    rows = [f"2025,1,1,{300000 + index},{100 + index},CA,06001" for index in range(10)]
+    source_path.write_text(
+        "\n".join(
+            [
+                "activity_year,loan_purpose,action_taken,loan_amount,income,state_code,county_code",
+                *rows,
+            ]
+        ),
+        encoding="utf-8",
+    )
+    target = tmp_path / "dbt" / "target"
+    target.mkdir(parents=True)
+    (target / "manifest.json").write_text(
+        '{"sources":{"source.hmda_reliability.raw.hmda_loans":{"name":"hmda_loans","schema":"raw","resource_type":"source","depends_on":{"nodes":[]}}},"nodes":{}}',
+        encoding="utf-8",
+    )
+    (target / "run_results.json").write_text("{}", encoding="utf-8")
+    request = DataOperationRequest(
+        database_path=tmp_path / "target.duckdb",
+        source_root=tmp_path,
+        dbt_manifest_path=target / "manifest.json",
+        dbt_run_results_path=target / "run_results.json",
+        dbt_run_target_path=target / "runs",
+        observed_at=datetime(2026, 6, 10, 0, 0, tzinfo=UTC),
+    )
+
+    def run_dbt_stub(*args: object, **kwargs: object) -> CompletedProcess[str]:
+        raw_command = args[0]
+        assert isinstance(raw_command, list)
+        command = [str(part) for part in raw_command]
+        target_path = Path(command[command.index("--target-path") + 1])
+        target_path.mkdir(parents=True, exist_ok=True)
+        environment = kwargs.get("env")
+        assert isinstance(environment, dict)
+        duckdb_path = environment.get("HMDA_RELIABILITY_DUCKDB_PATH")
+        assert isinstance(duckdb_path, str | Path)
+        database_path = Path(duckdb_path)
+        run_kind = "candidate" if database_path.name == "candidate.duckdb" else "target"
+        with DuckDBConnectionManager(database_path) as connection:
+            row_count = connection.execute(
+                "SELECT count(*) FROM raw.hmda_loans WHERE activity_year = 2025"
+            ).fetchone()
+        assert row_count == (10,)
+        (target_path / "manifest.json").write_text(
+            f'{{"metadata":{{"run":"{run_kind}"}},"nodes":{{}},"sources":{{}}}}',
+            encoding="utf-8",
+        )
+        (target_path / "run_results.json").write_text(
+            f'{{"metadata":{{"run":"{run_kind}"}},"results":[]}}',
+            encoding="utf-8",
+        )
+        return CompletedProcess[str](command, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", run_dbt_stub)
+
+    def validate_candidate(candidate_request: DataOperationRequest) -> str:
+        projection_before_run = artifact_projection_id(
+            request.dbt_manifest_path,
+            request.dbt_run_results_path,
+        )
+        result = run_dbt_build(candidate_request)
+        assert (
+            artifact_projection_id(
+                request.dbt_manifest_path,
+                request.dbt_run_results_path,
+            )
+            == projection_before_run
+        )
+        return result.projection_id
+
+    return source_path, request, validate_candidate
 
 
 def _volume_drop_fixture(tmp_path: Path) -> tuple[Path, DataOperationRequest]:
