@@ -19,7 +19,7 @@ import duckdb
 import pytest
 
 import hmda_reliability.data_operations as data_operations
-import hmda_reliability.reliability.evaluation.null_spike as null_spike_evaluation
+import hmda_reliability.incident_evaluation.null_spike as null_spike_evaluation
 import hmda_reliability.reliability.remediation.recovery.executor as recovery_executor
 from hmda_reliability.data_operations import (
     DataOperationRequest,
@@ -50,6 +50,10 @@ from hmda_reliability.reliability.errors import (
     ApprovalGateError,
     BackfillValidationError,
     ProfileSnapshotError,
+)
+from hmda_reliability.reliability.evaluation.null_spike import (
+    NullSpikeVerticalSliceResult,
+    evaluate_null_spike_vertical_slice,
 )
 
 
@@ -1741,8 +1745,8 @@ def _evaluate_null_spike(
     validate_candidate: Callable[[DataOperationRequest], str],
     validate_target: Callable[[DataOperationRequest], str],
     null_fraction: float = 0.2,
-) -> null_spike_evaluation.NullSpikeVerticalSliceResult:
-    return null_spike_evaluation.evaluate_null_spike_vertical_slice(
+) -> NullSpikeVerticalSliceResult:
+    return evaluate_null_spike_vertical_slice(
         request=request,
         source_paths=source_paths,
         workspace=workspace,

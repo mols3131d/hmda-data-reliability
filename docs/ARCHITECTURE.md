@@ -98,6 +98,21 @@ Partition/freshness recovery는 `RecoveryProposal`, schema/table recovery는 별
 - ingestion과 dbt는 재실행 가능해야 하며 같은 partition의 중복 row를 만들지 않는다.
 - candidate dbt evidence와 current last-known-good artifact projection은 분리하며 current projection 변경은 검증된 target에 한정한다.
 
+## Incident Evaluation Dependencies
+
+실선은 실행에 필요한 import다. 함수 안의 import도 포함한다. 점선은 기존 공개 이름을 요청할 때만 사용하는 호환 경로다.
+
+```mermaid
+flowchart TB
+    root["reliability (public exports)"] -.-> legacy["reliability.evaluation"]
+    legacy -.-> cases["incident_evaluation"]
+    cases --> ops["data_operations"]
+    cases --> rules["reliability (assessment, contracts, remediation)"]
+    ops --> rules
+```
+
+운영 판단·복구 코드는 실행 시 Data Operations나 평가를 가져오지 않는다. Data Operations도 평가를 호출하지 않는다. 두 영역 모두 루트의 평가 이름을 경유할 수 없다. 기존 `reliability.evaluation` 모듈은 평가 API만 다시 노출한다. 합성 평가도 AI 패키지와 독립적이다. `TYPE_CHECKING` 안의 요청·결과 타입 참조는 실행 경로에 포함되지 않는다. [평가 실행 순서](domains/reliability.md#synthetic-evaluation)와 [의존 검사](development/tooling/tach.md#dependency-policy)를 구분한다.
+
 ## Domain Ownership Guides
 
 Current capability의 normative contract는 [`../openspec/specs/`](../openspec/specs/)가 소유한다. 아래 domain 문서는 시스템 책임, 공개 surface와 비책임을 설명하는 durable guide이며 OpenSpec Spec을 대체하지 않는다.

@@ -21,6 +21,7 @@ def test_tach_configuration_covers_source_and_only_forbids_canonical_edges() -> 
     modules = {module["path"]: module for module in config["modules"]}
     expected_modules = {
         "hmda_reliability",
+        "hmda_reliability.reliability.evaluation",
         *{
             f"hmda_reliability.{path.name}"
             for path in (REPO_ROOT / "src" / "hmda_reliability").iterdir()
@@ -34,12 +35,31 @@ def test_tach_configuration_covers_source_and_only_forbids_canonical_edges() -> 
     assert set(modules) == expected_modules
     assert "forbid_circular_dependencies" not in config
     assert all("depends_on" not in module for module in modules.values())
+    assert modules["hmda_reliability.data_operations"]["cannot_depend_on"] == [
+        "hmda_reliability.incident_evaluation",
+        "hmda_reliability.reliability.evaluation",
+    ]
+    assert modules["hmda_reliability.incident_evaluation"]["cannot_depend_on"] == [
+        "hmda_reliability.reliability.evaluation",
+        "hmda_reliability.reliability_ai",
+        "hmda_reliability.runtime_ai",
+    ]
     assert modules["hmda_reliability.reliability"]["cannot_depend_on"] == [
+        "hmda_reliability.data_operations",
+        "hmda_reliability.incident_evaluation",
+        "hmda_reliability.reliability_ai",
+        "hmda_reliability.runtime_ai",
+    ]
+    legacy = modules["hmda_reliability.reliability.evaluation"]
+    assert legacy["cannot_depend_on"] == [
+        "hmda_reliability.data_operations",
         "hmda_reliability.reliability_ai",
         "hmda_reliability.runtime_ai",
     ]
     assert modules["hmda_reliability.runtime_ai"]["cannot_depend_on"] == [
+        "hmda_reliability.incident_evaluation",
         "hmda_reliability.reliability",
+        "hmda_reliability.reliability.evaluation",
         "hmda_reliability.reliability_ai",
     ]
 

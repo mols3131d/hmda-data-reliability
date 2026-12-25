@@ -46,6 +46,8 @@ Tach의 주된 역할은 다음과 같다.
 | CI 실행 조건과 검증                              | `.github/workflows/**`, classifier와 관련 tests                     |
 | Source-level AI forbidden-import guard           | `tests/reliability_ai/test_dependency_boundaries.py`                |
 
+평가 의존과 호환용 재노출은 [평가 경계 검사](../../../tests/reliability/test_evaluation_boundaries.py)가 추가로 확인한다.
+
 Policy와 executable configuration이 충돌하면 `tach.toml`을 임의로 완화해 현재 code를 통과시키지 않는다. 먼저 canonical architecture와 현재 source 중 어느 쪽이 변경되어야 하는지 판단한다.
 
 ## Module Coverage
@@ -70,7 +72,13 @@ Source root는 `src`다. `hmda_reliability` module이 package root의 `__init__.
 
 현재 code를 통과시키기 위해 모든 관찰된 import를 permission으로 복사하지 않는다. Canonical contract가 금지 방향만 정의한다면 Tach도 그 경계를 직접 표현하는 최소 rule을 우선한다.
 
-현재 설정은 `reliability`와 `runtime_ai`의 네 금지 방향을 `cannot_depend_on`으로 표현한다. `depends_on`과 `forbid_circular_dependencies`는 생략해 기존 계약 밖의 allowlist와 global no-cycle policy를 도입하지 않는다.
+[사고 평가 경계](../../ARCHITECTURE.md#incident-evaluation-dependencies)는 `cannot_depend_on`으로 검사한다. 함수 안의 import도 실행 의존이다.
+
+- `reliability`의 운영 코드는 `data_operations`와 `incident_evaluation`을 가져올 수 없다. `data_operations`도 평가 구현이나 호환 패키지를 가져올 수 없다.
+- `reliability.evaluation`은 호환용 하위 모듈로 구분한다. 평가 구현을 재노출할 수 있지만 Data Operations나 AI를 가져올 수 없다. 운영 코드와 평가 구현에서는 `hmda_reliability`나 `reliability` 전체를 가져오지 않고 필요한 이름을 명시한다. AST는 두 패키지의 별칭·와일드카드 import와 루트의 평가 이름을 직접 가져오거나 전체 경로로 호출하는 경우를 검사한다. 동적 import나 문자열로 조합한 속성은 검사 범위 밖이다.
+- `incident_evaluation`은 호환 패키지나 AI를 가져오지 않는다. `runtime_ai`도 평가 구현과 호환 패키지를 가져오지 않는다.
+
+`depends_on`과 `forbid_circular_dependencies`는 생략해 기존 계약 밖의 allowlist와 global no-cycle policy를 도입하지 않는다.
 
 전체 domain dependency를 exhaustive `depends_on` allowlist로 관리하려면 그 graph가 먼저 repository architecture로 명시되어야 한다. 이 방식을 채택할 때는 사용되지 않는 permission이 남아 drift를 숨기지 않도록 `exact = true`도 함께 사용한다.
 
@@ -81,6 +89,8 @@ Global circular dependency prohibition도 architecture policy다. Tach가 기능
 이 repository에는 `TYPE_CHECKING` 아래의 cross-domain import가 존재한다. 기본 역할 분리에서는 Tach가 runtime-oriented dependency graph를 검사하도록 `ignore_type_checking_imports = true`를 사용한다.
 
 기존 `tests/reliability_ai/test_dependency_boundaries.py`는 AST를 사용해 Reliability와 AI package 사이의 source-level forbidden import를 검사하며 `TYPE_CHECKING` 내부 import도 포함한다. Tach를 도입한다고 이 guard를 제거하거나 약화하지 않는다.
+
+평가 경계 검사도 이동한 구현과 AI 사이의 기존 금지 방향에 타입 참조를 포함한다. 반면 스키마 복구 후보의 `DbtBuildResult`는 `TYPE_CHECKING` 아래에서만 사용하는 타입으로, Data Operations를 실행하지 않는다.
 
 이 역할을 변경하려면 먼저 두 검증이 보장하는 범위가 동등하거나 더 강해지는지 확인하고 관련 architecture contract, test와 이 guide를 함께 갱신한다.
 
@@ -98,7 +108,7 @@ Python source, Tach configuration 또는 dependency state가 boundary 의미를 
 
 `tach` selector는 `src/**/*.py`, `tach.toml`, Python runtime/dependency state와 해당 CI/test 변경에서 dependency boundary step을 선택한다. `tach.toml` 단독 변경도 Python/uv setup과 locked dependency sync를 거친다. 이 step은 `tach check`, temporary project의 negative-path regression과 기존 AST guard를 함께 실행한다.
 
-`tests/scripts/test_tach.py`는 네 금지 방향, 허용된 advisory/root import, type-only 제외와 implicit root 거부를 검사한다. Tach의 pytest 선택 기능(`--tach`)은 repository test selection에 도입하지 않는다.
+`tests/scripts/test_tach.py`는 함수 내부 금지 방향, 허용된 advisory/root import, type-only 제외와 implicit root 거부를 검사한다. 평가 AST 검사는 소스 변경 시 전체 일반 pytest에서 실행한다. Tach의 pytest 선택 기능(`--tach`)은 repository test selection에 도입하지 않는다.
 
 Local Git hook에 Tach feedback을 추가할 때는 Tach 자체 hook installer보다 repository-owned `lefthook.yml`을 사용한다. Hook은 CI의 대체물이 아니라 빠른 local feedback 경로다.
 

@@ -12,6 +12,10 @@ path = "hmda_reliability.configs"
 
 [[modules]]
 path = "hmda_reliability.data_operations"
+cannot_depend_on = [
+  "hmda_reliability.incident_evaluation",
+  "hmda_reliability.reliability.evaluation",
+]
 
 [[modules]]
 path = "hmda_reliability.data_platform"
@@ -20,11 +24,29 @@ path = "hmda_reliability.data_platform"
 path = "hmda_reliability.hmda_data"
 
 [[modules]]
+path = "hmda_reliability.incident_evaluation"
+cannot_depend_on = [
+  "hmda_reliability.reliability.evaluation",
+  "hmda_reliability.reliability_ai",
+  "hmda_reliability.runtime_ai",
+]
+
+[[modules]]
 path = "hmda_reliability.orchestration"
 
 [[modules]]
 path = "hmda_reliability.reliability"
 cannot_depend_on = [
+  "hmda_reliability.data_operations",
+  "hmda_reliability.incident_evaluation",
+  "hmda_reliability.reliability_ai",
+  "hmda_reliability.runtime_ai",
+]
+
+[[modules]]
+path = "hmda_reliability.reliability.evaluation"
+cannot_depend_on = [
+  "hmda_reliability.data_operations",
   "hmda_reliability.reliability_ai",
   "hmda_reliability.runtime_ai",
 ]
@@ -35,7 +57,9 @@ path = "hmda_reliability.reliability_ai"
 [[modules]]
 path = "hmda_reliability.runtime_ai"
 cannot_depend_on = [
+  "hmda_reliability.incident_evaluation",
   "hmda_reliability.reliability",
+  "hmda_reliability.reliability.evaluation",
   "hmda_reliability.reliability_ai",
 ]
 
