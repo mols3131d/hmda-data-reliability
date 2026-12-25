@@ -7,6 +7,7 @@ from copy import deepcopy
 import pytest
 from pydantic import ValidationError
 
+from hmda_reliability.reliability.contracts import Evidence
 from hmda_reliability.reliability_ai import contracts as contracts_module
 
 from .conftest import NullSpikeReviewMaterial
@@ -20,7 +21,7 @@ def test_current_input_requires_no_prompt_identity(
     material = null_spike_review_material
     payload = dict(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=material.draft,
         project_revision="current-input",
     )
@@ -32,12 +33,28 @@ def test_current_input_requires_no_prompt_identity(
         )
 
 
+def test_input_normalizes_evidence_list_to_tuple(
+    null_spike_review_material: NullSpikeReviewMaterial,
+) -> None:
+    material = null_spike_review_material
+    review_input = contracts_module.AgenticReviewInput.model_validate(
+        {
+            "incident": material.detection.incident,
+            "evidence": [material.detection.evidence],
+            "draft": material.draft,
+            "project_revision": "current-input",
+        }
+    )
+
+    assert review_input.evidence == (material.detection.evidence,)
+
+
 def _review_input(
     material: NullSpikeReviewMaterial,
 ) -> contracts_module.AgenticReviewInput:
     return contracts_module.AgenticReviewInput(
         incident=material.detection.incident,
-        evidence=[material.detection.evidence],
+        evidence=(material.detection.evidence,),
         draft=material.draft,
         project_revision="e09c54b",
     )
@@ -93,16 +110,16 @@ def test_input_accepts_referenced_context_evidence_from_related_asset(
 
     review_input = contracts_module.AgenticReviewInput(
         incident=incident,
-        evidence=[target, context],
+        evidence=(target, context),
         draft=draft,
         project_revision="e09c54b",
     )
 
     assert review_input.target_column == "income"
-    assert {item.evidence_id for item in review_input.evidence} == {
+    assert tuple(item.evidence_id for item in review_input.evidence) == (
         target.evidence_id,
         context.evidence_id,
-    }
+    )
     assert review_input.evidence[1].asset_name == "HMDA_LOAN"
     assert review_input.evidence[1].partition == "2024"
 
@@ -128,7 +145,7 @@ def test_input_accepts_related_profile_evidence_as_context(
 
     review_input = contracts_module.AgenticReviewInput(
         incident=incident,
-        evidence=[target, context],
+        evidence=(target, context),
         draft=draft,
         project_revision="e09c54b",
     )
@@ -152,7 +169,7 @@ def test_input_rejects_canonical_target_from_another_asset(
     with pytest.raises(ValidationError, match="canonical target evidence identity"):
         contracts_module.AgenticReviewInput(
             incident=incident,
-            evidence=[target],
+            evidence=(target,),
             draft=draft,
             project_revision="e09c54b",
         )
@@ -175,26 +192,27 @@ def test_input_rejects_identity_linkage_and_canonical_target_errors(
 ) -> None:
     material = null_spike_review_material
     incident = material.detection.incident
-    evidence = [material.detection.evidence]
+    target = material.detection.evidence
+    evidence: tuple[Evidence, ...] = (target,)
     draft = material.draft
 
     if mutation == "missing_evidence":
-        evidence = []
+        evidence = ()
     elif mutation == "duplicate_evidence":
-        evidence = [material.detection.evidence, material.detection.evidence]
+        evidence = (target, target)
     elif mutation == "draft_partition_mismatch":
         draft = draft.model_copy(update={"partition": "2024"})
     elif mutation == "unsupported_type":
         incident = incident.model_copy(update={"incident_type": "volume_drop"})
         draft = draft.model_copy(update={"incident_type": "volume_drop"})
     elif mutation == "missing_rule":
-        payload = dict(material.detection.evidence.payload)
+        payload = dict(target.payload)
         payload.pop("rule")
-        evidence = [material.detection.evidence.model_copy(update={"payload": payload})]
+        evidence = (target.model_copy(update={"payload": payload}),)
     elif mutation == "missing_numeric_fact":
-        payload = dict(material.detection.evidence.payload)
+        payload = dict(target.payload)
         payload.pop("threshold")
-        evidence = [material.detection.evidence.model_copy(update={"payload": payload})]
+        evidence = (target.model_copy(update={"payload": payload}),)
 
     with pytest.raises(ValidationError):
         contracts_module.AgenticReviewInput(
@@ -212,7 +230,7 @@ def test_input_rejects_empty_revision(
     with pytest.raises(ValidationError):
         contracts_module.AgenticReviewInput(
             incident=material.detection.incident,
-            evidence=[material.detection.evidence],
+            evidence=(material.detection.evidence,),
             draft=material.draft,
             project_revision="   ",
         )
