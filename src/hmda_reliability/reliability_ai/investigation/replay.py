@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -235,6 +236,13 @@ def _run(
         sleep=boundaries.sleep,
         clock=lambda: boundaries.sample("provider"),
     )
+    deadline = boundaries.sample("origin") + limits.workflow_budget_seconds
+
+    def publication_clock() -> float:
+        elapsed = boundaries.sample("publish")
+        evidence.gate(elapsed >= deadline)
+        return elapsed
+
     with TemporaryDirectory() as temp:
         run = _OfflineRun(
             boundaries=boundaries,
@@ -244,14 +252,19 @@ def _run(
             tool_names={tool.function.name for tool in tools},
             dbt_artifact_paths=None,
             artifact_root=Path(temp),
-            clock=lambda: boundaries.sample("publish"),
-            deadline=boundaries.sample("origin") + limits.workflow_budget_seconds,
+            clock=publication_clock,
+            deadline=deadline,
             observations=Observations(False),
             invocation_id=invocation_id,
             canonical_input=build_canonical_input(review),
             prompt=prompt,
         )
         result = run_investigation(run, prompt, adapter, boundaries, tools)
+        if result.failure_code in {
+            "response_persistence_failed",
+            "manifest_persistence_failed",
+        }:
+            raise _StorageFailure(result.failure_code)
         # 임시 파일 경로는 비교하거나 외부에 전달하지 않는다.
         return result.model_copy(
             update={
@@ -279,12 +292,10 @@ def record_null_spike(
     registry = synthetic.synthetic_registry(review, pair)
     journal = Journal(directory)
     capture = _Capture(journal, synthetic.Simulation(scenario), registry)
-    result = _run(journal.invocation_id, review, registry.definitions, capture)
-    if result.failure_code in {
-        "response_persistence_failed",
-        "manifest_persistence_failed",
-    }:
-        raise JournalError(result.failure_code)
+    try:
+        result = _run(journal.invocation_id, review, registry.definitions, capture)
+    except OSError as error:
+        raise JournalError("write_failed") from error
     return journal.seal(result, capture.samples)
 
 
@@ -295,6 +306,10 @@ class Replay:
     result: InvestigationResult | None = None
     source_digest: str | None = None
     replay_id: str = field(default_factory=lambda: uuid4().hex)
+
+
+class _StorageFailure(JournalError):
+    """재생과 기록이 공유하는 임시 조사 저장소에 쓰지 못했다."""
 
 
 class _Difference(Exception):
@@ -310,9 +325,18 @@ class _Playback:
 
     def sample(self, point: str, turn: int, attempt: int) -> float:
         if self.sample_index >= len(self.source.samples):
-            raise _Difference(point)
+            raise JournalError("missing")
         sample = self.source.samples[self.sample_index]
         if (sample["point"], sample["turn"], sample["attempt"]) != (
+            point,
+            turn,
+            attempt,
+        ):
+            raise JournalError("out_of_order")
+        if self.sample_index >= len(self.expected.samples):
+            raise _Difference(point)
+        reference = self.expected.samples[self.sample_index]
+        if (reference["point"], reference["turn"], reference["attempt"]) != (
             point,
             turn,
             attempt,
@@ -327,15 +351,12 @@ class _Playback:
     def gate(self, expired: bool) -> None:
         index = self.sample_index - 1
         point = self.source.samples[index]["point"]
-        if index >= len(self.expected.samples):
-            raise _Difference(point)
-        expected = self.expected.samples[index]
-        if expected["point"] != point or expected["expired"] is not expired:
+        if self.expected.samples[index]["expired"] is not expired:
             raise _Difference(point)
 
     def _next(self, kind: str) -> dict[str, object]:
         if self.event_index >= len(self.source.events):
-            raise _Difference(kind)
+            raise JournalError("missing")
         actual, data = self.source.events[self.event_index]
         if actual != kind:
             raise _Difference(kind)
@@ -388,15 +409,64 @@ class _Playback:
             raise _Difference("result")
 
 
+def _validated(path: Path) -> Loaded:
+    record = load_journal(path)
+    if record.legacy:
+        raise JournalError("legacy")
+
+    # 결과의 기대 상태와 별개로 각 입력 경계에 필요한 근거가 있는지 확인한다.
+    points: Counter[str] = Counter()
+    for sample in record.samples:
+        if not {"turn", "attempt"} <= sample.keys():
+            raise JournalError("missing")
+        if type(sample["turn"]) is not int or type(sample["attempt"]) is not int:
+            raise JournalError("corrupt")
+        point = str(sample["point"])
+        if point in {
+            "before_prompt",
+            "after_store",
+            "before_identity",
+            "before_tool",
+            "dispatch",
+            "before_result",
+            "after_result",
+            "publish",
+        } and not isinstance(sample.get("expired"), bool):
+            raise JournalError("missing")
+        points[point] += 1
+
+    events = Counter(kind for kind, _ in record.events)
+    for point, kind in (
+        ("before_prompt", "prompt"),
+        ("turn_start", "prompt"),
+        ("remaining", "prompt"),
+        ("attempt_start", "start"),
+        ("attempt_end", "outcome"),
+        ("dispatch", "tool"),
+    ):
+        if points[point] != events[kind]:
+            raise JournalError("missing")
+    if not events["start"] or not points["origin"]:
+        raise JournalError("missing")
+    responses = sum(
+        kind == "outcome" and "response" in data for kind, data in record.events
+    )
+    if points["after_store"] != responses or points["returned"] != responses:
+        raise JournalError("missing")
+    if events["wait"] != events["start"] - events["prompt"]:
+        raise JournalError("missing")
+    if points["after_result"] and points["publish"] < 2:
+        raise JournalError("missing")
+    return record
+
+
 def replay_investigation(path: Path, *, expected: Path | None = None) -> Replay:
     """입력은 path에서만 공급하고 별도 기대 기록은 판정 대조에만 쓴다."""
     digest = None
     try:
-        source = load_journal(path)
+        source = _validated(path)
         digest = source.digest
-        reference = load_journal(expected) if expected is not None else source
-        if source.legacy or reference.legacy:
-            raise JournalError("legacy")
+        reference = _validated(expected) if expected is not None else source
         inputs = source.events[0][1]
         review = AgenticReviewInput.model_validate(inputs["review"])
         definitions = inputs["tools"]
@@ -406,6 +476,8 @@ def replay_investigation(path: Path, *, expected: Path | None = None) -> Replay:
         playback = _Playback(source, reference)
         result = _run(source.invocation_id, review, tools, playback)
         playback.compare(result)
+    except (OSError, _StorageFailure):
+        return Replay("unreplayable", "replay_storage_failed", source_digest=digest)
     except _Difference as exc:
         return Replay("diverged", str(exc), source_digest=digest)
     except JournalError as exc:

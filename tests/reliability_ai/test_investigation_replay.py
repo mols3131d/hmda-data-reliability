@@ -1,8 +1,11 @@
 """합성 조사 하나의 필수 근거와 오프라인 재생을 실제 조사·재시도 경계에서 검증한다."""
 
+import hashlib
+import json
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -255,16 +258,96 @@ def test_failed_writes_do_not_invalidate_older_records(
 def test_terminal_expectation_never_drives_replay(
     tmp_path: Path, pair: tuple[Path, Path]
 ) -> None:
-    import hashlib
-    import json
-
-    from hmda_reliability.reliability_ai.prompt import canonical_json_bytes
 
     path = _record(tmp_path / "altered", pair, synthetic.Scenario.EMPTY)
     manifest = json.loads(path.read_bytes())
     manifest["result"].update(status="completed", failure_code=None)
+    _reseal(path, manifest)
+    check = replay.replay_investigation(path)
+    assert (check.status, check.reason) == ("diverged", "result")
+
+
+def _reseal(path: Path, manifest: dict[str, Any]) -> None:
+    from hmda_reliability.reliability_ai.prompt import canonical_json_bytes
+
     del manifest["digest"]
     manifest["digest"] = hashlib.sha256(canonical_json_bytes(manifest)).hexdigest()
     path.write_bytes(canonical_json_bytes(manifest) + b"\n")
-    check = replay.replay_investigation(path)
-    assert (check.status, check.reason) == ("diverged", "result")
+
+
+@pytest.mark.parametrize("change", ["truncated", "changed"])
+def test_required_publication_clock_and_first_difference(
+    tmp_path: Path, pair: tuple[Path, Path], change: str
+) -> None:
+    path = _record(tmp_path / "case", pair, synthetic.Scenario.SUCCESS)
+    manifest = json.loads(path.read_bytes())
+    assert manifest["samples"][-1]["point"] == "publish"
+    if change == "truncated":
+        manifest["samples"].pop()
+    else:
+        manifest["samples"][-1]["elapsed"] = 11.0
+    _reseal(path, manifest)
+    comparison = replay.replay_investigation(path)
+    if change == "truncated":
+        assert (comparison.status, comparison.reason) == ("unreplayable", "missing")
+    else:
+        assert (comparison.status, comparison.reason) == ("diverged", "publish")
+
+
+@pytest.mark.parametrize("failure", ["directory", "manifest", "response"])
+def test_local_replay_failure_is_distinct_from_different_decisions(
+    tmp_path: Path, pair: tuple[Path, Path], failure: str
+) -> None:
+    from unittest.mock import patch
+
+    from hmda_reliability.reliability_ai import store
+
+    path = _record(tmp_path / "complete", pair, synthetic.Scenario.SUCCESS)
+    if failure == "directory":
+        error = patch.object(replay, "TemporaryDirectory", side_effect=OSError("temp"))
+    elif failure == "manifest":
+        error = patch.object(
+            store,
+            "write_review_json",
+            side_effect=store.InvocationEvidenceWriteError("temp"),
+        )
+    else:
+        error = patch.object(
+            store.InvocationResponseStore,
+            "write",
+            side_effect=store.InvocationEvidenceWriteError("temp"),
+        )
+    with error:
+        comparison = replay.replay_investigation(path)
+    assert comparison.status == "unreplayable"
+    assert comparison.reason == "replay_storage_failed"
+    assert replay.replay_investigation(path).status == "replayed"
+
+
+@pytest.mark.parametrize("change", ["tool", "clock_context", "wait", "after_store"])
+def test_expected_evidence_must_also_be_complete(
+    tmp_path: Path, pair: tuple[Path, Path], change: str
+) -> None:
+    path = _record(tmp_path / "complete", pair, synthetic.Scenario.RETRY)
+    source = load_journal(path)
+    partial = replay.Journal(tmp_path / "incomplete")
+    for name, data in source.events:
+        if change == name:
+            continue
+        partial.append(name, data)
+    samples = list(source.samples)
+    if change == "clock_context":
+        del samples[1]["turn"]
+    if change == "after_store":
+        samples = [s for s in samples if s["point"] != "after_store"]
+        for index, sample in enumerate(samples):
+            sample["seq"] = index
+    shortened = partial.seal(
+        source.result.model_copy(update={"invocation_id": partial.invocation_id}),
+        samples,
+    )
+    for check in (
+        replay.replay_investigation(shortened),
+        replay.replay_investigation(path, expected=shortened),
+    ):
+        assert (check.status, check.reason) == ("unreplayable", "missing")
