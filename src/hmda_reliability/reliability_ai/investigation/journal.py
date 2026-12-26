@@ -319,6 +319,11 @@ def load_journal(path: Path) -> Loaded:
         )
         result = InvestigationResult.model_validate(manifest["result"])
         _validate_result(result, invocation_id)
+        # v1은 결과 전체를 보존한다. 누락된 값을 모델 기본값으로 채우지 않는다.
+        if canonical_json_bytes(result.model_dump(mode="json")) != canonical_json_bytes(
+            manifest["result"]
+        ):
+            raise JournalError("corrupt")
         return Loaded(
             invocation_id, result, events, tuple(samples), False, _digest(raw)
         )

@@ -3,16 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-import json
-from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 from uuid import uuid4
-
-from langfuse.api.prompts.types.prompt import Prompt_Chat
-from langfuse.model import ChatPromptClient
 
 from hmda_reliability.reliability_ai.contracts import AgenticReviewInput
 from hmda_reliability.reliability_ai.investigation import synthetic
@@ -24,17 +19,18 @@ from hmda_reliability.reliability_ai.investigation.journal import (
     Journal,
     JournalError,
     Loaded,
-    load_journal,
 )
 from hmda_reliability.reliability_ai.investigation.observations import Observations
 from hmda_reliability.reliability_ai.investigation.records import InvestigationRun
+from hmda_reliability.reliability_ai.investigation.replay_validation import (
+    validated_record,
+)
 from hmda_reliability.reliability_ai.investigation.service import run_investigation
 from hmda_reliability.reliability_ai.investigation.tools import ToolRegistry
 from hmda_reliability.reliability_ai.prompt import (
     build_canonical_input,
     canonical_json_bytes,
 )
-from hmda_reliability.reliability_ai.settings import ReliabilityAISettings
 from hmda_reliability.runtime_ai.contracts import (
     ChatCompletionRequest,
     ChatMessage,
@@ -46,7 +42,6 @@ from hmda_reliability.runtime_ai.provider import (
     OpenAICompatibleAdapter,
     ProviderTransportError,
 )
-from hmda_reliability.runtime_ai.settings import RuntimeAISettings
 
 
 @dataclass
@@ -192,43 +187,8 @@ def _run(
     tools: tuple[ToolDefinition, ...],
     evidence: _Capture | _Playback,
 ) -> InvestigationResult:
-    limits = ReliabilityAISettings(max_tool_calls=2, workflow_budget_seconds=10)
-    settings = RuntimeAISettings(
-        base_url="https://offline.invalid",
-        api_key="unused",
-        model="synthetic",
-        max_retries=1,
-    )
-    prompt = ChatPromptClient(
-        Prompt_Chat(
-            name="synthetic/null-spike",
-            version=1,
-            config={},
-            labels=[],
-            tags=[],
-            prompt=[
-                {"role": "user", "content": "{{canonical_input}}"},
-                {"type": "placeholder", "name": "history"},
-            ],
-        )
-    )
-    evidence.event(
-        "input",
-        {
-            "case": "null-spike-zero-baseline@v1",
-            "review": review.model_dump(mode="json"),
-            "tools": [tool.model_dump(mode="json") for tool in tools],
-            "limits": limits.sanitized_configuration(),
-            "runtime": settings.model_dump(
-                mode="json", exclude={"base_url", "api_key"}
-            ),
-            "prompt": {
-                "name": prompt.name,
-                "version": prompt.version,
-                "template": prompt.prompt,
-            },
-        },
-    )
+    limits, settings, prompt = synthetic.configuration()
+    evidence.event("input", synthetic.snapshot(review, tools, limits, settings, prompt))
     boundaries = _Boundaries(evidence)
     adapter = OpenAICompatibleAdapter(
         settings,
@@ -386,13 +346,7 @@ class _Playback:
             raise _Difference("tool")
         record = ToolCallRecord.model_validate(data["record"])
         output = data["output"]
-        if (
-            not isinstance(output, str)
-            or json.loads(output) != record.result
-            or record.call_id != call.id
-            or record.tool_name != call.function.name
-            or record.arguments != json.loads(call.function.arguments)
-        ):
+        if not isinstance(output, str):
             raise JournalError("corrupt")
         return record, output
 
@@ -409,64 +363,13 @@ class _Playback:
             raise _Difference("result")
 
 
-def _validated(path: Path) -> Loaded:
-    record = load_journal(path)
-    if record.legacy:
-        raise JournalError("legacy")
-
-    # 결과의 기대 상태와 별개로 각 입력 경계에 필요한 근거가 있는지 확인한다.
-    points: Counter[str] = Counter()
-    for sample in record.samples:
-        if not {"turn", "attempt"} <= sample.keys():
-            raise JournalError("missing")
-        if type(sample["turn"]) is not int or type(sample["attempt"]) is not int:
-            raise JournalError("corrupt")
-        point = str(sample["point"])
-        if point in {
-            "before_prompt",
-            "after_store",
-            "before_identity",
-            "before_tool",
-            "dispatch",
-            "before_result",
-            "after_result",
-            "publish",
-        } and not isinstance(sample.get("expired"), bool):
-            raise JournalError("missing")
-        points[point] += 1
-
-    events = Counter(kind for kind, _ in record.events)
-    for point, kind in (
-        ("before_prompt", "prompt"),
-        ("turn_start", "prompt"),
-        ("remaining", "prompt"),
-        ("attempt_start", "start"),
-        ("attempt_end", "outcome"),
-        ("dispatch", "tool"),
-    ):
-        if points[point] != events[kind]:
-            raise JournalError("missing")
-    if not events["start"] or not points["origin"]:
-        raise JournalError("missing")
-    responses = sum(
-        kind == "outcome" and "response" in data for kind, data in record.events
-    )
-    if points["after_store"] != responses or points["returned"] != responses:
-        raise JournalError("missing")
-    if events["wait"] != events["start"] - events["prompt"]:
-        raise JournalError("missing")
-    if points["after_result"] and points["publish"] < 2:
-        raise JournalError("missing")
-    return record
-
-
 def replay_investigation(path: Path, *, expected: Path | None = None) -> Replay:
     """입력은 path에서만 공급하고 별도 기대 기록은 판정 대조에만 쓴다."""
     digest = None
     try:
-        source = _validated(path)
+        source = validated_record(path)
         digest = source.digest
-        reference = _validated(expected) if expected is not None else source
+        reference = validated_record(expected) if expected is not None else source
         inputs = source.events[0][1]
         review = AgenticReviewInput.model_validate(inputs["review"])
         definitions = inputs["tools"]

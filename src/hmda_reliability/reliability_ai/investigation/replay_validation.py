@@ -1,0 +1,260 @@
+"""재생 전 원본과 기대 기록에 같은 v1 필드·순서·시간 제약을 적용한다."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, ValidationError
+
+from hmda_reliability.reliability_ai.contracts import AgenticReviewInput
+from hmda_reliability.reliability_ai.investigation import synthetic
+from hmda_reliability.reliability_ai.investigation.contracts import ToolCallRecord
+from hmda_reliability.reliability_ai.investigation.journal import (
+    JournalError,
+    Loaded,
+    load_journal,
+)
+from hmda_reliability.reliability_ai.prompt import canonical_json_bytes
+from hmda_reliability.runtime_ai.contracts import (
+    ChatMessage,
+    ToolCall,
+    ToolDefinition,
+    TransportResponse,
+    TransportTimeouts,
+)
+
+
+class _Fields(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, strict=True, allow_inf_nan=False
+    )
+
+
+class _Input(_Fields):
+    case: Literal["null-spike-zero-baseline@v1"]
+    review: AgenticReviewInput
+    tools: tuple[ToolDefinition]
+    limits: dict[str, object]
+    runtime: dict[str, object]
+    prompt: dict[str, object]
+
+
+class _Turn(_Fields):
+    turn: int = Field(ge=0, lt=4)
+
+
+class _Prompt(_Turn):
+    messages: tuple[ChatMessage, ...] = Field(min_length=1)
+    digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+
+
+class _Attempt(_Turn):
+    attempt: int = Field(ge=1, le=2)
+
+
+class _Start(_Attempt):
+    elapsed: float = Field(ge=0)
+    request_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    timeout: TransportTimeouts
+
+
+class _Response(_Attempt):
+    elapsed: float = Field(ge=0)
+    response: TransportResponse
+
+
+class _Failure(_Attempt):
+    elapsed: float = Field(ge=0)
+    failure_code: Literal["provider_timeout", "provider_client_error"]
+    retryable: bool
+
+
+class _Wait(_Attempt):
+    delay: PositiveFloat
+
+
+class _Tool(_Turn):
+    call: ToolCall
+    record: ToolCallRecord
+    output: str
+
+
+_FIELDS: dict[str, type[_Fields]] = {
+    "input": _Input,
+    "prompt": _Prompt,
+    "start": _Start,
+    "wait": _Wait,
+    "tool": _Tool,
+}
+_FOLLOWING = {
+    "input": {"prompt"},
+    "prompt": {"start"},
+    "start": {"outcome"},
+    "outcome": {"wait", "tool", None},
+    "wait": {"start"},
+    "tool": {"prompt"},
+}
+_GATES = {
+    "before_prompt",
+    "after_store",
+    "before_identity",
+    "before_tool",
+    "dispatch",
+    "before_result",
+    "after_result",
+    "publish",
+}
+
+
+def _event(kind: str, data: dict[str, object]) -> _Fields:
+    if kind == "outcome":
+        schema = _Response if "response" in data else _Failure
+    else:
+        schema = _FIELDS[kind]
+    try:
+        raw = canonical_json_bytes(data)
+        # 프로필은 날짜와 열거형을 복원하는 자체 입력 검증기를 사용한다.
+        event = schema.model_validate_json(
+            raw, strict=None if schema is _Input else True
+        )
+        if isinstance(event, _Input):
+            synthetic.validate_profile(event.review)
+            expected = synthetic.snapshot(
+                event.review, event.tools, *synthetic.configuration()
+            )
+            if canonical_json_bytes(expected) != raw:
+                raise JournalError("corrupt")
+        elif canonical_json_bytes(event.model_dump(mode="json")) != raw:
+            raise JournalError("corrupt")
+        return event
+    except ValidationError as exc:
+        if any(error["type"] == "missing" for error in exc.errors()):
+            raise JournalError("missing") from exc
+        raise JournalError("corrupt") from exc
+
+
+class _Timeline:
+    """사건에 속한 시각 표본을 순서대로 읽는다. 기대 판정은 실행에 쓰지 않는다."""
+
+    def __init__(self, record: Loaded) -> None:
+        self.samples = record.samples
+        self.index = 0
+        self.turn = -1
+        self.attempt = 0
+
+    def read(self, point: str) -> float:
+        if self.index >= len(self.samples):
+            raise JournalError("missing")
+        sample = self.samples[self.index]
+        self.index += 1
+        if not {"turn", "attempt"} <= sample.keys():
+            raise JournalError("missing")
+        if type(sample["turn"]) is not int or type(sample["attempt"]) is not int:
+            raise JournalError("corrupt")
+        if sample["point"] != point:
+            if not any(
+                (s["point"], s.get("turn"), s.get("attempt"))
+                == (point, self.turn, self.attempt)
+                for s in self.samples[self.index :]
+            ):
+                raise JournalError("missing")
+            raise JournalError("out_of_order")
+        if (sample["turn"], sample["attempt"]) != (self.turn, self.attempt):
+            raise JournalError("out_of_order")
+        if point in _GATES and "expired" not in sample:
+            raise JournalError("missing")
+        keys = {"point", "turn", "attempt", "seq", "elapsed"}
+        if point in _GATES:
+            keys.add("expired")
+        if sample.keys() != keys or type(sample.get("expired", False)) is not bool:
+            raise JournalError("corrupt")
+        elapsed = sample["elapsed"]
+        if not isinstance(elapsed, int | float):
+            raise JournalError("corrupt")
+        return elapsed
+
+    def group(self, *points: str) -> None:
+        for point in points:
+            self.read(point)
+
+    def bind(self, event: _Fields, following: str | None) -> None:
+        if isinstance(event, _Prompt):
+            self.turn += 1
+            self.attempt = 0
+        if isinstance(event, _Turn) and event.turn != self.turn:
+            raise JournalError("out_of_order")
+        if isinstance(event, _Start):
+            self.attempt += 1
+        if isinstance(event, _Attempt) and event.attempt != self.attempt:
+            raise JournalError("out_of_order")
+
+        if isinstance(event, _Input):
+            self.read("origin")
+        elif isinstance(event, _Prompt):
+            self.group(
+                "before_prompt", "turn_start", "remaining", "provider", "provider"
+            )
+            digest = hashlib.sha256(
+                canonical_json_bytes(event.model_dump(mode="json")["messages"])
+            ).hexdigest()
+            if event.digest != "sha256:" + digest:
+                raise JournalError("corrupt")
+        elif isinstance(event, _Start):
+            if event.elapsed != self.read("attempt_start"):
+                raise JournalError("corrupt")
+        elif isinstance(event, (_Failure, _Response)):
+            if event.elapsed != self.read("attempt_end"):
+                raise JournalError("corrupt")
+            if isinstance(event, _Failure):
+                if following is None:
+                    self.group("provider", "provider")
+                elif following != "wait":
+                    raise JournalError("out_of_order")
+            else:
+                self.group("provider", "returned", "after_store")
+                if following == "wait":
+                    raise JournalError("out_of_order")
+                if following is None:
+                    if event.response.tool_calls and self.turn:
+                        self.read("before_identity")
+                    elif event.response.content:
+                        self.group(
+                            "before_result", "after_result", "publish", "publish"
+                        )
+        elif isinstance(event, _Wait):
+            # v1의 가상 시계는 sleep 외에는 이 두 provider 표본 사이에서 흐르지 않는다.
+            before = self.read("provider")
+            after = self.read("provider")
+            if after <= before or after != before + event.delay:
+                raise JournalError("inconsistent_wait")
+        elif isinstance(event, _Tool):
+            self.group("before_identity", "before_tool", "dispatch")
+            if (
+                event.record.call_id != event.call.id
+                or event.record.tool_name != event.call.function.name
+                or event.record.arguments != json.loads(event.call.function.arguments)
+                or event.record.result != json.loads(event.output)
+            ):
+                raise JournalError("corrupt")
+
+
+def validated_record(path: Path) -> Loaded:
+    record = load_journal(path)
+    if record.legacy:
+        raise JournalError("legacy")
+    timeline = _Timeline(record)
+    for index, (kind, data) in enumerate(record.events):
+        following = (
+            record.events[index + 1][0] if index + 1 < len(record.events) else None
+        )
+        if following not in _FOLLOWING[kind]:
+            raise JournalError(
+                "missing" if following is None or kind == "outcome" else "out_of_order"
+            )
+        timeline.bind(_event(kind, data), following)
+    if timeline.index != len(record.samples):
+        raise JournalError("out_of_order")
+    return record

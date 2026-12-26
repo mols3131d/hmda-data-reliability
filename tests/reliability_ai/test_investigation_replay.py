@@ -324,7 +324,24 @@ def test_local_replay_failure_is_distinct_from_different_decisions(
     assert replay.replay_investigation(path).status == "replayed"
 
 
-@pytest.mark.parametrize("change", ["tool", "clock_context", "wait", "after_store"])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "tool",
+        "clock_context",
+        "wait",
+        "after_store",
+        "provider",
+        "start.timeout",
+        "start.elapsed",
+        "before_tool",
+        "start.request_digest",
+        "wait.delay",
+        "prompt.digest",
+        "outcome.elapsed",
+        "tool.output",
+    ],
+)
 def test_expected_evidence_must_also_be_complete(
     tmp_path: Path, pair: tuple[Path, Path], change: str
 ) -> None:
@@ -334,12 +351,15 @@ def test_expected_evidence_must_also_be_complete(
     for name, data in source.events:
         if change == name:
             continue
+        kind, _, key = change.partition(".")
+        if kind == name:
+            del data[key]
         partial.append(name, data)
     samples = list(source.samples)
     if change == "clock_context":
         del samples[1]["turn"]
-    if change == "after_store":
-        samples = [s for s in samples if s["point"] != "after_store"]
+    if change in {"after_store", "provider", "before_tool"}:
+        samples.pop(next(i for i, s in enumerate(samples) if s["point"] == change))
         for index, sample in enumerate(samples):
             sample["seq"] = index
     shortened = partial.seal(
@@ -351,3 +371,82 @@ def test_expected_evidence_must_also_be_complete(
         replay.replay_investigation(path, expected=shortened),
     ):
         assert (check.status, check.reason) == ("unreplayable", "missing")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "before_wait",
+        "compressed",
+        "timeout",
+        "digest",
+        "elapsed",
+        "delay",
+        "turn",
+        "reordered",
+        "expired",
+        "limits",
+        "response_type",
+        "missing_status",
+    ],
+)
+def test_invalid_record_cannot_be_used_as_source_or_reference(
+    tmp_path: Path, pair: tuple[Path, Path], change: str
+) -> None:
+    original = _record(tmp_path / "complete", pair, synthetic.Scenario.RETRY)
+    source = load_journal(original)
+    altered = replay.Journal(tmp_path / "invalid")
+    samples = list(source.samples)
+    if change == "before_wait":
+        samples[8]["elapsed"] = 1.25
+    elif change == "compressed":
+        for index in (9, 10):
+            samples[index]["elapsed"] = 1.0
+    elif change == "turn":
+        samples[2]["turn"] = False
+    elif change == "reordered":
+        samples[2]["point"], samples[3]["point"] = (
+            samples[3]["point"],
+            samples[2]["point"],
+        )
+    elif change == "expired":
+        samples[1]["expired"] = 0
+    for name, data in source.events:
+        if change == "limits" and name == "input":
+            data["limits"] = {}
+        if change == "response_type" and name == "outcome" and "response" in data:
+            data["response"] = {"content": False}
+        if change == "missing_status" and name == "tool":
+            data["record"] = {"call_id": "impact"}
+        if name == "start" and data["turn"] == 0:
+            if change == "compressed" and data["attempt"] == 2:
+                data["elapsed"] = 1.0
+                data["timeout"] = dict.fromkeys(
+                    ["read", "write", "connect", "pool"], 9.0
+                )
+            if change == "digest":
+                data["request_digest"] = "invalid"
+            if change == "timeout":
+                data["timeout"] = {"read": "10"}
+            if change == "elapsed":
+                data["elapsed"] = False
+        if name == "wait" and change == "delay":
+            data["delay"] = "0.25"
+        altered.append(name, data)
+    path = altered.seal(
+        source.result.model_copy(update={"invocation_id": altered.invocation_id}),
+        samples,
+    )
+    assert replay.replay_investigation(path).status == "unreplayable"
+    assert replay.replay_investigation(original, expected=path).status == "unreplayable"
+
+
+@pytest.mark.parametrize("field", ["failure_code", "turns", "tool_calls", "facts"])
+def test_v1_result_cannot_fill_in_missing_evidence_from_defaults(
+    tmp_path: Path, pair: tuple[Path, Path], field: str
+) -> None:
+    source = _record(tmp_path / "case", pair, synthetic.Scenario.SUCCESS)
+    manifest = json.loads(source.read_bytes())
+    del manifest["result"][field]
+    _reseal(source, manifest)
+    assert replay.replay_investigation(source).status == "unreplayable"
