@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Callable
+from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -225,6 +226,21 @@ def test_volume_drop_rejects_working_database_alias_before_writes(
         working_db.hardlink_to(request.database_path)
         original = working_db.read_bytes()
 
+    _assert_alias_rejected(source, request, workspace)
+
+    if alias == "hardlink":
+        assert list(workspace.iterdir()) == [working_db]
+        assert working_db.samefile(request.database_path)
+        assert working_db.read_bytes() == original
+    else:
+        assert not workspace.exists()
+        assert not request.database_path.exists()
+        assert request.database_path.is_symlink() == (alias == "symlink")
+
+
+def _assert_alias_rejected(
+    source: Path, request: DataOperationRequest, workspace: Path
+) -> None:
     with pytest.raises(ValueError, match="서로 달라야"):
         evaluate_volume_drop_vertical_slice(
             request=request,
@@ -235,14 +251,63 @@ def test_volume_drop_rejects_working_database_alias_before_writes(
             validate_target=lambda _: pytest.fail("충돌 후 대상 검증"),
         )
 
-    if alias == "hardlink":
-        assert list(workspace.iterdir()) == [working_db]
-        assert working_db.samefile(request.database_path)
-        assert working_db.read_bytes() == original
-    else:
-        assert not workspace.exists()
-        assert not request.database_path.exists()
-        assert request.database_path.is_symlink() == (alias == "symlink")
+
+@pytest.mark.component
+@pytest.mark.parametrize("alias", ["target", "workspace", "suffix", "file"])
+def test_volume_drop_rejects_duckdb_path_aliases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, alias: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    source, request = _volume_drop_fixture(tmp_path / "fixture")
+    physical = (tmp_path / "homedata" if alias == "suffix" else home) / "run"
+    physical.mkdir(parents=True)
+    db = physical / "candidate.duckdb"
+    with duckdb.connect(db) as writer:
+        writer.execute("CREATE TABLE sentinel AS SELECT 42 AS value")
+    original = db.read_bytes()
+    other = {
+        "target": Path("~/run"),
+        "workspace": Path("~/run"),
+        "suffix": Path("~data/run"),
+        "file": Path(f"file:{physical}"),
+    }[alias]
+    with duckdb.connect(other / db.name, read_only=True) as reader:
+        assert reader.execute("SELECT value FROM sentinel").fetchone() == (42,)
+    workspace, target = (
+        (other, db) if alias == "workspace" else (physical, other / db.name)
+    )
+    _assert_alias_rejected(
+        source, request.model_copy(update={"database_path": target}), workspace
+    )
+    assert list(physical.iterdir()) == [db]
+    assert db.read_bytes() == original
+    assert not other.exists()
+
+
+@pytest.mark.integration
+def test_volume_drop_distinguishes_literal_tilde_from_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    source, request = _volume_drop_fixture(tmp_path / "fixture")
+    workspace = tmp_path / "~"
+    result = evaluate_volume_drop_vertical_slice(
+        request=request.model_copy(update={"database_path": Path("~/clean.duckdb")}),
+        source_paths=(source,),
+        workspace=workspace,
+        approve=_approved,
+        validate_candidate=lambda _: "sha256:candidate",
+        validate_target=lambda _: "sha256:target",
+    )
+
+    assert result.recovery is not None
+    assert result.recovery.mutation_state == "partition_changed"
+    assert not (home / "clean.duckdb").samefile(workspace / "clean.duckdb")
 
 
 @pytest.mark.integration
@@ -607,6 +672,36 @@ def test_volume_drop_preserves_recovery_on_lifecycle_failure(
     ]
     assert result.target_dbt_failure is None
     assert result.target_dbt_failure_context is None
+
+
+@pytest.mark.integration
+def test_volume_drop_preserves_recovery_on_read_only_connection_failure(
+    tmp_path: Path,
+) -> None:
+    source, request = _volume_drop_fixture(tmp_path / "fixture")
+    with ExitStack() as connections:
+
+        def approve(proposal: RecoveryProposal) -> Approval:
+            # 쓰기 연결이 살아 있으면 후속 생애주기의 읽기 전용 연결이 거부된다.
+            connections.enter_context(duckdb.connect(request.database_path))
+            return _approved(proposal)
+
+        result = evaluate_volume_drop_vertical_slice(
+            request=request,
+            source_paths=(source,),
+            workspace=tmp_path / "run",
+            approve=approve,
+            validate_candidate=lambda _: "sha256:candidate",
+            validate_target=lambda _: pytest.fail("연결 실패 뒤 대상 검증"),
+        )
+
+    _assert_committed_recovery(request, result)
+    case = result.post_recovery_case
+    assert case.case_name == "post_recovery_lifecycle_failure"
+    assert "failure:ConnectionException" in case.evidence_refs
+    assert case.artifact_projection_ids == [
+        artifact_projection_id(request.dbt_manifest_path, request.dbt_run_results_path)
+    ]
 
 
 @pytest.mark.integration

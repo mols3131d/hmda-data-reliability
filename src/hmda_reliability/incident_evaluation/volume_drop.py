@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -253,7 +254,12 @@ def evaluate_volume_drop_vertical_slice(
         post_recovery_lifecycle = data_operations.run_incident_lifecycle(
             target_request, baseline
         )
-    except (ArtifactProjectionLockError, DataOperationError, ReliabilityError) as exc:
+    except (
+        ArtifactProjectionLockError,
+        DataOperationError,
+        ReliabilityError,
+        duckdb.ConnectionException,
+    ) as exc:
         return _failure_result(
             clean_lifecycle=clean_lifecycle,
             volume_drop_lifecycle=volume_drop_lifecycle,
@@ -363,11 +369,21 @@ def _failure_result(
     )
 
 
+def _duckdb_file_path(path: Path) -> Path:
+    # DuckDB는 ~user도 사용자 조회 없이 HOME과 나머지 문자열을 이어 붙인다.
+    name = str(path)
+    if name.startswith("~"):
+        name = os.environ.get("HOME", "") + name[1:]
+    elif name.startswith("file:/"):
+        name = name.removeprefix("file:")
+    return Path(name).resolve()
+
+
 def _check_database_paths(target: Path, *working_paths: Path) -> None:
-    resolved_target = target.resolve()
+    resolved_target = _duckdb_file_path(target)
     for path in working_paths:
         # 아직 없는 파일은 경로로, 기존 하드 링크는 파일 식별자로 비교한다.
-        working = path.resolve()
+        working = _duckdb_file_path(path)
         if resolved_target == working or (
             resolved_target.exists()
             and working.exists()
