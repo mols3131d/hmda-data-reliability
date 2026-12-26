@@ -234,11 +234,22 @@ def test_schema_recovery_replays_exact_after_without_replacement(
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("committed", [False, True])
+@pytest.mark.parametrize(
+    ("committed", "cleanup", "unavailable"),
+    [
+        pytest.param(False, False, False, id="before-commit"),
+        pytest.param(True, False, False, id="after-commit"),
+        pytest.param(True, True, False, id="after-commit-cleanup-failed"),
+        pytest.param(True, False, True, id="unknown"),
+        pytest.param(True, True, True, id="unknown-cleanup-failed"),
+    ],
+)
 def test_schema_commit_error_reports_persisted_table(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     committed: bool,
+    cleanup: bool,
+    unavailable: bool,
 ) -> None:
     request = _request(tmp_path, target_state="before")
     execute = duckdb.DuckDBPyConnection.execute
@@ -252,7 +263,23 @@ def test_schema_commit_error_reports_persisted_table(
             raise duckdb.IOException("lost commit response")
         return execute(connection, query, *args, **kwargs)
 
+    @contextmanager
+    def fail_cleanup() -> Generator[str]:
+        try:
+            with TemporaryDirectory(dir=tmp_path) as directory:
+                yield directory
+        finally:
+            raise OSError("staging cleanup failed")
+
     with monkeypatch.context() as faults:
+        if unavailable:
+
+            def cannot_read(*args: object) -> None:
+                raise duckdb.IOException("committed state unavailable")
+
+            faults.setattr(schema_executor, "committed_state_reader", cannot_read)
+        if cleanup:
+            faults.setattr(schema_executor, "TemporaryDirectory", fail_cleanup)
         faults.setattr(duckdb.DuckDBPyConnection, "execute", lose_response)
         with pytest.raises(SchemaRecoveryValidationError) as error:
             reliability.execute_approved_schema_recovery(request)
@@ -266,17 +293,27 @@ def test_schema_commit_error_reports_persisted_table(
         if committed
         else request.proposal.approved_before_state
     )
-    assert error.value.failure_stage == (
-        "after_target_mutation" if committed else "in_target_transaction"
-    )
-    assert error.value.mutation_state == (
-        "table_replaced" if committed else "rolled_back"
-    )
-    assert error.value.reconciliation_action == (
-        "resume_verification" if committed else "retry_same_approval"
-    )
-    assert error.value.context["actual_state"] == actual.model_dump(mode="json")
+    if unavailable:
+        assert error.value.failure_stage == "in_target_transaction"
+        assert error.value.mutation_state == "not_reported"
+        assert (
+            error.value.reconciliation_action == "request_new_validation_and_approval"
+        )
+        assert error.value.context["target_state"] == "unavailable"
+    else:
+        assert error.value.failure_stage == (
+            "after_target_mutation" if committed else "in_target_transaction"
+        )
+        assert error.value.mutation_state == (
+            "table_replaced" if committed else "rolled_back"
+        )
+        assert error.value.reconciliation_action == (
+            "resume_verification" if committed else "retry_same_approval"
+        )
+        assert error.value.context["actual_state"] == actual.model_dump(mode="json")
     assert isinstance(error.value.__cause__, duckdb.IOException)
+    if cleanup:
+        assert error.value.context["cleanup_error"] == "staging cleanup failed"
     retry = reliability.execute_approved_schema_recovery(request)
     assert retry.mutation_state == (
         "already_restored" if committed else "table_replaced"

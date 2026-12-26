@@ -27,6 +27,7 @@ from hmda_reliability.reliability.errors import (
 )
 from hmda_reliability.reliability.remediation.recovery.committed_state import (
     committed_state_reader,
+    preserve_failure_on_cleanup,
 )
 from hmda_reliability.reliability.remediation.recovery.profile_scope import (
     ensure_recovery_profile_population,
@@ -52,7 +53,7 @@ def execute_approved_schema_recovery(
     proposal = request.proposal
     completed_result = None
     try:
-        with TemporaryDirectory() as temporary_directory:
+        with preserve_failure_on_cleanup(TemporaryDirectory()) as temporary_directory:
             staged_candidate = stage_approved_schema_recovery_candidate(
                 candidate_database_path=request.candidate_database_path,
                 approved_candidate_state=proposal.candidate_state,
@@ -60,7 +61,9 @@ def execute_approved_schema_recovery(
             )
             with (
                 database_mutation_lock(request.target_database_path),
-                DuckDBConnectionManager(request.target_database_path) as connection,
+                preserve_failure_on_cleanup(
+                    DuckDBConnectionManager(request.target_database_path)
+                ) as connection,
             ):
                 completed_result = _restore_or_resume(
                     connection, request, staged_candidate.artifact_path
@@ -281,9 +284,11 @@ def _commit_failure(
             reconciliation_action="retry_same_approval",
             context=context,
         )
+    context["target_state"] = "unavailable" if actual is None else "diverged"
     return SchemaRecoveryValidationError(
         message,
         failure_stage="in_target_transaction",
+        mutation_state="not_reported",
         reconciliation_action="request_new_validation_and_approval",
         context=context,
     )

@@ -98,7 +98,9 @@ flowchart TB
 | 어느 쪽과도 다름 | 쓰기를 차단하고 새 검증과 승인을 요구한다.                                                                              |
 | 확인 불가        | 성공이나 롤백을 추정하지 않는다. 상태를 확인하기 전에는 쓰지 않는다.                                                    |
 
-백필 검증 오류의 `context.execution_mutation_state`는 이번 호출의 교체 여부를, `context.target_state`는 실패 뒤 읽은 상태를 나타낸다. 프로파일 실패 뒤 기대 상태와 다르면 기존 `diverged_after_profile_failure`와 새 승인 안내를 유지한다. 원본으로 돌아간 경우와 제3의 상태는 `target_state`로 구분한다.
+커밋 응답을 잃고 대상도 확인할 수 없거나 제3의 상태이면 `mutation_state="not_reported"`와 `request_new_validation_and_approval`을 반환한다. 커밋 완료가 확정된 뒤 프로파일 검증과 상태 조회가 실패하면 완료 근거와 `resume_verification`을 유지한다. 임시 파일 정리까지 실패하면 오류의 `context.cleanup_error`에서 정리 원인을 확인할 수 있다.
+
+백필 프로파일 검증 오류의 `context.execution_mutation_state`는 이번 호출의 교체 여부를, `context.target_state`는 실패 뒤 읽은 상태를 나타낸다. 프로파일 실패 뒤 기대 상태와 다르면 기존 `diverged_after_profile_failure`와 새 승인 안내를 유지한다. 원본으로 돌아간 경우와 제3의 상태는 `target_state`로 구분한다.
 
 [승인](../../tests/reliability/test_backfill_approval.py), [경합](../../tests/reliability/test_backfill_locking.py), [시간 조건](../../tests/reliability/test_backfill_freshness.py), [정리 실패](../../tests/reliability/test_backfill_cleanup.py), [재실행](../../tests/reliability/test_backfill_replay.py), [실패 후 상태](../../tests/reliability/test_recovery_outcomes.py)와 [스키마 복원](../../tests/reliability/test_schema_recovery_executor.py)을 각각 검증한다. [시스템 사례](../../tests/data_operations/test_system_recovery_e2e.py)는 읽기 전용 판단부터 실제 dbt 재검증까지 연결한다.
 

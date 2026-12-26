@@ -42,6 +42,7 @@ from hmda_reliability.reliability.errors import (
 )
 from hmda_reliability.reliability.remediation.recovery.committed_state import (
     committed_state_reader,
+    preserve_failure_on_cleanup,
 )
 from hmda_reliability.reliability.remediation.recovery.profile_scope import (
     ensure_recovery_profile_population,
@@ -115,7 +116,7 @@ class ApprovalBackfillValidator:
         try:
             with (
                 database_mutation_lock(database_path),
-                connection_context as connection,
+                preserve_failure_on_cleanup(connection_context) as connection,
             ):
                 completed_result = _execute_locked(connection, request, database_path)
             return completed_result
@@ -157,7 +158,7 @@ def _execute_locked(
 ) -> BackfillValidationResult:
     completed = None
     try:
-        with TemporaryDirectory() as directory:
+        with preserve_failure_on_cleanup(TemporaryDirectory()) as directory:
             candidate = _stage_approved_candidate_source(request, Path(directory))
             completed = _apply_or_resume(connection, request, candidate, database_path)
             snapshot = create_profile_snapshot(connection, request.profile_request)
@@ -224,8 +225,12 @@ def _apply_or_resume(
             source_file=request.source_file,
             table_name=request.table_name,
             expected_identity=request.proposal.approved_before_identity,
-            expected_max_ingested_at=current.freshness_at,
             preserve_source_metadata=True,
+            **(
+                {"expected_max_ingested_at": current.freshness_at}
+                if binding is not None
+                else {}
+            ),
         )
     except HMDAStalePartitionError as exc:
         raise ApprovalGateError(
@@ -281,18 +286,20 @@ def _load_failure(
     except duckdb.Error as exc:
         return BackfillValidationError(
             _execution_failure(request),
+            mutation_state="not_reported",
             reconciliation_action="request_new_validation_and_approval",
             context={"target_state": "unavailable", "state_error": str(exc)},
         )
     state = actual.compare(request.proposal)
-    action = None
     if state == "expected_after":
-        action = "resume_verification"
-    elif state == "diverged":
-        action = "request_new_validation_and_approval"
+        mutation_state, action = "partition_changed", "resume_verification"
+    elif state == "approved_before":
+        mutation_state, action = None, None
+    else:
+        mutation_state, action = "not_reported", "request_new_validation_and_approval"
     return BackfillValidationError(
         _execution_failure(request),
-        mutation_state="partition_changed" if state == "expected_after" else None,
+        mutation_state=mutation_state,
         reconciliation_action=action,
         context={
             "target_state": state,
@@ -329,6 +336,10 @@ def _verification_failure(
             binding.expected_after_freshness_at.isoformat() if binding else None
         ),
     }
+    if isinstance(error, OSError) and isinstance(
+        error.__context__, ProfileSnapshotError
+    ):
+        context["profile_error"] = str(error.__context__)
     try:
         actual = _read_partition(connection, request)
     except duckdb.Error as state_error:
@@ -354,9 +365,7 @@ def _verification_failure(
             else completed.mutation_state
         ),
         reconciliation_action=(
-            "resume_verification"
-            if state == "expected_after"
-            else "request_new_validation_and_approval"
+            "request_new_validation_and_approval" if diverged else "resume_verification"
         ),
         context=context,
     )
