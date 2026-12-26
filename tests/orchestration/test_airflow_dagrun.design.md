@@ -24,7 +24,7 @@
 
 `_SOURCE_YEAR`, `_FIXTURE_ROW_COUNT`, `_ACCEPTED_INCOME_NULL_COUNT`, `_BLOCKING_INCOME_NULL_COUNT`는 테스트 입력의 고정된 의도를 소유한다. 파일명, request와 CSV의 연도는 같은 상수를 사용한다. 정상 income non-null 기대값은 fixture 행 수에서 의도한 NULL 행 수를 뺀 값이며 production 계산이나 실행 결과에서 정답을 가져오지 않는다.
 
-정상 입력의 161/1,000은 accepted 2025 income profile에 가까운 통과 사례이고, 400/1,000은 명확한 차단 사례다. 정확한 threshold 경계 테스트는 아니다. [Quality gate policy](../../src/hmda_reliability/reliability/quality_gate.py)의 baseline, threshold 또는 필수 profile column이 변경되면 fixture의 통과·차단 의도를 재검토한다. Production policy에서 fixture 값을 자동 계산하거나 실패를 피하려고 기대값을 자동 갱신하지 않는다. 수치 정책과 경계값 자체는 [기존 quality gate 테스트](../reliability/test_quality_gate.py)가 검증한다.
+정상 입력의 161/1,000은 accepted 2025 income profile에 가까운 통과 사례이고, 400/1,000은 명확한 차단 사례다. 정확한 threshold 경계 테스트는 아니다. [Quality gate policy](../../src/hmda_reliability/reliability/assessment/quality_gate.py)의 baseline, threshold 또는 필수 profile column이 변경되면 fixture의 통과·차단 의도를 재검토한다. Production policy에서 fixture 값을 자동 계산하거나 실패를 피하려고 기대값을 자동 갱신하지 않는다. 수치 정책과 경계값 자체는 [기존 quality gate 테스트](../reliability/test_quality_gate.py)가 검증한다.
 
 ## Isolation And Lifecycle
 
