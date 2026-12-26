@@ -259,6 +259,7 @@ def evaluate_volume_drop_vertical_slice(
         DataOperationError,
         ReliabilityError,
         duckdb.ConnectionException,
+        duckdb.IOException,
     ) as exc:
         return _failure_result(
             clean_lifecycle=clean_lifecycle,
@@ -370,8 +371,11 @@ def _failure_result(
 
 
 def _duckdb_file_path(path: Path) -> Path:
-    # DuckDB는 ~user도 사용자 조회 없이 HOME과 나머지 문자열을 이어 붙인다.
     name = str(path)
+    # DuckDB는 저장소 접두어를 한 번만 제거한 뒤 로컬 파일명을 해석한다.
+    if name.lower().startswith("duckdb:"):
+        name = name.partition(":")[2]
+    # ~user도 사용자 조회 없이 HOME과 나머지 문자열을 이어 붙인다.
     if name.startswith("~"):
         name = os.environ.get("HOME", "") + name[1:]
     elif name.startswith("file:/"):

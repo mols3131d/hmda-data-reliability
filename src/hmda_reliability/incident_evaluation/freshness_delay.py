@@ -22,7 +22,7 @@ from hmda_reliability.hmda_data import (
     partition_max_ingested_at,
 )
 from hmda_reliability.incident_evaluation._recovery_failure import (
-    backfill_failure_stage,
+    classify_recovery_failure,
 )
 from hmda_reliability.incident_evaluation.case_result import EvaluationCaseResult
 from hmda_reliability.incident_evaluation.recovery_case import (
@@ -37,6 +37,7 @@ from hmda_reliability.reliability.contracts import (
     Approval,
     FreshnessMeasurementStatus,
     FreshnessObservation,
+    FreshnessRecoveryBinding,
     RecoveryProposal,
 )
 from hmda_reliability.reliability.errors import (
@@ -298,11 +299,11 @@ def evaluate_freshness_delay_vertical_slice(
         ),
         dbt_projection_id=candidate_projection_id,
         target_actions=("overwrite_partition", "rerun_profile_snapshot"),
-        freshness_binding={
-            "approved_before": delayed_freshness,
-            "expected_after_freshness_at": candidate_freshness_at,
-            "max_age_minutes": max_age_minutes,
-        },
+        freshness_binding=FreshnessRecoveryBinding(
+            approved_before=delayed_freshness,
+            expected_after_freshness_at=candidate_freshness_at,
+            max_age_minutes=max_age_minutes,
+        ),
     )
     try:
         approval = approve(proposal)
@@ -335,7 +336,7 @@ def evaluate_freshness_delay_vertical_slice(
             target_request.database_path, recovery_request
         )
     except (ApprovalGateError, BackfillValidationError) as exc:
-        failure_stage = backfill_failure_stage(exc)
+        failure = classify_recovery_failure(exc, freshness=True)
         return _failure_result(
             clean_lifecycle=clean_lifecycle,
             delayed_lifecycle=delayed_lifecycle,
@@ -344,10 +345,10 @@ def evaluate_freshness_delay_vertical_slice(
             clean_freshness=clean_freshness,
             delayed_freshness=delayed_freshness,
             target_request=target_request,
-            case_name=_recovery_failure_case_name(exc),
+            case_name=failure.case_name,
             exc=exc,
-            failure_stage=failure_stage,
-            reconciliation_action=_reconciliation_action(exc, failure_stage),
+            failure_stage=failure.failure_stage,
+            reconciliation_action=failure.reconciliation_action,
             candidate_projection_id=candidate_projection_id,
         )
     recovery_validation_evidence = _validation_failure_evidence(
@@ -375,6 +376,7 @@ def evaluate_freshness_delay_vertical_slice(
             target_request.database_path, recovery_request
         )
     except (ApprovalGateError, BackfillValidationError) as exc:
+        failure = classify_recovery_failure(exc, replay=True, freshness=True)
         return _failure_result(
             clean_lifecycle=clean_lifecycle,
             delayed_lifecycle=delayed_lifecycle,
@@ -383,13 +385,10 @@ def evaluate_freshness_delay_vertical_slice(
             clean_freshness=clean_freshness,
             delayed_freshness=delayed_freshness,
             target_request=target_request,
-            case_name="replay_failure",
+            case_name=failure.case_name,
             exc=exc,
-            failure_stage="after_partition_mutation",
-            reconciliation_action=_reconciliation_action(
-                exc,
-                "after_partition_mutation",
-            ),
+            failure_stage=failure.failure_stage,
+            reconciliation_action=failure.reconciliation_action,
             recovery=recovery,
             candidate_projection_id=candidate_projection_id,
         )
@@ -828,28 +827,6 @@ def _scoped_source_paths(
             f"source_file scope에 해당하는 source가 없습니다: {source_file}"
         )
     return scoped
-
-
-def _recovery_failure_case_name(exc: Exception) -> str:
-    message = str(exc)
-    if "candidate freshness" in message or "candidate content" in message:
-        return "invalid_candidate"
-    if "새 validation" in message or "compound state" in message:
-        return "stale_target"
-    if "필요한 action" in message or "승인되지 않은" in message:
-        return "incomplete_approval"
-    return "recovery_failure"
-
-
-def _reconciliation_action(exc: Exception, failure_stage: str) -> str | None:
-    exception_action = getattr(exc, "reconciliation_action", None)
-    if exception_action is not None:
-        return exception_action
-    if "새 validation" in str(exc) or "compound state" in str(exc):
-        return "request_new_validation_and_approval"
-    if failure_stage == "after_partition_mutation":
-        return "resume_verification"
-    return None
 
 
 def _timestamp_text(value: datetime | None) -> str:

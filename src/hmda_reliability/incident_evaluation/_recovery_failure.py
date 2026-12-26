@@ -10,13 +10,14 @@ from hmda_reliability.data_platform.artifacts import (
     artifact_projection_id,
     artifact_projection_lock,
 )
+from hmda_reliability.reliability.errors import (
+    ApprovalGateError,
+    ApprovalGateReason,
+    BackfillValidationError,
+)
 
 if TYPE_CHECKING:
     from hmda_reliability.data_operations import DataOperationRequest
-    from hmda_reliability.reliability.errors import (
-        ApprovalGateError,
-        BackfillValidationError,
-    )
 
 
 class RecoveryFailure(NamedTuple):
@@ -26,7 +27,7 @@ class RecoveryFailure(NamedTuple):
 
 
 def backfill_failure_stage(exc: ApprovalGateError | BackfillValidationError) -> str:
-    state = getattr(exc, "mutation_state", None)
+    state = exc.mutation_state if isinstance(exc, BackfillValidationError) else None
     if state == "not_reported":
         return "mutation_outcome_unknown"
     if state in {"partition_changed", "diverged_after_profile_failure"}:
@@ -35,34 +36,34 @@ def backfill_failure_stage(exc: ApprovalGateError | BackfillValidationError) -> 
 
 
 def classify_recovery_failure(
-    exc: ApprovalGateError | BackfillValidationError, *, replay: bool = False
+    exc: ApprovalGateError | BackfillValidationError,
+    *,
+    replay: bool = False,
+    freshness: bool = False,
 ) -> RecoveryFailure:
     # 재실행 자체가 쓰기 전에 막혀도 첫 복구의 변경은 남아 있다.
     stage = "after_partition_mutation" if replay else backfill_failure_stage(exc)
-    case_name = _failure_case_name(str(exc))
-    if case_name in {"stale_target", "diverged_target"}:
+    case_name = "recovery_failure"
+    action: str | None = None
+    if isinstance(exc, BackfillValidationError):
+        action = exc.reconciliation_action
+    elif exc.reason in (
+        ApprovalGateReason.STALE_TARGET,
+        ApprovalGateReason.DIVERGED_TARGET,
+    ):
+        case_name = exc.reason.value
         action = "request_new_validation_and_approval"
-    else:
-        action = getattr(exc, "reconciliation_action", None)
-        if (
-            stage == "after_partition_mutation"
-            and action != "request_new_validation_and_approval"
-        ):
-            action = "resume_verification"
+    elif exc.reason is ApprovalGateReason.INVALID_CANDIDATE:
+        case_name = exc.reason.value
+        # 지연 재실행에서는 대상 조회 전에 같은 후보의 유효 시간이 만료될 수 있다.
+        if freshness and replay:
+            action = "request_new_validation_and_approval"
+    elif exc.reason is ApprovalGateReason.INCOMPLETE_APPROVAL:
+        case_name = exc.reason.value
 
+    if stage == "after_partition_mutation" and action is None:
+        action = "resume_verification"
     return RecoveryFailure("replay_failure" if replay else case_name, stage, action)
-
-
-def _failure_case_name(message: str) -> str:
-    if "candidate content" in message:
-        return "invalid_candidate"
-    if "diverged state" in message:
-        return "diverged_target"
-    if "새 validation과 approval" in message:
-        return "stale_target"
-    if "필요한 action" in message or "승인되지 않은" in message:
-        return "incomplete_approval"
-    return "recovery_failure"
 
 
 def observe_current_projection(

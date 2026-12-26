@@ -48,7 +48,7 @@ tags:
 | [Reliability AI](review-ai.md)                             | 제한된 도구로 사건을 조사하고 근거와 위임 결과를 기록한다.                     | 모델은 변경 권한을 부여할 수 없다.                                                            |
 | [Runtime AI](runtime-ai.md)                                | 모델 제공자와 통신하고 응답과 오류를 공통 형식으로 변환한다.                   | 사건의 의미와 위임 정책은 Reliability AI에 둔다.                                              |
 
-합성 사고를 검증할 때는 [결측 급증](../../tests/reliability/test_null_spike_evaluation.py)과 [행 수 감소](../../tests/reliability/test_volume_drop_evaluation.py)에서 각 유형의 재시도 조건을 확인한다. 두 유형이 공유하는 [복구 실패 판단](../../src/hmda_reliability/incident_evaluation/_recovery_failure.py)과 [보고서 집계](../../tests/reliability/test_evaluation_report.py)는 별도 책임이다.
+합성 사고를 검증할 때는 [결측 급증](../../tests/reliability/test_null_spike_evaluation.py), [행 수 감소](../../tests/reliability/test_volume_drop_evaluation.py), [수집 지연](../../tests/reliability/test_freshness_delay_evaluation.py)에서 각 유형의 재시도 조건을 확인한다. 세 유형이 공유하는 [복구 실패 판단](../../src/hmda_reliability/incident_evaluation/_recovery_failure.py)과 [보고서 집계](../../tests/reliability/test_evaluation_report.py)는 별도 책임이다.
 
 실선은 호출 방향, 점선은 데이터와 근거의 흐름이다. [전체 실행 경계](../ARCHITECTURE.md)에는 분석과 승인을 분리하는 이유가 나온다.
 

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from collections.abc import Callable
-from contextlib import ExitStack
+from contextlib import AbstractContextManager, ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -19,25 +20,36 @@ from hmda_reliability import data_operations
 from hmda_reliability.data_operations import (
     DataOperationRequest,
     DbtBuildResult,
+    LifecycleResult,
     promote_dbt_artifacts,
     run_dbt_build,
+    run_incident_lifecycle,
 )
 from hmda_reliability.data_operations.errors import DataOperationError
 from hmda_reliability.data_platform.artifacts import (
     ArtifactProjectionLockError,
     artifact_projection_id,
+    artifact_projection_lock,
 )
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
-from hmda_reliability.hmda_data import partition_content_identity
+from hmda_reliability.hmda_data import (
+    load_hmda_loans_partition,
+    partition_content_identity,
+)
 from hmda_reliability.hmda_data.errors import HMDAStalePartitionError
 from hmda_reliability.incident_evaluation import _recovery_failure
 from hmda_reliability.reliability import (
     Approval,
+    ApprovalGateError,
     ApprovalStatus,
+    ApprovedBackfillRequest,
+    BackfillValidationResult,
     ProfileSnapshot,
     RecoveryProposal,
     build_recovery_evaluation_case,
+    create_profile_snapshot,
     evaluate_volume_drop_vertical_slice,
+    execute_approved_backfill,
 )
 from hmda_reliability.reliability.assessment.profiling import ProfileSnapshotRequest
 from hmda_reliability.reliability.errors import ProfileSnapshotError
@@ -253,7 +265,10 @@ def _assert_alias_rejected(
 
 
 @pytest.mark.component
-@pytest.mark.parametrize("alias", ["target", "workspace", "suffix", "file"])
+@pytest.mark.parametrize(
+    "alias",
+    ["target", "workspace", "suffix", "file", "duckdb", "duckdb-file", "duckdb-home"],
+)
 def test_volume_drop_rejects_duckdb_path_aliases(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, alias: str
 ) -> None:
@@ -272,6 +287,9 @@ def test_volume_drop_rejects_duckdb_path_aliases(
         "workspace": Path("~/run"),
         "suffix": Path("~data/run"),
         "file": Path(f"file:{physical}"),
+        "duckdb": Path(f"duckdb:{physical}"),
+        "duckdb-file": Path(f"DuckDB:file:{physical}"),
+        "duckdb-home": Path("duckdb:~/run"),
     }[alias]
     with duckdb.connect(other / db.name, read_only=True) as reader:
         assert reader.execute("SELECT value FROM sentinel").fetchone() == (42,)
@@ -287,17 +305,24 @@ def test_volume_drop_rejects_duckdb_path_aliases(
 
 
 @pytest.mark.integration
-def test_volume_drop_distinguishes_literal_tilde_from_home(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("target", "actual", "run"),
+    [
+        ("~/clean.duckdb", "home/clean.duckdb", "~"),
+        ("duckdb:duckdb:clean.duckdb", "duckdb:clean.duckdb", "."),
+    ],
+)
+def test_volume_drop_distinguishes_literal_path_components(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str, actual: str, run: str
 ) -> None:
     monkeypatch.chdir(tmp_path)
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     source, request = _volume_drop_fixture(tmp_path / "fixture")
-    workspace = tmp_path / "~"
+    workspace = tmp_path / run
     result = evaluate_volume_drop_vertical_slice(
-        request=request.model_copy(update={"database_path": Path("~/clean.duckdb")}),
+        request=request.model_copy(update={"database_path": Path(target)}),
         source_paths=(source,),
         workspace=workspace,
         approve=_approved,
@@ -307,7 +332,7 @@ def test_volume_drop_distinguishes_literal_tilde_from_home(
 
     assert result.recovery is not None
     assert result.recovery.mutation_state == "partition_changed"
-    assert not (home / "clean.duckdb").samefile(workspace / "clean.duckdb")
+    assert not (tmp_path / actual).samefile(workspace / "clean.duckdb")
 
 
 @pytest.mark.integration
@@ -345,8 +370,8 @@ def test_volume_drop_vertical_slice_returns_pre_mutation_safety_cases(
     def evaluate(
         request: DataOperationRequest,
         source_path: Path,
-        approve,
-    ):
+        approve: Callable[[RecoveryProposal], Approval],
+    ) -> volume_drop.VolumeDropVerticalSliceResult:
         return evaluate_volume_drop_vertical_slice(
             request=request,
             source_paths=(source_path,),
@@ -359,7 +384,7 @@ def test_volume_drop_vertical_slice_returns_pre_mutation_safety_cases(
 
     invalid_source, invalid_request = _volume_drop_fixture(tmp_path / "invalid")
 
-    def approve_then_invalidate(proposal):
+    def approve_then_invalidate(proposal: RecoveryProposal) -> Approval:
         invalid_source.write_text(
             invalid_source.read_text(encoding="utf-8").replace(",100,CA", ",101,CA"),
             encoding="utf-8",
@@ -376,7 +401,7 @@ def test_volume_drop_vertical_slice_returns_pre_mutation_safety_cases(
         tmp_path / "incomplete"
     )
 
-    def approve_incomplete(proposal):
+    def approve_incomplete(proposal: RecoveryProposal) -> Approval:
         return _approved(proposal).model_copy(
             update={"requested_actions": ("overwrite_partition",)}
         )
@@ -389,7 +414,7 @@ def test_volume_drop_vertical_slice_returns_pre_mutation_safety_cases(
 
     diverged_source, diverged_request = _volume_drop_fixture(tmp_path / "diverged")
 
-    def approve_then_diverge(proposal):
+    def approve_then_diverge(proposal: RecoveryProposal) -> Approval:
         with DuckDBConnectionManager(diverged_request.database_path) as connection:
             connection.execute("UPDATE raw.hmda_loans SET income = income + 1")
         return _approved(proposal)
@@ -401,10 +426,7 @@ def test_volume_drop_vertical_slice_returns_pre_mutation_safety_cases(
     )
 
     stale_source, stale_request = _volume_drop_fixture(tmp_path / "stale")
-    original_load = cast(
-        Callable[..., int],
-        recovery_executor.load_hmda_loans_partition,
-    )
+    original_load = cast(Callable[..., int], load_hmda_loans_partition)
     load_count = 0
 
     def raise_stale_on_target_load(*args: object, **kwargs: object) -> int:
@@ -481,7 +503,6 @@ def test_replay_profile_failure_preserves_completed_recovery_evidence(
     """첫 recovery 뒤 replay failure는 이미 완료된 mutation을 숨기지 않는다."""
 
     source_path, request = _volume_drop_fixture(tmp_path / "fixture")
-    original_snapshot = recovery_executor.create_profile_snapshot
     snapshot_count = 0
 
     def fail_replay_snapshot(
@@ -492,7 +513,7 @@ def test_replay_profile_failure_preserves_completed_recovery_evidence(
         snapshot_count += 1
         if snapshot_count == 2:
             raise ProfileSnapshotError("replay profile failed")
-        return original_snapshot(connection, profile_request)
+        return create_profile_snapshot(connection, profile_request)
 
     monkeypatch.setattr(
         recovery_executor,
@@ -519,22 +540,27 @@ def test_replay_profile_failure_preserves_completed_recovery_evidence(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("wording", [None, "candidate content"])
 def test_replay_diverged_target_requests_new_validation_and_approval(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    wording: str | None,
 ) -> None:
     """첫 recovery 뒤 diverged replay는 새 validation과 approval을 요구한다."""
 
+    if wording is not None:
+        monkeypatch.setattr(ApprovalGateError, "__str__", lambda _: wording)
     source_path, request = _volume_drop_fixture(tmp_path / "fixture")
-    original_recovery = volume_drop.execute_approved_backfill
     recovery_count = 0
 
-    def diverge_after_first_recovery(target, recovery_request):
+    def diverge_after_first_recovery(
+        target: Path, recovery_request: ApprovedBackfillRequest
+    ) -> BackfillValidationResult:
         nonlocal recovery_count
         recovery_count += 1
-        recovery = original_recovery(target, recovery_request)
+        recovery = execute_approved_backfill(target, recovery_request)
         if recovery_count == 1:
-            with volume_drop.DuckDBConnectionManager(target) as conn:
+            with DuckDBConnectionManager(target) as conn:
                 conn.execute("UPDATE raw.hmda_loans SET income = income + 1")
         return recovery
 
@@ -562,6 +588,8 @@ def test_replay_diverged_target_requests_new_validation_and_approval(
     assert result.post_recovery_case.reconciliation_action == (
         "request_new_validation_and_approval"
     )
+    if wording is not None:
+        assert wording in result.post_recovery_case.evidence_refs
 
 
 @pytest.mark.integration
@@ -597,7 +625,7 @@ def test_volume_drop_vertical_slice_preserves_source_file_scope(
         observed_at=datetime(2026, 6, 10, 0, 0, tzinfo=UTC),
     )
 
-    def approve(proposal):
+    def approve(proposal: RecoveryProposal) -> Approval:
         assert request.observed_at is not None
         return Approval(
             approval_id="approval_scoped",
@@ -607,7 +635,7 @@ def test_volume_drop_vertical_slice_preserves_source_file_scope(
             requested_at=request.observed_at,
             approved_by="data-owner",
             approved_at=request.observed_at,
-            requested_actions=list(proposal.target_actions),
+            requested_actions=proposal.target_actions,
             recovery_proposal=proposal,
         )
 
@@ -675,15 +703,43 @@ def test_volume_drop_preserves_recovery_on_lifecycle_failure(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("error", [duckdb.ConnectionException, duckdb.IOException])
 def test_volume_drop_preserves_recovery_on_read_only_connection_failure(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error: type[duckdb.Error],
 ) -> None:
     source, request = _volume_drop_fixture(tmp_path / "fixture")
+
+    def run_with_external_writer(
+        target: DataOperationRequest, baseline: ProfileSnapshot
+    ) -> LifecycleResult:
+        # 잠금 획득 신호를 기다리고 생애주기 호출이 끝날 때 표준 입력을 닫는다.
+        writer = (
+            "import duckdb, sys\n"
+            "with duckdb.connect(sys.argv[1]):\n"
+            "    print('locked', flush=True)\n"
+            "    sys.stdin.read()\n"
+        )
+        with subprocess.Popen(
+            [sys.executable, "-c", writer, str(target.database_path)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as process:
+            assert process.stdout is not None
+            assert process.stdout.readline().strip() == "locked"
+            return run_incident_lifecycle(target, baseline)
+
     with ExitStack() as connections:
 
         def approve(proposal: RecoveryProposal) -> Approval:
-            # 쓰기 연결이 살아 있으면 후속 생애주기의 읽기 전용 연결이 거부된다.
-            connections.enter_context(duckdb.connect(request.database_path))
+            if error is duckdb.ConnectionException:
+                connections.enter_context(duckdb.connect(request.database_path))
+            else:
+                monkeypatch.setattr(
+                    data_operations, "run_incident_lifecycle", run_with_external_writer
+                )
             return _approved(proposal)
 
         result = evaluate_volume_drop_vertical_slice(
@@ -698,7 +754,7 @@ def test_volume_drop_preserves_recovery_on_read_only_connection_failure(
     _assert_committed_recovery(request, result)
     case = result.post_recovery_case
     assert case.case_name == "post_recovery_lifecycle_failure"
-    assert "failure:ConnectionException" in case.evidence_refs
+    assert f"failure:{error.__name__}" in case.evidence_refs
     assert case.artifact_projection_ids == [
         artifact_projection_id(request.dbt_manifest_path, request.dbt_run_results_path)
     ]
@@ -784,7 +840,7 @@ def test_volume_drop_vertical_slice_records_target_dbt_failure(
         observed_at=datetime(2026, 6, 10, 0, 0, tzinfo=UTC),
     )
 
-    def approve(proposal):
+    def approve(proposal: RecoveryProposal) -> Approval:
         assert request.observed_at is not None
         return Approval(
             approval_id="approval_target_failure",
@@ -794,7 +850,7 @@ def test_volume_drop_vertical_slice_records_target_dbt_failure(
             requested_at=request.observed_at,
             approved_by="data-owner",
             approved_at=request.observed_at,
-            requested_actions=list(proposal.target_actions),
+            requested_actions=proposal.target_actions,
             recovery_proposal=proposal,
         )
 
@@ -808,11 +864,12 @@ def test_volume_drop_vertical_slice_records_target_dbt_failure(
         )
 
     lock_calls: list[tuple[Path, bool]] = []
-    original_lock = _recovery_failure.artifact_projection_lock
 
-    def track_prior_projection_lock(directory: Path, *, exclusive: bool):
+    def track_prior_projection_lock(
+        directory: Path, *, exclusive: bool
+    ) -> AbstractContextManager[None]:
         lock_calls.append((directory, exclusive))
-        return original_lock(directory, exclusive=exclusive)
+        return artifact_projection_lock(directory, exclusive=exclusive)
 
     monkeypatch.setattr(
         _recovery_failure,
@@ -1010,7 +1067,7 @@ def _volume_drop_fixture(tmp_path: Path) -> tuple[Path, DataOperationRequest]:
     )
 
 
-def _approved(proposal) -> Approval:
+def _approved(proposal: RecoveryProposal) -> Approval:
     approved_at = datetime(2026, 6, 10, 0, 0, tzinfo=UTC)
     return Approval(
         approval_id="approval_volume_drop",
