@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 
 from hmda_reliability import data_operations
 from hmda_reliability.data_operations import DataOperationError
+from hmda_reliability.data_platform.artifacts import ArtifactProjectionLockError
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
 from hmda_reliability.data_platform.sql import quote_string_literal
 from hmda_reliability.hmda_data import (
@@ -35,6 +36,7 @@ from hmda_reliability.reliability.contracts import Approval, RecoveryProposal
 from hmda_reliability.reliability.errors import (
     ApprovalGateError,
     BackfillValidationError,
+    ReliabilityError,
 )
 from hmda_reliability.reliability.remediation.recovery import (
     ApprovedBackfillRequest,
@@ -79,14 +81,17 @@ def evaluate_volume_drop_vertical_slice(
 ) -> VolumeDropVerticalSliceResult:
     """통제된 volume-drop 복구 라이프사이클을 결정론적으로 평가한다.
 
-    Clean 케이스 실행, 합성 결함 주입, 승인 게이트 검증, 복구 backfill 실행 및
-    재현(replay) 검증 단계를 수행하여 최종 결과를 반환한다.
+    대상과 작업 DB는 재사용할 수 있다. 대상이 기준 또는 후보 DB와 같은 파일이면
+    작업 공간을 만들거나 파티션을 쓰기 전에 ValueError를 발생시킨다.
     """
 
     root = Path(workspace)
+    clean_db = root / "clean.duckdb"
+    candidate_db = root / "candidate.duckdb"
+    _check_database_paths(request.database_path, clean_db, candidate_db)
     root.mkdir(parents=True, exist_ok=True)
     scoped_source_paths = _scoped_source_paths(source_paths, request.source_file)
-    clean_request = request.model_copy(update={"database_path": root / "clean.duckdb"})
+    clean_request = request.model_copy(update={"database_path": clean_db})
     with DuckDBConnectionManager(clean_request.database_path) as connection:
         load_hmda_loans_partition(
             connection,
@@ -134,7 +139,7 @@ def evaluate_volume_drop_vertical_slice(
 
     candidate_request = request.model_copy(
         update={
-            "database_path": root / "candidate.duckdb",
+            "database_path": candidate_db,
             "dbt_run_target_path": root / "candidate-dbt-target",
         }
     )
@@ -244,22 +249,37 @@ def evaluate_volume_drop_vertical_slice(
             target_request=target_request,
             recovery=recovery,
         )
-    post_recovery_lifecycle = data_operations.run_incident_lifecycle(
-        target_request, baseline
-    )
+    try:
+        post_recovery_lifecycle = data_operations.run_incident_lifecycle(
+            target_request, baseline
+        )
+    except (ArtifactProjectionLockError, DataOperationError, ReliabilityError) as exc:
+        return _failure_result(
+            clean_lifecycle=clean_lifecycle,
+            volume_drop_lifecycle=volume_drop_lifecycle,
+            fixture_identity=fixture_identity,
+            expected_identity=expected_identity,
+            candidate_projection_id=candidate_projection_id,
+            case_name="post_recovery_lifecycle_failure",
+            exc=exc,
+            failure_stage="after_partition_mutation",
+            reconciliation_action="resume_verification",
+            target_request=target_request,
+            recovery=recovery,
+            replay=replay,
+        )
+    target_dbt_failure: str | None = None
+    target_dbt_failure_context: dict[str, object] | None = None
     try:
         target_projection_id = validate_target(target_request)
-        target_dbt_failure = None
-        target_dbt_failure_context = None
-        post_recovery_case = _case_result("post_recovery", post_recovery_lifecycle)
-    except DataOperationError as exc:
+    except (DataOperationError, ValueError) as exc:
         target_projection_id = None
         target_dbt_failure = str(exc)
         error_context = getattr(exc, "context", None)
         target_dbt_failure_context = (
             dict(error_context) if isinstance(error_context, dict) else None
         )
-        failure_evidence = [target_dbt_failure]
+        failure_evidence = [f"failure:{type(exc).__name__}", target_dbt_failure]
         if target_dbt_failure_context and (
             run_target_path := target_dbt_failure_context.get("run_target_path")
         ):
@@ -276,6 +296,8 @@ def evaluate_volume_drop_vertical_slice(
             evidence_refs=failure_evidence,
             artifact_projection_ids=artifact_ids,
         )
+    else:
+        post_recovery_case = _case_result("post_recovery", post_recovery_lifecycle)
 
     return VolumeDropVerticalSliceResult(
         fixture_identity=fixture_identity,
@@ -305,6 +327,7 @@ def _failure_result(
     target_request: DataOperationRequest,
     reconciliation_action: str | None = None,
     recovery: BackfillValidationResult | None = None,
+    replay: BackfillValidationResult | None = None,
 ) -> VolumeDropVerticalSliceResult:
     """예상된 safety failure를 실행형 evaluation case로 변환한다."""
 
@@ -335,9 +358,22 @@ def _failure_result(
         volume_drop_case=_case_result("volume_drop", volume_drop_lifecycle),
         post_recovery_case=recovery_case,
         recovery=recovery,
-        replay=None,
+        replay=replay,
         candidate_dbt_projection_id=candidate_projection_id,
     )
+
+
+def _check_database_paths(target: Path, *working_paths: Path) -> None:
+    resolved_target = target.resolve()
+    for path in working_paths:
+        # 아직 없는 파일은 경로로, 기존 하드 링크는 파일 식별자로 비교한다.
+        working = path.resolve()
+        if resolved_target == working or (
+            resolved_target.exists()
+            and working.exists()
+            and resolved_target.samefile(working)
+        ):
+            raise ValueError(f"대상 DB와 작업 DB 경로는 서로 달라야 합니다: {path}")
 
 
 def _profile_request(request: DataOperationRequest) -> ProfileSnapshotRequest:

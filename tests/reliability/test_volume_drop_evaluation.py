@@ -14,6 +14,7 @@ import pytest
 
 import hmda_reliability.incident_evaluation.volume_drop as volume_drop
 import hmda_reliability.reliability.remediation.recovery.executor as recovery_executor
+from hmda_reliability import data_operations
 from hmda_reliability.data_operations import (
     DataOperationRequest,
     DbtBuildResult,
@@ -21,7 +22,10 @@ from hmda_reliability.data_operations import (
     run_dbt_build,
 )
 from hmda_reliability.data_operations.errors import DataOperationError
-from hmda_reliability.data_platform.artifacts import artifact_projection_id
+from hmda_reliability.data_platform.artifacts import (
+    ArtifactProjectionLockError,
+    artifact_projection_id,
+)
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
 from hmda_reliability.hmda_data import partition_content_identity
 from hmda_reliability.hmda_data.errors import HMDAStalePartitionError
@@ -30,6 +34,7 @@ from hmda_reliability.reliability import (
     Approval,
     ApprovalStatus,
     ProfileSnapshot,
+    RecoveryProposal,
     build_recovery_evaluation_case,
     evaluate_volume_drop_vertical_slice,
 )
@@ -198,6 +203,46 @@ def test_volume_drop_propagates_runtime_error_after_promotion(
         )
         != prior_projection_id
     )
+
+
+@pytest.mark.component
+@pytest.mark.parametrize("name", ["clean.duckdb", "candidate.duckdb"])
+@pytest.mark.parametrize("alias", ["direct", "symlink", "hardlink"])
+def test_volume_drop_rejects_working_database_alias_before_writes(
+    tmp_path: Path, name: str, alias: str
+) -> None:
+    source, request = _volume_drop_fixture(tmp_path / "fixture")
+    workspace = tmp_path / "run"
+    working_db = workspace / name
+    if alias == "direct":
+        request = request.model_copy(update={"database_path": working_db})
+    elif alias == "symlink":
+        request.database_path.symlink_to(working_db)
+    else:
+        workspace.mkdir()
+        with duckdb.connect(request.database_path) as connection:
+            connection.execute("CREATE TABLE sentinel AS SELECT 42 AS value")
+        working_db.hardlink_to(request.database_path)
+        original = working_db.read_bytes()
+
+    with pytest.raises(ValueError, match="서로 달라야"):
+        evaluate_volume_drop_vertical_slice(
+            request=request,
+            source_paths=(source,),
+            workspace=workspace,
+            approve=lambda _: pytest.fail("충돌 후 승인 요청"),
+            validate_candidate=lambda _: pytest.fail("충돌 후 후보 검증"),
+            validate_target=lambda _: pytest.fail("충돌 후 대상 검증"),
+        )
+
+    if alias == "hardlink":
+        assert list(workspace.iterdir()) == [working_db]
+        assert working_db.samefile(request.database_path)
+        assert working_db.read_bytes() == original
+    else:
+        assert not workspace.exists()
+        assert not request.database_path.exists()
+        assert request.database_path.is_symlink() == (alias == "symlink")
 
 
 @pytest.mark.integration
@@ -526,6 +571,97 @@ def test_volume_drop_vertical_slice_preserves_source_file_scope(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    "error", [DataOperationError, ProfileSnapshotError, ArtifactProjectionLockError]
+)
+def test_volume_drop_preserves_recovery_on_lifecycle_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[Exception]
+) -> None:
+    source, request = _volume_drop_fixture(tmp_path / "fixture")
+
+    def fail_lifecycle(
+        _request: DataOperationRequest, _baseline: ProfileSnapshot
+    ) -> None:
+        raise error("post-recovery lifecycle failed")
+
+    def approve(proposal: RecoveryProposal) -> Approval:
+        monkeypatch.setattr(data_operations, "run_incident_lifecycle", fail_lifecycle)
+        return _approved(proposal)
+
+    result = evaluate_volume_drop_vertical_slice(
+        request=request,
+        source_paths=(source,),
+        workspace=tmp_path / "run",
+        approve=approve,
+        validate_candidate=lambda _: "sha256:candidate",
+        validate_target=lambda _: pytest.fail("생애주기 실패 뒤 대상 검증"),
+    )
+
+    _assert_committed_recovery(request, result)
+    case = result.post_recovery_case
+    assert case.case_name == "post_recovery_lifecycle_failure"
+    assert f"failure:{error.__name__}" in case.evidence_refs
+    assert "post-recovery lifecycle failed" in case.evidence_refs
+    assert case.artifact_projection_ids == [
+        artifact_projection_id(request.dbt_manifest_path, request.dbt_run_results_path)
+    ]
+    assert result.target_dbt_failure is None
+    assert result.target_dbt_failure_context is None
+
+
+@pytest.mark.integration
+def test_volume_drop_preserves_target_and_observation_failures(tmp_path: Path) -> None:
+    source, request = _volume_drop_fixture(tmp_path / "fixture")
+
+    def fail_validation(target: DataOperationRequest) -> str:
+        target.dbt_manifest_path.unlink()
+        raise ValueError("invalid target result")
+
+    result = evaluate_volume_drop_vertical_slice(
+        request=request,
+        source_paths=(source,),
+        workspace=tmp_path / "run",
+        approve=_approved,
+        validate_candidate=lambda _: "sha256:candidate",
+        validate_target=fail_validation,
+    )
+
+    _assert_committed_recovery(request, result)
+    case = result.post_recovery_case
+    assert case.case_name == "recovery_dbt_failure"
+    assert case.expected_incident_types == case.detected_incident_types == []
+    assert result.target_dbt_failure == "invalid target result"
+    assert result.target_dbt_failure_context is None
+    assert "failure:ValueError" in case.evidence_refs
+    assert "invalid target result" in case.evidence_refs
+    assert case.artifact_projection_ids == []
+    assert "failure:ArtifactProjectionReadError" in case.evidence_refs
+    assert f"artifact:{request.dbt_manifest_path}" in case.evidence_refs
+
+
+def _assert_committed_recovery(
+    request: DataOperationRequest, result: volume_drop.VolumeDropVerticalSliceResult
+) -> None:
+    assert result.recovery is not None
+    assert result.recovery.mutation_state == "partition_changed"
+    assert result.replay is not None
+    assert result.replay.mutation_state == "already_recovered"
+    assert result.recovery.actual_identity == result.fixture_identity
+    assert result.replay.actual_identity == result.fixture_identity
+    with duckdb.connect(request.database_path, read_only=True) as reader:
+        assert partition_content_identity(reader, source_year=request.source_year) == (
+            result.fixture_identity
+        )
+    assert result.candidate_dbt_projection_id == "sha256:candidate"
+    assert result.target_dbt_projection_id is None
+    case = result.post_recovery_case
+    assert not case.action_passed
+    assert case.failure_stage == "after_partition_mutation"
+    assert case.target_mutated is True
+    assert case.reconciliation_action == "resume_verification"
+
+
+@pytest.mark.integration
 def test_volume_drop_vertical_slice_records_target_dbt_failure(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -598,17 +734,15 @@ def test_volume_drop_vertical_slice_records_target_dbt_failure(
         validate_target=fail_target_validation,
     )
 
-    assert result.recovery is not None
-    assert result.recovery.mutation_state == "partition_changed"
-    assert result.target_dbt_projection_id is None
+    _assert_committed_recovery(request, result)
+    assert result.post_recovery_case.case_name == "recovery_dbt_failure"
+    assert "failure:DataOperationError" in result.post_recovery_case.evidence_refs
+    assert "dbt failed" in result.post_recovery_case.evidence_refs
     assert result.target_dbt_failure == "dbt failed"
     assert result.target_dbt_failure_context == {
         "run_target_path": str(tmp_path / "failed-run"),
         "return_code": 1,
     }
-    assert result.post_recovery_case.failure_stage == "after_partition_mutation"
-    assert result.post_recovery_case.target_mutated
-    assert result.post_recovery_case.reconciliation_action == "resume_verification"
     assert result.post_recovery_case.artifact_projection_ids == [
         artifact_projection_id(
             request.dbt_manifest_path,
