@@ -6,7 +6,7 @@ import json
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from langfuse import get_client
 from langfuse.model import ChatPromptClient
@@ -16,6 +16,7 @@ from hmda_reliability.reliability_ai.context import ReviewContextTooLargeError
 from hmda_reliability.reliability_ai.contracts import AgenticReviewInput
 from hmda_reliability.reliability_ai.investigation.contracts import (
     InvestigationResult,
+    ToolCallRecord,
 )
 from hmda_reliability.reliability_ai.investigation.observations import Observations
 from hmda_reliability.reliability_ai.investigation.records import InvestigationRun
@@ -108,14 +109,18 @@ def investigate_incident(
         review_input.project_revision,
         run.canonical_input,
     )
-    return _investigate(run, prompt, adapter, registry, tools)
+    return run_investigation(run, prompt, adapter, registry, tools)
 
 
-def _investigate(
+class ToolExecutor(Protocol):
+    def execute(self, tool_call: ToolCall) -> tuple[ToolCallRecord, str]: ...
+
+
+def run_investigation(
     run: InvestigationRun,
     prompt: ChatPromptClient,
     adapter: OpenAICompatibleAdapter,
-    registry: ToolRegistry,
+    registry: ToolExecutor,
     tools: tuple[ToolDefinition, ...],
 ) -> InvestigationResult:
     initial = canonical_json_bytes(run.canonical_input).decode("utf-8")
@@ -123,7 +128,7 @@ def _investigate(
     executed: set[str] = set()
     observations = run.observations
     for turn in range(run.max_turns):
-        if run.clock() >= run.deadline:
+        if run.expired("before_prompt"):
             return run.finish("budget_exhausted", "workflow_budget_exhausted")
         try:
             messages = tuple(
@@ -140,7 +145,7 @@ def _investigate(
             return run.finish("error", "prompt_too_large")
 
         available = tools if len(run.tool_records) < run.limits.max_tool_calls else ()
-        turn_start = run.clock()
+        turn_start = run.now("turn_start")
         if turn_start >= run.deadline:
             return run.finish("budget_exhausted", "workflow_budget_exhausted")
         observations.start_generation(
@@ -150,7 +155,7 @@ def _investigate(
             run.compiled_messages[-1],
             run.message_digests[-1],
         )
-        remaining = run.deadline - run.clock()
+        remaining = run.deadline - run.now("remaining")
         if remaining <= 0:
             return run.finish("budget_exhausted", "workflow_budget_exhausted")
         try:
@@ -167,14 +172,14 @@ def _investigate(
                 observations.provider_failure(error)
             return run.finish("error", code)
 
-        latency = max(0.0, (run.clock() - turn_start) * 1000)
+        latency = max(0.0, (run.now("returned") - turn_start) * 1000)
         failure = _response_failure(response)
         try:
             run.retain_response(turn, response, latency, failure)
         except InvocationEvidenceStoreError:
             return run.finish("error", "response_persistence_failed")
         observations.retained_response(turn, response, failure)
-        if run.clock() >= run.deadline:
+        if run.expired("after_store"):
             return run.finish("budget_exhausted", "workflow_budget_exhausted")
         if failure is not None:
             return run.finish("error", failure)
@@ -195,7 +200,7 @@ def _investigate(
         for call in response.tool_calls:
             if len(run.tool_records) >= run.limits.max_tool_calls:
                 return run.finish("budget_exhausted", "tool_call_budget_exhausted")
-            if run.clock() >= run.deadline:
+            if run.expired("before_identity"):
                 return run.finish("budget_exhausted", "workflow_budget_exhausted")
             if call.function.name not in run.tool_names:
                 return run.finish("error", "tool_not_allowed")
@@ -206,10 +211,10 @@ def _investigate(
             if fingerprint in executed:
                 return run.finish("tool_cycle_detected", "duplicate_tool_call_cycle")
             executed.add(fingerprint)
-            if run.clock() >= run.deadline:
+            if run.expired("before_tool"):
                 return run.finish("budget_exhausted", "workflow_budget_exhausted")
             observations.start_tool(turn, call, arguments)
-            if run.clock() >= run.deadline:
+            if run.expired("dispatch"):
                 return run.finish("budget_exhausted", "workflow_budget_exhausted")
             record, output = registry.execute(call)
             observations.tool_result(record)

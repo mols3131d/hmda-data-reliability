@@ -211,13 +211,14 @@ class ToolRegistry:
                             dbt_run_results_path=run_results_path,
                         )
                     )
+                    observed_at = datetime.now(UTC)
                 return {
                     "asset_name": snapshot.incident.asset_name,
                     "partition": snapshot.incident.partition,
                     **project_current_impact(
                         result.lineage_evidence,
                         projection_id=projection_id,
-                        observed_at=datetime.now(UTC),
+                        observed_at=observed_at,
                     ),
                 }
 
