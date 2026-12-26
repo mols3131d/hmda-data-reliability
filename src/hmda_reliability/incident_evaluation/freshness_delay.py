@@ -21,6 +21,9 @@ from hmda_reliability.hmda_data import (
     partition_content_identity,
     partition_max_ingested_at,
 )
+from hmda_reliability.incident_evaluation._recovery_failure import (
+    backfill_failure_stage,
+)
 from hmda_reliability.incident_evaluation.case_result import EvaluationCaseResult
 from hmda_reliability.incident_evaluation.recovery_case import (
     build_recovery_evaluation_case,
@@ -332,7 +335,7 @@ def evaluate_freshness_delay_vertical_slice(
             target_request.database_path, recovery_request
         )
     except (ApprovalGateError, BackfillValidationError) as exc:
-        failure_stage = _failure_stage(exc)
+        failure_stage = backfill_failure_stage(exc)
         return _failure_result(
             clean_lifecycle=clean_lifecycle,
             delayed_lifecycle=delayed_lifecycle,
@@ -825,15 +828,6 @@ def _scoped_source_paths(
             f"source_file scope에 해당하는 source가 없습니다: {source_file}"
         )
     return scoped
-
-
-def _failure_stage(exc: Exception) -> str:
-    if getattr(exc, "mutation_state", None) in {
-        "partition_changed",
-        "diverged_after_profile_failure",
-    }:
-        return "after_partition_mutation"
-    return "before_target_mutation"
 
 
 def _recovery_failure_case_name(exc: Exception) -> str:

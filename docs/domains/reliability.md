@@ -78,9 +78,33 @@ flowchart TB
     replay -->|re-check same approval| recheck
 ```
 
-Partition content recovery, freshness-bound recovery와 schema/table restoration은 대상 state가 다르지만 같은 원칙을 공유한다. **승인된 before/after state와 실제 target이 일치할 때만 mutation하고, 이미 expected state라면 mutation을 반복하지 않으며, 어느 쪽도 아니면 새 validation과 approval을 요구한다.**
+[읽기 전용 사고 분석](../../src/hmda_reliability/data_operations/incident_lifecycle.py)은 탐지·영향 분석·조치 초안에서 끝난다. 초안이나 AI 제안에는 쓰기 권한이 없다. 실행부는 외부 승인이 사고, 제안, 대상, 후보, 검증 근거와 필수 작업에 결합됐는지 확인하고 임시 Parquet의 내용을 대조한다. 재호출할 때도 이 검사를 반복한다.
 
-Partition content와 freshness recovery는 `RecoveryProposal`과 `Approval`을 사용한다. Schema/table restoration은 별도 `SchemaRecoveryProposal`과 `SchemaRecoveryApproval`을 사용한다. 두 contract 계열은 exact target/candidate/state/action binding 원칙을 공유하지만 서로를 대체하지 않는다.
+### Commit Boundaries
+
+- [백필](../../src/hmda_reliability/reliability/remediation/recovery/executor.py)의 `execute_approved_backfill`은 `Approval`과 `RecoveryProposal`을 확인한다. 파일 경로를 받으면 대상 잠금 안에서 연결을 열고 후보를 준비한다. [적재기](../../src/hmda_reliability/hmda_data/ingestion/partition.py)가 트랜잭션 안에서 승인된 원본을 다시 확인하고 연도 또는 파일을 교체한다. **커밋 뒤** 연도 전체의 프로파일과 대상 내용 식별자를 검증한다. 지연 복구는 내용이 같아도 적재 시각을 대조하며 내용 검증과 시간 검증 결과를 따로 남긴다.
+- [스키마 복원](../../src/hmda_reliability/reliability/remediation/recovery/schema_executor.py)의 `execute_approved_schema_recovery`는 `SchemaRecoveryApproval`과 `SchemaRecoveryProposal`을 확인한다. 후보 DB의 잠금을 풀고 대상 잠금을 얻은 뒤 스키마와 모든 파티션을 대조한다. 테이블 전체를 교체하고 **커밋 전** 전체 상태와 관측 연도의 프로파일을 검증한다. 검증 실패로 롤백하면 원본이 남고 같은 승인으로 다시 시도할 수 있다.
+
+두 방식 모두 파일 연결을 닫은 뒤 대상 잠금을 푼다. 백필에 이미 열린 연결을 넘기면 호출자가 연결 수명 전체에 걸쳐 잠금을 유지한다.
+
+### Failure and Retry
+
+실패하면 이번 호출이 수행한 작업과 현재 저장된 상태를 구별한다. 적재 또는 커밋 결과가 불분명하면 대상 잠금 안에서 별도 연결로 저장된 상태를 읽는다. 프로파일·정리·잠금 해제 실패는 앞서 완료한 작업을 취소하지 않는다. 종료 중 오류에 포함된 상태는 잠금 안에서 마지막으로 확인한 값이다.
+
+| 다시 확인한 대상 | 다음 호출의 판단                                                                                                        |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 복구 완료        | `already_recovered` 또는 `already_restored`로 교체를 생략하고 검증만 재개한다. 지연 복구는 허용 시간이 지나면 중단한다. |
+| 승인된 원본      | 후보와 승인이 여전히 유효한 경우에만 교체한다. 완료 상태와 원본이 같으면 완료 판정을 우선한다.                          |
+| 어느 쪽과도 다름 | 쓰기를 차단하고 새 검증과 승인을 요구한다.                                                                              |
+| 확인 불가        | 성공이나 롤백을 추정하지 않는다. 상태를 확인하기 전에는 쓰지 않는다.                                                    |
+
+커밋 응답을 잃고 대상도 확인할 수 없거나 제3의 상태이면 `mutation_state="not_reported"`와 `request_new_validation_and_approval`을 반환한다. 커밋 완료가 확정된 뒤 프로파일 검증과 상태 조회가 실패하면 완료 근거와 `resume_verification`을 유지한다. 임시 파일 정리까지 실패하면 오류의 `context.cleanup_error`에서 정리 원인을 확인할 수 있다.
+
+[합성 평가](../../src/hmda_reliability/incident_evaluation/)는 미확정 결과를 `target_mutated=None`으로 남긴다. 보고서에는 변경 여부가 `-`로 표시되고 백필은 `mutation_outcome_unknown`, 스키마 복원은 `in_target_transaction` 단계와 함께 재조회 근거를 남긴다. [위임 실행](../../src/hmda_reliability/reliability_ai/execution/service.py)은 영수증에 `not_reported`와 후속 조치를 보존한다.
+
+백필 프로파일 검증 오류의 `context.execution_mutation_state`는 이번 호출의 교체 여부를, `context.target_state`는 실패 뒤 읽은 상태를 나타낸다. 프로파일 실패 뒤 기대 상태와 다르면 기존 `diverged_after_profile_failure`와 새 승인 안내를 유지한다. 원본으로 돌아간 경우와 제3의 상태는 `target_state`로 구분한다.
+
+[승인](../../tests/reliability/test_backfill_approval.py), [경합](../../tests/reliability/test_backfill_locking.py), [시간 조건](../../tests/reliability/test_backfill_freshness.py), [정리 실패](../../tests/reliability/test_backfill_cleanup.py), [재실행](../../tests/reliability/test_backfill_replay.py), [실패 후 상태](../../tests/reliability/test_recovery_outcomes.py)와 [스키마 복원](../../tests/reliability/test_schema_recovery_executor.py)을 각각 검증한다. [시스템 사례](../../tests/data_operations/test_system_recovery_e2e.py)는 읽기 전용 판단부터 실제 dbt 재검증까지 연결한다.
 
 ## Synthetic Evaluation
 
