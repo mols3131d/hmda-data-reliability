@@ -31,14 +31,16 @@ def _request(
     source_year: int = 2025,
     partition_column: str = "activity_year",
 ) -> ApprovedBackfillRequest:
+    proposal = proposal or approval.recovery_proposal or _proposal()
     return ApprovedBackfillRequest(
         approval=approval,
-        proposal=proposal or approval.recovery_proposal or _proposal(),
+        proposal=proposal,
+        table_name=proposal.table_name,
         source_paths=source_paths,
         source_year=source_year,
         profile_request=ProfileSnapshotRequest(
-            asset_name=HMDA_LOANS_TABLE,
-            table_name=HMDA_LOANS_TABLE,
+            asset_name=proposal.table_name,
+            table_name=proposal.table_name,
             partition_column=partition_column,
             partition=source_year,
             profile_columns=("loan_amount", "income"),
@@ -103,12 +105,18 @@ def _proposal() -> RecoveryProposal:
     )
 
 
-def _proposal_for_source(source_path: Path) -> RecoveryProposal:
+def _proposal_for_source(
+    source_path: Path, *, table_name: str = HMDA_LOANS_TABLE
+) -> RecoveryProposal:
     with DuckDBConnectionManager() as connection:
-        load_hmda_loans_partition(connection, [source_path], 2025)
-        expected = partition_content_identity(connection, source_year=2025)
+        load_hmda_loans_partition(
+            connection, [source_path], 2025, table_name=table_name
+        )
+        expected = partition_content_identity(
+            connection, source_year=2025, table_name=table_name
+        )
     before = PartitionContentIdentity(
-        table_name=HMDA_LOANS_TABLE,
+        table_name=table_name,
         source_year=2025,
         row_count=0,
         digest="sha256-v1:"
@@ -118,7 +126,7 @@ def _proposal_for_source(source_path: Path) -> RecoveryProposal:
         proposal_id="recovery_volume_drop_2025",
         incident_id="inc_volume_drop_2025",
         incident_type="volume_drop",
-        table_name=HMDA_LOANS_TABLE,
+        table_name=table_name,
         source_year=2025,
         candidate_identity=expected,
         approved_before_identity=before,

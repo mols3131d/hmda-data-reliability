@@ -60,6 +60,7 @@ flowchart TB
     operations -->|quality gate + read-only lifecycle| reliability["Reliability<br/>quality policy + incident + recovery"]
     evaluation["Incident Evaluation"] -->|read-only analysis| operations
     evaluation -->|approved recovery| reliability
+    reliability -->|approved partition backfill| hmda
     hmda -.->|Bronze state| reliability
     platform -.->|dbt artifacts + lineage| reliability
     reliability -.->|Incident + Evidence + RemediationDraft| review["Reliability AI<br/>investigation + delegated reporting"]

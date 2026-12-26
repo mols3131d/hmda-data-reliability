@@ -6,7 +6,7 @@ import duckdb
 
 from hmda_reliability.data_platform.sql import qualify_table_name
 from hmda_reliability.reliability.assessment.profiling import ProfileSnapshotRequest
-from hmda_reliability.reliability.errors import ApprovalGateError
+from hmda_reliability.reliability.errors import ApprovalGateError, ApprovalGateReason
 
 
 def ensure_recovery_profile_population(
@@ -40,5 +40,6 @@ def ensure_recovery_profile_population(
         raise
     if mismatch is not None and mismatch[0]:
         raise ApprovalGateError(
-            "recovery profile population이 승인된 source_year observation과 다릅니다."
+            "recovery profile population이 승인된 source_year observation과 다릅니다.",
+            reason=ApprovalGateReason.PROFILE_POPULATION_MISMATCH,
         )

@@ -329,7 +329,7 @@ def test_recovery_classifies_compare_and_replace_race_as_stale_approval(
 
     with (
         DuckDBConnectionManager() as connection,
-        pytest.raises(ApprovalGateError, match="새 validation과 approval"),
+        pytest.raises(ApprovalGateError, match="새 validation과 approval") as error,
     ):
         execute_approved_backfill(
             connection,
@@ -340,6 +340,8 @@ def test_recovery_classifies_compare_and_replace_race_as_stale_approval(
             ),
         )
 
+    assert error.value.reason == "stale_target"
+    assert isinstance(error.value.__cause__, HMDAStalePartitionError)
     candidate_staging_calls = [
         entry
         for entry in load_journal
