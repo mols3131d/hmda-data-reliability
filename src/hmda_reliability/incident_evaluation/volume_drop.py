@@ -11,12 +11,6 @@ from pydantic import BaseModel, ConfigDict
 
 from hmda_reliability import data_operations
 from hmda_reliability.data_operations import DataOperationError
-from hmda_reliability.data_platform.artifacts import (
-    ArtifactProjectionLockError,
-    ArtifactProjectionReadError,
-    artifact_projection_id,
-    artifact_projection_lock,
-)
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
 from hmda_reliability.data_platform.sql import quote_string_literal
 from hmda_reliability.hmda_data import (
@@ -24,6 +18,10 @@ from hmda_reliability.hmda_data import (
     load_hmda_loans_partition,
     partition_content_identity,
     row_count_drop,
+)
+from hmda_reliability.incident_evaluation._recovery_failure import (
+    classify_recovery_failure,
+    observe_current_projection,
 )
 from hmda_reliability.incident_evaluation.case_result import EvaluationCaseResult
 from hmda_reliability.incident_evaluation.recovery_case import (
@@ -214,22 +212,17 @@ def evaluate_volume_drop_vertical_slice(
             target_request.database_path, recovery_request
         )
     except (ApprovalGateError, BackfillValidationError) as exc:
-        failure_stage = _failure_stage(exc)
-        case_name = _recovery_failure_case_name(exc)
+        failure = classify_recovery_failure(exc)
         return _failure_result(
             clean_lifecycle=clean_lifecycle,
             volume_drop_lifecycle=volume_drop_lifecycle,
             fixture_identity=fixture_identity,
             expected_identity=expected_identity,
             candidate_projection_id=candidate_projection_id,
-            case_name=case_name,
+            case_name=failure.case_name,
             exc=exc,
-            failure_stage=failure_stage,
-            reconciliation_action=_reconciliation_action(
-                case_name=case_name,
-                exc=exc,
-                failure_stage=failure_stage,
-            ),
+            failure_stage=failure.failure_stage,
+            reconciliation_action=failure.reconciliation_action,
             target_request=target_request,
         )
     try:
@@ -237,21 +230,17 @@ def evaluate_volume_drop_vertical_slice(
             target_request.database_path, recovery_request
         )
     except (ApprovalGateError, BackfillValidationError) as exc:
-        replay_failure_case = _recovery_failure_case_name(exc)
+        failure = classify_recovery_failure(exc, replay=True)
         return _failure_result(
             clean_lifecycle=clean_lifecycle,
             volume_drop_lifecycle=volume_drop_lifecycle,
             fixture_identity=fixture_identity,
             expected_identity=expected_identity,
             candidate_projection_id=candidate_projection_id,
-            case_name="replay_failure",
+            case_name=failure.case_name,
             exc=exc,
-            failure_stage="after_partition_mutation",
-            reconciliation_action=_reconciliation_action(
-                case_name=replay_failure_case,
-                exc=exc,
-                failure_stage="after_partition_mutation",
-            ),
+            failure_stage=failure.failure_stage,
+            reconciliation_action=failure.reconciliation_action,
             target_request=target_request,
             recovery=recovery,
         )
@@ -275,7 +264,7 @@ def evaluate_volume_drop_vertical_slice(
             run_target_path := target_dbt_failure_context.get("run_target_path")
         ):
             failure_evidence.append(f"failed-run:{run_target_path}")
-        artifact_ids, observation_evidence = _observe_current_projection(target_request)
+        artifact_ids, observation_evidence = observe_current_projection(target_request)
         failure_evidence.extend(observation_evidence)
         post_recovery_case = build_recovery_evaluation_case(
             case_name="recovery_dbt_failure",
@@ -324,7 +313,7 @@ def _failure_result(
     evidence_refs = [f"failure:{type(exc).__name__}", str(exc)]
     if run_target_path := context.get("run_target_path"):
         evidence_refs.append(f"failed-run:{run_target_path}")
-    artifact_ids, observation_evidence = _observe_current_projection(target_request)
+    artifact_ids, observation_evidence = observe_current_projection(target_request)
     evidence_refs.extend(observation_evidence)
     recovery_case = build_recovery_evaluation_case(
         case_name=case_name,
@@ -346,62 +335,6 @@ def _failure_result(
         replay=None,
         candidate_dbt_projection_id=candidate_projection_id,
     )
-
-
-def _failure_stage(exc: Exception) -> str:
-    mutation_state = getattr(exc, "mutation_state", None)
-    if mutation_state in {"partition_changed", "diverged_after_profile_failure"}:
-        return "after_partition_mutation"
-    return "before_target_mutation"
-
-
-def _recovery_failure_case_name(exc: Exception) -> str:
-    message = str(exc)
-    if "candidate content" in message:
-        return "invalid_candidate"
-    if "diverged state" in message:
-        return "diverged_target"
-    if "새 validation과 approval" in message:
-        return "stale_target"
-    if "필요한 action" in message or "승인되지 않은" in message:
-        return "incomplete_approval"
-    return "recovery_failure"
-
-
-def _reconciliation_action(
-    *,
-    case_name: str,
-    exc: Exception,
-    failure_stage: str,
-) -> str | None:
-    if case_name in {"stale_target", "diverged_target"}:
-        return "request_new_validation_and_approval"
-    exception_action = getattr(exc, "reconciliation_action", None)
-    if exception_action == "request_new_validation_and_approval":
-        return exception_action
-    if failure_stage == "after_partition_mutation":
-        return "resume_verification"
-    return exception_action
-
-
-def _observe_current_projection(
-    request: DataOperationRequest,
-) -> tuple[list[str], list[str]]:
-    try:
-        with artifact_projection_lock(
-            request.dbt_manifest_path.parent,
-            exclusive=False,
-        ):
-            projection_id = artifact_projection_id(
-                request.dbt_manifest_path,
-                request.dbt_run_results_path,
-            )
-    except (ArtifactProjectionLockError, ArtifactProjectionReadError) as exc:
-        evidence = [f"failure:{type(exc).__name__}", str(exc)]
-        if isinstance(exc, ArtifactProjectionReadError):
-            evidence.append(f"artifact:{exc.artifact_path}")
-        return [], evidence
-    return [projection_id], []
 
 
 def _profile_request(request: DataOperationRequest) -> ProfileSnapshotRequest:
