@@ -1593,6 +1593,36 @@ def test_null_spike_target_dbt_failure_records_mutation_and_projection(
 
 
 @pytest.mark.integration
+def test_null_spike_target_failure_reports_unreadable_current_artifact(
+    tmp_path: Path,
+) -> None:
+    source_path, request = _null_spike_fixture(tmp_path)
+
+    def fail_target(target: DataOperationRequest) -> str:
+        target.dbt_run_results_path.unlink()
+        raise DataOperationError("target dbt failed")
+
+    result = evaluate_null_spike_vertical_slice(
+        request=request,
+        source_paths=(source_path,),
+        workspace=tmp_path / "run",
+        target_column="income",
+        null_fraction=0.2,
+        approve=_approved,
+        validate_candidate=lambda _request: "sha256:candidate",
+        validate_target=fail_target,
+    )
+
+    case = result.post_recovery_case
+    assert result.target_dbt_failure == "target dbt failed"
+    assert case.artifact_projection_ids == []
+    assert "failure:ArtifactProjectionReadError" in case.evidence_refs
+    assert f"artifact:{request.dbt_run_results_path}" in case.evidence_refs
+    assert case.target_mutated is True
+    assert case.reconciliation_action == "resume_verification"
+
+
+@pytest.mark.integration
 def test_null_spike_target_value_error_returns_structured_failure(
     tmp_path: Path,
 ) -> None:
