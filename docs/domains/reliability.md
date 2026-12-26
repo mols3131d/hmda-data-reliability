@@ -127,7 +127,9 @@ flowchart TB
     verify --> result["Return case evidence"]
 ```
 
-후보 검증 실패나 승인 거절 시 복구 전 결함이 남는다. 복구 뒤 대상 검증이 실패하면 이미 바뀐 상태와 실패 단계를 함께 반환한다. 승인된 복구의 재실행은 이미 복구된 상태를 확인한다. 평가 함수 자체를 같은 경로에서 다시 호출하면 결측 급증·지연·스키마 변경은 기존 파일을 보존하고 `ValueError`를 낸다. 행 수 감소는 같은 경로에서 평가를 다시 수행할 수 있다. 보고서 저장은 호출자가 별도로 요청한다.
+후보 검증 실패나 승인 거절 시 복구 전 결함이 남는다. 승인된 복구의 재실행은 이미 복구된 상태를 확인한다. [지연 평가](../../tests/reliability/test_freshness_delay_evaluation.py)에서 재실행 전에 후보가 만료되면 첫 변경을 기록하고 새 검증과 승인을 요청한다. 보고서 저장은 호출자가 별도로 요청한다.
+
+평가 함수 자체를 같은 경로에서 다시 호출하면 결측 급증·지연·스키마 변경은 기존 파일을 보존하고 `ValueError`를 낸다. [행 수 감소 평가](../../tests/reliability/test_volume_drop_evaluation.py)는 같은 경로를 재사용할 수 있지만 대상이 작업 공간의 `clean.duckdb` 또는 `candidate.duckdb`와 같은 파일이면 쓰기 전에 거부한다. 복구와 재실행 이후 생애주기나 대상 검증이 실패하면 두 실행 결과와 현재 산출물 또는 관측 실패 근거를 확인하고 `resume_verification`에 따라 검증을 재개한다.
 
 기존 `reliability` 루트, `reliability.evaluation` 패키지와 각 하위 모듈은 같은 평가 함수와 결과 타입을 제공한다. 구현은 [incident_evaluation](../../src/hmda_reliability/incident_evaluation/)에 있다. [공개 경로 검사](../../tests/reliability/test_evaluation_imports.py), [결측 급증 회귀 검사](../../tests/reliability/test_null_spike_evaluation.py)와 [시스템 복구 검사](../../tests/data_operations/test_system_recovery_e2e.py)에서 각각 import 순서, 실패 근거와 실제 데이터 상태를 확인한다.
 

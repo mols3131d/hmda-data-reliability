@@ -24,6 +24,10 @@ gate, and replay without another overwrite.
 | Failure after freshness acceptance  | Preserve recovery/replay observations and resume verification                                                                                                | `test_freshness_evaluation_preserves_evidence_on_target_validation_failure`, `test_freshness_evaluation_preserves_evidence_on_post_lifecycle_failure` |
 | Unavailable candidate measurement   | Reject before candidate validation or approval                                                                                                               | `test_freshness_evaluation_rejects_unavailable_candidate_before_approval`                                                                             |
 
+## Approval Error Wording
+
+`test_freshness_evaluation_reports_temporal_target_drift`와 `test_freshness_evaluation_classifies_expired_replay_for_new_approval`은 실제 거부 사유를 유지한 채 예외 문구만 바꿔 실행한다. 승인 전후 어느 시각에도 해당하지 않는 대상은 `diverged_target`이다. 재실행에서 후보가 먼저 만료되면 `replay_failure`에 첫 복구의 변경 사실을 남긴다. 두 경우 모두 새 검증과 승인이 필요하다.
+
 ## Exclusions
 
 - Source publication freshness, downloading, scheduling, alerting, and production

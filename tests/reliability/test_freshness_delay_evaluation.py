@@ -16,6 +16,7 @@ from hmda_reliability.data_platform.artifacts import ArtifactProjectionLockError
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
 from hmda_reliability.reliability import (
     Approval,
+    ApprovalGateError,
     ApprovalStatus,
     ApprovedBackfillRequest,
     BackfillValidationResult,
@@ -23,6 +24,7 @@ from hmda_reliability.reliability import (
     ProfileSnapshot,
     RecoveryProposal,
     evaluate_freshness_delay_vertical_slice,
+    execute_approved_backfill,
 )
 from tests.reliability.evaluation_support import (
     approve_with_lost_commit_response,
@@ -242,7 +244,14 @@ def test_freshness_evaluation_rejects_validation_mutation_before_approval(
     )
 
 
-def test_freshness_evaluation_reports_temporal_target_drift(tmp_path: Path) -> None:
+@pytest.mark.parametrize("wording", [None, "candidate content"])
+def test_freshness_evaluation_reports_temporal_target_drift(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    wording: str | None,
+) -> None:
+    if wording is not None:
+        monkeypatch.setattr(ApprovalGateError, "__str__", lambda _: wording)
     source_path, request = _fixture(tmp_path)
 
     def approve_after_drift(proposal: RecoveryProposal) -> Approval:
@@ -265,6 +274,7 @@ def test_freshness_evaluation_reports_temporal_target_drift(tmp_path: Path) -> N
         validate_target=lambda _request: "sha256:target",
     )
 
+    assert result.post_recovery_case.case_name == "diverged_target"
     assert result.recovery is None
     assert result.post_recovery_case.failure_stage == "before_target_mutation"
     assert result.post_recovery_case.reconciliation_action == (
@@ -274,6 +284,8 @@ def test_freshness_evaluation_reports_temporal_target_drift(tmp_path: Path) -> N
     assert result.delayed_freshness.freshness_at == datetime(
         2026, 8, 15, 7, 0, tzinfo=UTC
     )
+    if wording is not None:
+        assert wording in result.post_recovery_case.evidence_refs
 
 
 @pytest.mark.parametrize(
@@ -315,16 +327,19 @@ def test_freshness_evaluation_preserves_evidence_on_target_validation_failure(
     assert result.target_dbt_failure == str(failure)
 
 
+@pytest.mark.parametrize("wording", [None, "candidate content"])
 def test_freshness_evaluation_classifies_expired_replay_for_new_approval(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    wording: str | None,
 ) -> None:
+    if wording is not None:
+        monkeypatch.setattr(ApprovalGateError, "__str__", lambda _: wording)
     source_path, request = _fixture(tmp_path)
-    original_execute = freshness_evaluation.execute_approved_backfill
     call_count = 0
 
     def expire_replay(
-        connection: duckdb.DuckDBPyConnection,
+        connection: Path,
         recovery_request: ApprovedBackfillRequest,
     ) -> BackfillValidationResult:
         nonlocal call_count
@@ -339,7 +354,7 @@ def test_freshness_evaluation_classifies_expired_replay_for_new_approval(
             recovery_request = recovery_request.model_copy(
                 update={"profile_request": expired_profile_request}
             )
-        return original_execute(connection, recovery_request)
+        return execute_approved_backfill(connection, recovery_request)
 
     monkeypatch.setattr(
         freshness_evaluation,
@@ -363,6 +378,8 @@ def test_freshness_evaluation_classifies_expired_replay_for_new_approval(
     assert result.post_recovery_case.reconciliation_action == (
         "request_new_validation_and_approval"
     )
+    if wording is not None:
+        assert wording in result.post_recovery_case.evidence_refs
 
 
 @pytest.mark.parametrize(
@@ -380,16 +397,15 @@ def test_freshness_evaluation_rejects_failed_recovery_validation(
     tmp_path: Path,
 ) -> None:
     source_path, request = _fixture(tmp_path)
-    original_execute = freshness_evaluation.execute_approved_backfill
     call_count = 0
 
     def invalidate_result(
-        connection: duckdb.DuckDBPyConnection,
+        connection: Path,
         recovery_request: ApprovedBackfillRequest,
     ) -> BackfillValidationResult:
         nonlocal call_count
         call_count += 1
-        result = original_execute(connection, recovery_request)
+        result = execute_approved_backfill(connection, recovery_request)
         if call_count == invalid_call:
             return result.model_copy(update={"freshness_validation_passed": False})
         return result
