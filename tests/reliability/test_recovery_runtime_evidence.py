@@ -6,11 +6,13 @@ import logging
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
+from unittest.mock import MagicMock
 
 import duckdb
 import pytest
 
 import hmda_reliability.reliability.remediation.recovery.executor as recovery_executor
+from hmda_reliability.hmda_data import PartitionContentIdentity
 from hmda_reliability.hmda_data.errors import HMDADataLoadError
 from hmda_reliability.reliability import (
     ApprovedBackfillRequest,
@@ -25,7 +27,12 @@ def test_overwrite_boundary_is_recorded_before_storage_failure(
 ) -> None:
     """Storage failure 전 destructive overwrite 진입 evidence를 남긴다."""
 
-    approved_before_identity = object()
+    approved_before_identity = PartitionContentIdentity(
+        table_name="raw.hmda_loans",
+        source_year=2025,
+        row_count=0,
+        digest="sha256-v1:before",
+    )
     approval = SimpleNamespace(
         incident_id="inc-runtime-evidence",
         approval_id="approval-runtime-evidence",
@@ -76,7 +83,7 @@ def test_overwrite_boundary_is_recorded_before_storage_failure(
     )
 
     validator = recovery_executor.ApprovalBackfillValidator(
-        cast(duckdb.DuckDBPyConnection, object())
+        MagicMock(spec=duckdb.DuckDBPyConnection)
     )
     with (
         caplog.at_level(logging.INFO, logger=recovery_executor.__name__),

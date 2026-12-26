@@ -8,13 +8,13 @@
 
 ## Scenarios And Oracles
 
-| Scenario | Input | Persisted Oracle | Test |
-| --- | --- | --- | --- |
-| Disabled analytics | 1,000행 정상 입력, `run_dbt_build=false` | DAGRun success; raw/gate success, analytics skipped; raw 이벤트만 존재; `dbt/target` 디렉터리 부재 | `test_disabled_analytics_is_skipped_without_asset_update` |
-| Raw failure | 빈 source directory | DAGRun failed; raw failed, gate/analytics upstream_failed; Asset 이벤트와 `dbt/target` 없음 | `test_raw_failure_blocks_gate_and_analytics_without_events` |
-| Blocking quality gate | income NULL 400/1,000행 | DAGRun failed; gate failed, analytics upstream_failed; raw 이벤트만 존재; `null_spike(income)` 및 AirflowException 로그; `dbt/target` 없음 | `test_quality_gate_blocks_analytics_with_incident_evidence` |
-| Ordered promotion | income NULL 161/1,000행, build enabled | 세 task success와 start/end datetime 순서; raw/analytics 이벤트 및 URI 일치; candidate/current 바이트 및 projection ID 일치; 실제 Bronze/staging/mart 결과 | `test_success_promotes_candidate_and_records_analytics_update` |
-| dbt failure | 정상 income, `loan_purpose=NA`, 기존 current sentinel pair | raw/gate success, analytics failed; raw 이벤트만 존재; 실제 dbt not_null 실패 결과; current 바이트 불변 | `test_dbt_failure_preserves_current_without_analytics_update` |
+| Scenario              | Input                                                      | Persisted Oracle                                                                                                                                           | Test                                                           |
+| --------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Disabled analytics    | 1,000행 정상 입력, `run_dbt_build=false`                   | DAGRun success; raw/gate success, analytics skipped; raw 이벤트만 존재; `dbt/target` 디렉터리 부재                                                         | `test_disabled_analytics_is_skipped_without_asset_update`      |
+| Raw failure           | 빈 source directory                                        | DAGRun failed; raw failed, gate/analytics upstream_failed; Asset 이벤트와 `dbt/target` 없음                                                                | `test_raw_failure_blocks_gate_and_analytics_without_events`    |
+| Blocking quality gate | income NULL 400/1,000행                                    | DAGRun failed; gate failed, analytics upstream_failed; raw 이벤트만 존재; `null_spike(income)` 및 AirflowException 로그; `dbt/target` 없음                 | `test_quality_gate_blocks_analytics_with_incident_evidence`    |
+| Ordered promotion     | income NULL 161/1,000행, build enabled                     | 세 task success와 start/end datetime 순서; raw/analytics 이벤트 및 URI 일치; candidate/current 바이트 및 projection ID 일치; 실제 Bronze/staging/mart 결과 | `test_success_promotes_candidate_and_records_analytics_update` |
+| dbt failure           | 정상 income, `loan_purpose=NA`, 기존 current sentinel pair | raw/gate success, analytics failed; raw 이벤트만 존재; 실제 dbt not_null 실패 결과; current 바이트 불변                                                    | `test_dbt_failure_preserves_current_without_analytics_update`  |
 
 모든 시나리오는 CLI 종료 코드와 독립 SQLite 조회를 함께 사용한다. Run은 정확히 하나이고 `triggered_by=TEST`여야 한다. Asset 이벤트의 DAG/task/run identity 및 URI(`hmda/raw/hmda_loans`, `hmda/analytics/loan_analytics`)를 확인하며 XCom 테이블 전체가 비어 있어야 한다(`SELECT key FROM xcom` 공백). 정상 입력의 독립 데이터 oracle은 Bronze/staging 1,000행, staging income non-null 839행, mart application/approval/denial count 1,000/1,000/0이다. Failure 테스트의 sentinel은 이전 artifact 바이트 보존만 검사하며 유효한 이전 dbt run이라고 주장하지 않는다.
 
@@ -24,7 +24,7 @@
 
 `_SOURCE_YEAR`, `_FIXTURE_ROW_COUNT`, `_ACCEPTED_INCOME_NULL_COUNT`, `_BLOCKING_INCOME_NULL_COUNT`는 테스트 입력의 고정된 의도를 소유한다. 파일명, request와 CSV의 연도는 같은 상수를 사용한다. 정상 income non-null 기대값은 fixture 행 수에서 의도한 NULL 행 수를 뺀 값이며 production 계산이나 실행 결과에서 정답을 가져오지 않는다.
 
-정상 입력의 161/1,000은 accepted 2025 income profile에 가까운 통과 사례이고, 400/1,000은 명확한 차단 사례다. 정확한 threshold 경계 테스트는 아니다. [Quality gate policy](../../src/hmda_reliability/reliability/quality_gate.py)의 baseline, threshold 또는 필수 profile column이 변경되면 fixture의 통과·차단 의도를 재검토한다. Production policy에서 fixture 값을 자동 계산하거나 실패를 피하려고 기대값을 자동 갱신하지 않는다. 수치 정책과 경계값 자체는 [기존 quality gate 테스트](../reliability/test_quality_gate.py)가 검증한다.
+정상 입력의 161/1,000은 accepted 2025 income profile에 가까운 통과 사례이고, 400/1,000은 명확한 차단 사례다. 정확한 threshold 경계 테스트는 아니다. [Quality gate policy](../../src/hmda_reliability/reliability/assessment/quality_gate.py)의 baseline, threshold 또는 필수 profile column이 변경되면 fixture의 통과·차단 의도를 재검토한다. Production policy에서 fixture 값을 자동 계산하거나 실패를 피하려고 기대값을 자동 갱신하지 않는다. 수치 정책과 경계값 자체는 [기존 quality gate 테스트](../reliability/test_quality_gate.py)가 검증한다.
 
 ## Isolation And Lifecycle
 

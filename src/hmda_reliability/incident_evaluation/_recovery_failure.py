@@ -1,4 +1,4 @@
-"""결측 급증과 행 수 감소 평가에서 복구 실패를 분류하고 현재 산출물을 확인한다."""
+"""백필 평가에서 복구 실패를 분류하고 현재 산출물을 확인한다."""
 
 from __future__ import annotations
 
@@ -25,18 +25,20 @@ class RecoveryFailure(NamedTuple):
     reconciliation_action: str | None
 
 
+def backfill_failure_stage(exc: ApprovalGateError | BackfillValidationError) -> str:
+    state = getattr(exc, "mutation_state", None)
+    if state == "not_reported":
+        return "mutation_outcome_unknown"
+    if state in {"partition_changed", "diverged_after_profile_failure"}:
+        return "after_partition_mutation"
+    return "before_target_mutation"
+
+
 def classify_recovery_failure(
     exc: ApprovalGateError | BackfillValidationError, *, replay: bool = False
 ) -> RecoveryFailure:
     # 재실행 자체가 쓰기 전에 막혀도 첫 복구의 변경은 남아 있다.
-    if replay or getattr(exc, "mutation_state", None) in {
-        "partition_changed",
-        "diverged_after_profile_failure",
-    }:
-        stage = "after_partition_mutation"
-    else:
-        stage = "before_target_mutation"
-
+    stage = "after_partition_mutation" if replay else backfill_failure_stage(exc)
     case_name = _failure_case_name(str(exc))
     if case_name in {"stale_target", "diverged_target"}:
         action = "request_new_validation_and_approval"

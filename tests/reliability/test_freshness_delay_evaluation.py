@@ -24,6 +24,10 @@ from hmda_reliability.reliability import (
     RecoveryProposal,
     evaluate_freshness_delay_vertical_slice,
 )
+from tests.reliability.evaluation_support import (
+    approve_with_lost_commit_response,
+    assert_commit_failure_report,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -68,6 +72,33 @@ def test_freshness_delay_vertical_slice_recovers_and_replays(tmp_path: Path) -> 
     assert result.recovery_freshness == result.replay_freshness
     assert result.post_recovery_case.detected_incident_types == []
     assert result.target_dbt_projection_id == "sha256:target"
+
+
+@pytest.mark.parametrize("reader_available", [False, True])
+def test_freshness_delay_reports_lost_commit_response(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reader_available: bool,
+) -> None:
+    source_path, request = _fixture(tmp_path)
+    result = evaluate_freshness_delay_vertical_slice(
+        request=request,
+        source_paths=(source_path,),
+        workspace=tmp_path / "run",
+        approve=approve_with_lost_commit_response(
+            _approved,
+            monkeypatch,
+            request.database_path,
+            reader_available=reader_available,
+        ),
+        validate_candidate=lambda candidate: "sha256:candidate",
+        validate_target=lambda _: pytest.fail("커밋 오류 후 검증을 진행했습니다."),
+    )
+
+    assert result.failure_freshness == result.clean_freshness
+    assert_commit_failure_report(
+        result.post_recovery_case, reader_available=reader_available
+    )
 
 
 def test_freshness_evaluation_rejects_existing_database_before_side_effects(

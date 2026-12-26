@@ -23,6 +23,7 @@ from hmda_reliability.data_operations import (
 from hmda_reliability.data_operations.errors import DataOperationError
 from hmda_reliability.data_platform.artifacts import artifact_projection_id
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
+from hmda_reliability.hmda_data import partition_content_identity
 from hmda_reliability.hmda_data.errors import HMDAStalePartitionError
 from hmda_reliability.incident_evaluation import _recovery_failure
 from hmda_reliability.reliability import (
@@ -34,6 +35,10 @@ from hmda_reliability.reliability import (
 )
 from hmda_reliability.reliability.assessment.profiling import ProfileSnapshotRequest
 from hmda_reliability.reliability.errors import ProfileSnapshotError
+from tests.reliability.evaluation_support import (
+    approve_with_lost_commit_response,
+    assert_commit_failure_report,
+)
 
 
 @pytest.mark.integration
@@ -324,6 +329,37 @@ def test_volume_drop_vertical_slice_returns_pre_mutation_safety_cases(
     )
     assert stale_target.post_recovery_case.reconciliation_action == (
         "request_new_validation_and_approval"
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("reader_available", [False, True])
+def test_volume_drop_reports_lost_commit_response(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reader_available: bool,
+) -> None:
+    source_path, request = _volume_drop_fixture(tmp_path / "fixture")
+    result = evaluate_volume_drop_vertical_slice(
+        request=request,
+        source_paths=(source_path,),
+        workspace=tmp_path / "run",
+        approve=approve_with_lost_commit_response(
+            _approved,
+            monkeypatch,
+            request.database_path,
+            reader_available=reader_available,
+        ),
+        validate_candidate=lambda candidate: "sha256:candidate",
+        validate_target=lambda _: pytest.fail("커밋 오류 후 검증을 진행했습니다."),
+    )
+
+    with duckdb.connect(request.database_path, read_only=True) as reader:
+        assert partition_content_identity(reader, source_year=request.source_year) == (
+            result.expected_recovery_identity
+        )
+    assert_commit_failure_report(
+        result.post_recovery_case, reader_available=reader_available
     )
 
 
