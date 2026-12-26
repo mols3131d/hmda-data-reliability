@@ -8,9 +8,6 @@ exclude = []
 path = "hmda_reliability"
 
 [[modules]]
-path = "hmda_reliability.configs"
-
-[[modules]]
 path = "hmda_reliability.data_operations"
 cannot_depend_on = [
   "hmda_reliability.incident_evaluation",
@@ -68,9 +65,3 @@ cannot_depend_on = [
   "hmda_reliability.reliability.evaluation",
   "hmda_reliability.reliability_ai",
 ]
-
-[[modules]]
-path = "hmda_reliability.shared"
-
-[[modules]]
-path = "hmda_reliability.utils"

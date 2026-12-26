@@ -59,7 +59,7 @@ PyIceberg, Spark, cloud warehouse, FastAPI 기반 통합 pipeline CLI, 외부 ca
 ## Package And Directory Layout
 
 - 애플리케이션 package root는 `src/hmda_reliability/`다.
-- 새 package를 만들기 전에 `configs`, `data_operations`, `data_platform`, `hmda_data`, `incident_evaluation`, `orchestration`, `reliability`, `reliability_ai`, `runtime_ai`, `shared` 중 기존 domain을 우선 사용한다.
+- 새 패키지를 만들기 전에 [도메인별 책임](docs/domains/OVERVIEW.md#ownership-map)을 확인한다. 기존 도메인은 `data_operations`, `data_platform`, `hmda_data`, `incident_evaluation`, `orchestration`, `reliability`, `reliability_ai`, `runtime_ai`다.
 
 | Directory  | Purpose                              |
 | ---------- | ------------------------------------ |
