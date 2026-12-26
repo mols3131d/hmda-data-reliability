@@ -26,19 +26,19 @@ tags:
 
 `tooling`에는 OpenSpec, Rulesync, Lefthook, formatter/linter와 repository bootstrap처럼 개발 workflow를 보조하는 도구가 들어간다.
 
-Application 또는 runtime을 구성하는 기술 스택은 이 directory의 소유 범위가 아니다. 예를 들어 DuckDB, dbt, Apache Airflow, LangGraph와 application SDK는 [`DEVELOPMENT.md`](../../../DEVELOPMENT.md), [`ARCHITECTURE.md`](../../ARCHITECTURE.md)와 domain guide의 owning boundary를 따른다.
+DuckDB, dbt, Apache Airflow와 애플리케이션 SDK의 역할은 [`DEVELOPMENT.md`](../../../DEVELOPMENT.md), [`ARCHITECTURE.md`](../../ARCHITECTURE.md)와 도메인별 문서에서 설명한다.
 
 ## Version Policy
 
 uv는 Python 버전, 가상 환경, Python 의존성과 Ruff·ty·pytest 같은 Python 전용 도구를 관리한다. mise는 Node와 나머지 개발 도구를 관리한다. 일반 개발과 CI는 잠금 파일을 사용한다. mise 레지스트리가 제공하는 도구는 레지스트리 이름으로 선언한다. 레지스트리에 없는 Rulesync와 OpenSpec은 npm 백엔드로 설치한다.
 
-| Tracking | Tools                                                                                            | Update rule                                                                            |
-| -------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| Latest   | Hypothesis, zizmor                                                                               | 갱신 시 최신 호환 안정 버전을 선택한다.                                                |
-| LTS      | Node.js                                                                                          | `lts`로 최신 LTS 릴리스를 선택한다. 새 LTS 메이저는 잠금 갱신 시 반영한다.             |
-| Major    | actionlint, Biome, Tombi, OpenSpec, Rulesync, pytest와 일반 pytest 플러그인, mypy, python-dotenv | 현재 메이저 안에서 갱신한다.                                                           |
-| Minor    | Python, Lefthook, Ruff, Tach, OpenTelemetry, pytest-opentelemetry, uv build backend              | 현재 마이너의 패치만 받는다. OpenTelemetry API·SDK와 pytest 추적 검증은 함께 확인한다. |
-| Exact    | ty, CI의 uv·mise·GitHub Actions                                                                  | 갱신할 릴리스를 명시적으로 선택한다. GitHub Actions는 전체 커밋 SHA로 고정한다.        |
+| Tracking | Tools                                                                                      | Update rule                                                                            |
+| -------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| Latest   | Hypothesis, zizmor                                                                         | 갱신 시 최신 호환 안정 버전을 선택한다.                                                |
+| LTS      | Node.js                                                                                    | `lts`로 최신 LTS 릴리스를 선택한다. 새 LTS 메이저는 잠금 갱신 시 반영한다.             |
+| Major    | actionlint, Biome, Tombi, OpenSpec, Rulesync, pytest와 일반 pytest 플러그인, python-dotenv | 현재 메이저 안에서 갱신한다.                                                           |
+| Minor    | Python, Lefthook, Ruff, Tach, OpenTelemetry, pytest-opentelemetry, uv build backend        | 현재 마이너의 패치만 받는다. OpenTelemetry API·SDK와 pytest 추적 검증은 함께 확인한다. |
+| Exact    | ty, CI의 uv·mise·GitHub Actions                                                            | 갱신할 릴리스를 명시적으로 선택한다. GitHub Actions는 전체 커밋 SHA로 고정한다.        |
 
 버전 범위는 [mise.toml](../../../mise.toml), [pyproject.toml](../../../pyproject.toml), [.python-version](../../../.python-version)과 [CI Lite](../../../.github/workflows/ci-lite.yml)에 선언한다. `mise run upgrade`로 mise 도구, Python 패치 릴리스와 uv 개발 그룹을 함께 갱신한다.
 

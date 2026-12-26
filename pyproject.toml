@@ -11,17 +11,11 @@ dependencies = [
   "dbt-duckdb>=1.10.1",
   "duckdb>=1.5.5",
   "langfuse==4.15.6",
-  "langgraph>=1.2.10",
   "openai>=3.3.1",
   "polars>=1.43.2",
   "pyarrow>=25.0.0",
   "pydantic>=2.13.4",
-  "pydantic-settings>=2.14.2",
-  "pyiceberg>=0.11.1",
-  "pyromark>=0.9.13",
   "pyyaml>=6.0.3",
-  "sqlalchemy>=2.0.51",
-  "sqlglot>=30.14.0",
 ]
 
 [dependency-groups]
@@ -30,7 +24,6 @@ dev = [
   "hypothesis>=6.165.0",
 
   # Major
-  "mypy>=2.3.0,<3",
   "pytest>=9.1.1,<10",
   "pytest-asyncio>=1.4.0,<2",
   "pytest-benchmark>=5.3.1,<6",
@@ -56,11 +49,6 @@ dev = [
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14"]
 build-backend = "uv_build"
-
-[tool.mypy]
-python_version = "3.13"
-strict = true
-files = ["src", "tests"]
 
 [tool.pytest.ini_options]
 addopts = "--timeout=60 --strict-markers -m 'not memory and not stress and not benchmark'"

@@ -58,7 +58,7 @@ flowchart TB
 | Data          | `DuckDB`, `dbt Core`, `Polars`, `PyArrow` | ingestion, query, transform                   |
 | Orchestration | `Apache Airflow 3.3.0`                    | data-plane DAG 실행                           |
 | Contracts     | `Pydantic`                                | reliability contract와 AI review model        |
-| Remediation   | `LangGraph`                               | deterministic remediation draft workflow      |
+| Remediation   | `Python`                                  | deterministic remediation draft workflow      |
 | AI runtime    | `OpenAI` Python SDK                       | OpenAI-compatible bounded provider invocation |
 
 세부 tool choice와 layer별 책임은 [`DEVELOPMENT.md`](DEVELOPMENT.md)에 정리되어 있다.
