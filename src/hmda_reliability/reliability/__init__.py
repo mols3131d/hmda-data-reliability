@@ -52,6 +52,7 @@ from hmda_reliability.reliability.contracts import (
 )
 from hmda_reliability.reliability.errors import (
     ApprovalGateError,
+    ApprovalGateReason,
     BackfillValidationError,
     ContractValidationError,
     ImpactAnalysisError,
@@ -103,6 +104,7 @@ __all__ = [
     "Approval",
     "ApprovalBackfillValidator",
     "ApprovalGateError",
+    "ApprovalGateReason",
     "ApprovalStatus",
     "ApprovedBackfillRequest",
     "ApprovedSchemaRecoveryRequest",

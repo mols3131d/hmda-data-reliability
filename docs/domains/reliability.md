@@ -87,7 +87,11 @@ flowchart TB
 
 두 방식 모두 파일 연결을 닫은 뒤 대상 잠금을 푼다. 백필에 이미 열린 연결을 넘기면 호출자가 연결 수명 전체에 걸쳐 잠금을 유지한다.
 
+두 복구 요청에서 프로파일의 `partition_column`에 지정한 `activity_year`는 `source_year`의 별칭이다. 예를 들어 2025년 원천에 활동 연도가 2024인 행이 있으면 2025년 프로파일에 포함한다. 원천의 두 값은 그대로 둔다. [파일 지정 백필](../../tests/reliability/test_backfill_profile_scope.py)은 교체할 파일만 제한하며 [테이블 복원](../../tests/reliability/test_schema_recovery_executor.py)은 관측 연도 밖의 행도 검증하고 복원한다.
+
 ### Failure and Retry
+
+승인 게이트가 실행을 차단하면 [`ApprovalGateError.reason`](../../src/hmda_reliability/reliability/errors.py)으로 사유를 확인한다. 백필에서 대상이 승인된 원본과 복구 결과 어디에도 해당하지 않으면 내용과 지연 복구 모두 `diverged_target`이다. 원본을 확인한 뒤 교체 트랜잭션 안에서 변경을 발견하면 `stale_target`이다. 두 경우 모두 쓰기를 차단한다.
 
 실패하면 이번 호출이 수행한 작업과 현재 저장된 상태를 구별한다. 적재 또는 커밋 결과가 불분명하면 대상 잠금 안에서 별도 연결로 저장된 상태를 읽는다. 프로파일·정리·잠금 해제 실패는 앞서 완료한 작업을 취소하지 않는다. 종료 중 오류에 포함된 상태는 잠금 안에서 마지막으로 확인한 값이다.
 

@@ -67,9 +67,10 @@ def test_schema_recovery_rejects_mismatched_approval_before_candidate_access(
         }
     )
 
-    with pytest.raises(ApprovalGateError, match="proposal"):
+    with pytest.raises(ApprovalGateError, match="proposal") as error:
         reliability.execute_approved_schema_recovery(invalid_request)
 
+    assert error.value.reason == "incomplete_approval"
     assert not missing_candidate.exists()
 
 
@@ -154,9 +155,10 @@ def test_schema_recovery_rejects_profile_population_mismatch_without_mutation(
             "WHERE CAST(source_year AS VARCHAR) = '2025'"
         ).fetchone() == (0,)
 
-    with pytest.raises(ApprovalGateError, match="profile population"):
+    with pytest.raises(ApprovalGateError, match="profile population") as error:
         reliability.execute_approved_schema_recovery(request)
 
+    assert error.value.reason == "profile_population_mismatch"
     with DuckDBConnectionManager(request.target_database_path) as connection:
         assert connection.execute("SELECT * FROM raw.hmda_loans").fetchall() == before
         assert connection.execute("DESCRIBE raw.hmda_loans").fetchall() == schema_before
@@ -181,26 +183,52 @@ def test_schema_recovery_accepts_equivalent_decimal_profile_population(
 def test_schema_recovery_profile_uses_approved_year_when_activity_year_differs(
     tmp_path: Path, target_state: str
 ) -> None:
-    request = _request(tmp_path, target_state=target_state, activity_year=2024)
-    request = request.model_copy(
-        update={
-            "profile_request": request.profile_request.model_copy(
-                update={"partition_column": "activity_year"}
-            )
-        }
+    request = _request(
+        tmp_path,
+        target_state=target_state,
+        activity_year=2024,
+        partition_column="activity_year",
     )
 
     result = reliability.execute_approved_schema_recovery(request)
 
     with DuckDBConnectionManager(request.target_database_path) as connection:
         assert connection.execute(
-            "SELECT count(*) FROM raw.hmda_loans WHERE source_year = 2025"
-        ).fetchone() == (2,)
-        assert connection.execute(
-            "SELECT count(*) FROM raw.hmda_loans WHERE activity_year = 2025"
-        ).fetchone() == (0,)
+            "SELECT source_year, activity_year, loan_amount "
+            "FROM raw.hmda_loans ORDER BY loan_amount"
+        ).fetchall() == [(2024, 2024, 100), (2025, 2024, 200), (2025, 2024, 300)]
+    assert result.actual_state == request.proposal.expected_after_state
+    assert result.mutation_state == (
+        "table_replaced" if target_state == "before" else "already_restored"
+    )
     assert result.validation_passed
+    assert result.profile_snapshot.partition == "2025"
     assert result.profile_snapshot.row_count == 2
+
+
+@pytest.mark.component
+def test_schema_year_alias_still_checks_candidate_outside_profile(
+    tmp_path: Path,
+) -> None:
+    request = _request(
+        tmp_path,
+        target_state="before",
+        activity_year=2024,
+        partition_column="activity_year",
+    )
+    with duckdb.connect(request.candidate_database_path) as connection:
+        connection.execute(
+            "UPDATE raw.hmda_loans SET income = income + 1 WHERE source_year = 2024"
+        )
+
+    with pytest.raises(reliability.SchemaRecoveryCandidateError):
+        reliability.execute_approved_schema_recovery(request)
+
+    with duckdb.connect(request.target_database_path, read_only=True) as reader:
+        assert (
+            reliability.create_table_state_identity(reader, request.proposal.table_name)
+            == request.proposal.approved_before_state
+        )
 
 
 @pytest.mark.component
@@ -760,6 +788,7 @@ def _request(
     *,
     target_state: str,
     activity_year: int | None = None,
+    partition_column: str = "source_year",
     source_year_scale: int | None = None,
 ) -> ApprovedSchemaRecoveryRequest:
     candidate_path = tmp_path / "candidate.duckdb"
@@ -831,7 +860,7 @@ def _request(
         profile_request=ProfileSnapshotRequest(
             asset_name="raw.hmda_loans",
             table_name="raw.hmda_loans",
-            partition_column="source_year",
+            partition_column=partition_column,
             partition=2025,
             profile_columns=("loan_amount", "income"),
             observed_at=approved_at,

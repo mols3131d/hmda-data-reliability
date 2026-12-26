@@ -21,6 +21,7 @@ from hmda_reliability.reliability.assessment.profiling import (
 )
 from hmda_reliability.reliability.errors import (
     ApprovalGateError,
+    ApprovalGateReason,
     ProfileSnapshotError,
     SchemaRecoveryValidationError,
     TableStateIdentityError,
@@ -120,7 +121,8 @@ def _ensure_approved_schema_recovery(
         )
     except ValidationError as exc:
         raise ApprovalGateError(
-            "schema recovery approval 또는 proposal contract가 일치하지 않습니다."
+            "schema recovery approval 또는 proposal contract가 일치하지 않습니다.",
+            reason=ApprovalGateReason.INCOMPLETE_APPROVAL,
         ) from exc
 
 

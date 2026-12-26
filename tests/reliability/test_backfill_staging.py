@@ -29,6 +29,32 @@ from tests.reliability.backfill_support import (
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("table_name", ["raw.hmda-loans", 'raw-data.hmda"loans'])
+def test_backfill_stages_and_replays_quoted_table(
+    tmp_path: Path, table_name: str
+) -> None:
+    source = _write_hmda_csv(tmp_path)
+    proposal = _proposal_for_source(source, table_name=table_name)
+    request = _request(
+        approval=_approval(ApprovalStatus.APPROVED, proposal=proposal),
+        source_paths=(source,),
+    )
+    with DuckDBConnectionManager() as connection:
+        result = execute_approved_backfill(connection, request)
+        replay = execute_approved_backfill(connection, request)
+        persisted = partition_content_identity(
+            connection, table_name=table_name, source_year=2025
+        )
+
+    assert result.mutation_state == "partition_changed"
+    assert result.validation_passed and replay.validation_passed
+    assert result.actual_identity == persisted == proposal.candidate_identity
+    assert result.profile_snapshot.asset_name == table_name
+    assert replay.mutation_state == "already_recovered"
+    assert replay.executed_actions == ["rerun_profile_snapshot"]
+
+
+@pytest.mark.integration
 def test_recovery_uses_approved_staged_source_when_original_changes(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -149,7 +175,7 @@ def test_equal_count_content_mismatch_is_rejected_before_target_mutation(
 
     with DuckDBConnectionManager() as connection:
         before = partition_content_identity(connection, source_year=2025)
-        with pytest.raises(ApprovalGateError, match="candidate"):
+        with pytest.raises(ApprovalGateError, match="candidate content") as error:
             execute_approved_backfill(
                 connection,
                 _request(
@@ -160,5 +186,6 @@ def test_equal_count_content_mismatch_is_rejected_before_target_mutation(
             )
         after = partition_content_identity(connection, source_year=2025)
 
+    assert error.value.reason == "invalid_candidate"
     assert before == proposal.approved_before_identity
     assert after == before
