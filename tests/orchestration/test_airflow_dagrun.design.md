@@ -8,13 +8,13 @@
 
 ## Scenarios And Oracles
 
-| Scenario | Input | Persisted Oracle | Test |
-| --- | --- | --- | --- |
-| Disabled analytics | 1,000행 정상 입력, `run_dbt_build=false` | DAGRun success; raw/gate success, analytics skipped; raw 이벤트만 존재; `dbt/target` 디렉터리 부재 | `test_disabled_analytics_is_skipped_without_asset_update` |
-| Raw failure | 빈 source directory | DAGRun failed; raw failed, gate/analytics upstream_failed; Asset 이벤트와 `dbt/target` 없음 | `test_raw_failure_blocks_gate_and_analytics_without_events` |
-| Blocking quality gate | income NULL 400/1,000행 | DAGRun failed; gate failed, analytics upstream_failed; raw 이벤트만 존재; `null_spike(income)` 및 AirflowException 로그; `dbt/target` 없음 | `test_quality_gate_blocks_analytics_with_incident_evidence` |
-| Ordered promotion | income NULL 161/1,000행, build enabled | 세 task success와 start/end datetime 순서; raw/analytics 이벤트 및 URI 일치; candidate/current 바이트 및 projection ID 일치; 실제 Bronze/staging/mart 결과 | `test_success_promotes_candidate_and_records_analytics_update` |
-| dbt failure | 정상 income, `loan_purpose=NA`, 기존 current sentinel pair | raw/gate success, analytics failed; raw 이벤트만 존재; 실제 dbt not_null 실패 결과; current 바이트 불변 | `test_dbt_failure_preserves_current_without_analytics_update` |
+| Scenario              | Input                                                      | Persisted Oracle                                                                                                                                           | Test                                                           |
+| --------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Disabled analytics    | 1,000행 정상 입력, `run_dbt_build=false`                   | DAGRun success; raw/gate success, analytics skipped; raw 이벤트만 존재; `dbt/target` 디렉터리 부재                                                         | `test_disabled_analytics_is_skipped_without_asset_update`      |
+| Raw failure           | 빈 source directory                                        | DAGRun failed; raw failed, gate/analytics upstream_failed; Asset 이벤트와 `dbt/target` 없음                                                                | `test_raw_failure_blocks_gate_and_analytics_without_events`    |
+| Blocking quality gate | income NULL 400/1,000행                                    | DAGRun failed; gate failed, analytics upstream_failed; raw 이벤트만 존재; `null_spike(income)` 및 AirflowException 로그; `dbt/target` 없음                 | `test_quality_gate_blocks_analytics_with_incident_evidence`    |
+| Ordered promotion     | income NULL 161/1,000행, build enabled                     | 세 task success와 start/end datetime 순서; raw/analytics 이벤트 및 URI 일치; candidate/current 바이트 및 projection ID 일치; 실제 Bronze/staging/mart 결과 | `test_success_promotes_candidate_and_records_analytics_update` |
+| dbt failure           | 정상 income, `loan_purpose=NA`, 기존 current sentinel pair | raw/gate success, analytics failed; raw 이벤트만 존재; 실제 dbt not_null 실패 결과; current 바이트 불변                                                    | `test_dbt_failure_preserves_current_without_analytics_update`  |
 
 모든 시나리오는 CLI 종료 코드와 독립 SQLite 조회를 함께 사용한다. Run은 정확히 하나이고 `triggered_by=TEST`여야 한다. Asset 이벤트의 DAG/task/run identity 및 URI(`hmda/raw/hmda_loans`, `hmda/analytics/loan_analytics`)를 확인하며 XCom 테이블 전체가 비어 있어야 한다(`SELECT key FROM xcom` 공백). 정상 입력의 독립 데이터 oracle은 Bronze/staging 1,000행, staging income non-null 839행, mart application/approval/denial count 1,000/1,000/0이다. Failure 테스트의 sentinel은 이전 artifact 바이트 보존만 검사하며 유효한 이전 dbt run이라고 주장하지 않는다.
 
@@ -50,5 +50,5 @@ uv run pytest tests/orchestration/test_airflow_dagrun.py
 
 - Scheduler daemon, executor service, 자동 schedule, distributed execution을 입증하지 않는다. `dags test` 실행과 service-managed 실행을 동일시하지 않는다.
 - 모든 TaskInstance 중간 상태의 연속 관찰이나 28개 Spec Scenario 전체의 종단 간 재실행을 주장하지 않는다.
-- Promotion 중 파일 교체 실패, lock-bound gate recheck, config precedence와 domain policy의 상세 경계는 기존 [dbt runner tests](../data_operations/test_dbt_runner.py), [quality gate tests](../data_operations/test_quality_gate.py), [config tests](test_config.py), [task wrapper tests](test_airflow_execution.py)가 소유한다.
+- [승격 중 교체 실패](../data_operations/test_dbt_promotion.py), [실제 dbt 실패와 재시도](../data_operations/test_dbt_failures.py), [잠금 안의 재검사](../data_operations/test_dbt_runner.py), [품질 정책](../data_operations/test_quality_gate.py), [설정 우선순위](test_config.py), [태스크 호출](test_airflow_execution.py)은 각 테스트에서 검증한다.
 - DAGRun failed는 dbt가 작성한 분석 테이블의 rollback을 뜻하지 않는다. 이 모듈의 실패 보존 oracle은 analytics 이벤트와 current artifact pair다.
