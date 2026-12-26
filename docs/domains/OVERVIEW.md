@@ -25,8 +25,8 @@ tags:
 **복구 중 오류가 났다면 같은 데이터를 다시 써야 하나?** [사고 분석](../../src/hmda_reliability/data_operations/incident_lifecycle.py)은 원본을 읽어 조치 초안까지 만든다. 실제 변경은 외부에서 승인한 요청을 [백필 실행기](../../src/hmda_reliability/reliability/remediation/recovery/executor.py)의 `execute_approved_backfill`에 전달한 뒤에만 가능하다.
 
 - 거절된 승인으로는 데이터를 변경할 수 없다. [시스템 테스트](../../tests/data_operations/test_system_recovery_e2e.py)에서 거절 전후의 행과 승인 후의 분석 결과를 확인한다.
-- 커밋 응답을 받지 못하면 [별도 연결](../../src/hmda_reliability/reliability/remediation/recovery/committed_state.py)에서 실제 반영 여부를 확인한다. [재조회까지 실패](../../tests/reliability/test_recovery_outcomes.py)했다면 변경 여부는 미확정이다. 새 검증과 승인이 필요하다.
-- 커밋이 확인됐고 프로파일 검증만 실패했다면 완료 근거를 보존한다. [재시도](../../tests/reliability/test_backfill_replay.py)에서 승인된 복구 결과와 일치하는 파티션은 다시 교체하지 않는다. 테이블 전체를 복원할 때는 [스키마 복구](../../src/hmda_reliability/reliability/remediation/recovery/schema_executor.py)의 승인 조건을 확인한다.
+- 커밋 응답을 받지 못하면 [별도 연결](../../src/hmda_reliability/reliability/remediation/recovery/committed_state.py)에서 실제 반영 여부를 확인한다. [재조회까지 실패](../../tests/reliability/test_recovery_outcomes.py)했다면 변경 여부는 미확정이다. 실행기는 호출자에게 새 검증과 승인을 요청한다. 이 응답만으로 기존 승인이 취소되지는 않는다.
+- 커밋이 확인됐고 프로파일 검증만 실패했다면 완료 근거를 보존한다. [재시도](../../tests/reliability/test_backfill_replay.py)에서 같은 승인으로 요청해도 실행기는 현재 상태를 다시 읽는다. 승인된 복구 결과와 일치하면 파티션을 다시 교체하지 않고 검증을 이어 간다. 테이블 전체를 복원할 때는 [스키마 복구](../../src/hmda_reliability/reliability/remediation/recovery/schema_executor.py)의 승인 조건을 확인한다.
 
 ### Delegated Investigation
 
