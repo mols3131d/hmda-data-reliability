@@ -116,35 +116,40 @@ def test_backfill_profile_uses_approved_year_when_activity_year_differs(
     tmp_path: Path,
 ) -> None:
     source_path = _write_hmda_csv(tmp_path)
+    other_year = tmp_path / "year_2024.csv"
+    other_year.write_text("\n".join(source_path.read_text().splitlines()[:2]))
     source_path.write_text(source_path.read_text().replace("2025,", "2024,"))
     proposal = _proposal_for_source(source_path)
     request = _request(
         approval=_approval(ApprovalStatus.APPROVED, proposal=proposal),
         proposal=proposal,
-        source_paths=(source_path,),
+        source_paths=(source_path, other_year),
     )
     with DuckDBConnectionManager() as connection:
+        load_hmda_loans_partition(connection, [other_year], 2024)
+        preserved = partition_content_identity(connection, source_year=2024)
         result = execute_approved_backfill(connection, request)
+        assert partition_content_identity(connection, source_year=2024) == preserved
         assert connection.execute(
-            "SELECT count(*) FROM raw.hmda_loans WHERE source_year = 2025"
-        ).fetchone() == (2,)
-        assert connection.execute(
-            "SELECT count(*) FROM raw.hmda_loans WHERE activity_year = 2025"
-        ).fetchone() == (0,)
+            "SELECT source_year, activity_year FROM raw.hmda_loans ORDER BY source_year"
+        ).fetchall() == [(2024, 2025), (2025, 2024), (2025, 2024)]
 
     assert result.validation_passed
+    assert result.actual_identity == proposal.candidate_identity
+    assert result.profile_snapshot.partition == "2025"
     assert result.profile_snapshot.row_count == 2
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("other_activity_year", [2025, 2024])
 def test_file_backfill_keeps_year_profile_and_other_file_content(
-    tmp_path: Path,
+    tmp_path: Path, other_activity_year: int
 ) -> None:
     source_path = _write_hmda_csv(tmp_path)
     sentinel_path = tmp_path / "sentinel_2025.csv"
     sentinel_path.write_text(
         "activity_year,loan_purpose,action_taken,loan_amount,income,state_code,county_code\n"
-        "2025,1,1,700000,80,CA,06001\n"
+        f"{other_activity_year},1,1,700000,80,CA,06001\n"
     )
     with DuckDBConnectionManager() as candidate:
         load_hmda_loans_partition(candidate, [source_path], 2025)
@@ -188,6 +193,7 @@ def test_file_backfill_keeps_year_profile_and_other_file_content(
     assert result.row_count == 2
     assert result.profile_snapshot.row_count == 3
     assert result.validation_passed
+    assert replay.mutation_state == "already_recovered"
     assert replay.profile_snapshot.row_count == 3
     assert replay.reconciliation_action == "resume_verification"
 
@@ -223,9 +229,10 @@ def test_freshness_backfill_rejects_profile_population_mismatch_without_mutation
             "WHERE CAST(source_year AS VARCHAR) = '2025'"
         ).fetchone() == (0,)
 
-        with pytest.raises(ApprovalGateError, match="profile population"):
+        with pytest.raises(ApprovalGateError, match="profile population") as error:
             execute_approved_backfill(connection, request)
 
+        assert error.value.reason == "profile_population_mismatch"
         assert connection.execute("SELECT * FROM raw.hmda_loans").fetchall() == before
 
 

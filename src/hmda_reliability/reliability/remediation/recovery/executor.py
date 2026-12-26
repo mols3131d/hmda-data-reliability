@@ -17,7 +17,7 @@ from hmda_reliability.data_platform.duckdb import (
     current_database_path,
     database_mutation_lock,
 )
-from hmda_reliability.data_platform.sql import quote_string_literal
+from hmda_reliability.data_platform.sql import qualify_table_name, quote_string_literal
 from hmda_reliability.hmda_data import (
     PartitionContentIdentity,
     load_hmda_loans_partition,
@@ -37,6 +37,7 @@ from hmda_reliability.reliability.contracts import (
 )
 from hmda_reliability.reliability.errors import (
     ApprovalGateError,
+    ApprovalGateReason,
     BackfillValidationError,
     ProfileSnapshotError,
 )
@@ -180,15 +181,20 @@ def _apply_or_resume(
     current = _read_partition(connection, request)
     ensure_recovery_profile_population(connection, request.profile_request)
     binding = request.proposal.freshness_binding
+    state = current.compare(request.proposal)
     observation = (
         _freshness_observation(
             freshness_at=current.freshness_at,
             observed_at=request.profile_request.observed_at,
+            failure_reason=(
+                ApprovalGateReason.DIVERGED_TARGET
+                if state == "diverged"
+                else ApprovalGateReason.INCOMPLETE_APPROVAL
+            ),
         )
         if binding
         else None
     )
-    state = current.compare(request.proposal)
     if state == "expected_after":
         if (
             binding
@@ -196,7 +202,8 @@ def _apply_or_resume(
             and not _freshness_is_acceptable(observation, binding.max_age_minutes)
         ):
             raise ApprovalGateError(
-                "replay freshness가 만료되어 새 validation과 approval이 필요합니다."
+                "replay freshness가 만료되어 새 validation과 approval이 필요합니다.",
+                reason=ApprovalGateReason.STALE_TARGET,
             )
         return _CompletedBackfill("already_recovered", current.identity.row_count)
     if state != "approved_before":
@@ -204,7 +211,8 @@ def _apply_or_resume(
             "recovery target이 approved before/after state와 다른 diverged state입니다."
             if binding is None
             else "freshness recovery target이 approved compound state와 달라 "
-            "새 validation과 approval이 필요합니다."
+            "새 validation과 approval이 필요합니다.",
+            reason=ApprovalGateReason.DIVERGED_TARGET,
         )
 
     _LOGGER.info(
@@ -234,7 +242,8 @@ def _apply_or_resume(
         )
     except HMDAStalePartitionError as exc:
         raise ApprovalGateError(
-            "recovery target이 승인 후 변경되어 새 validation과 approval이 필요합니다."
+            "recovery target이 승인 후 변경되어 새 validation과 approval이 필요합니다.",
+            reason=ApprovalGateReason.STALE_TARGET,
         ) from exc
     except (HMDADataLoadError, duckdb.Error) as exc:
         # 적재기는 COMMIT 후에 행 수를 읽는다. 예외만으로 롤백을 단정할 수 없다.
@@ -423,7 +432,8 @@ def _ensure_approved(
     except ValidationError as exc:
         raise ApprovalGateError(
             "backfill approval, recovery proposal 또는 profile request contract가 "
-            "유효하지 않습니다."
+            "유효하지 않습니다.",
+            reason=ApprovalGateReason.INCOMPLETE_APPROVAL,
         ) from exc
     approval, proposal = request.approval, request.proposal
     if not can_execute_risky_action(approval):
@@ -432,10 +442,11 @@ def _ensure_approved(
             f"approval_id={approval.approval_id}, "
             f"status={approval.status}"
         )
-        raise ApprovalGateError(msg)
+        raise ApprovalGateError(msg, reason=ApprovalGateReason.INCOMPLETE_APPROVAL)
     if approval.recovery_proposal != proposal:
         raise ApprovalGateError(
-            "backfill approval의 recovery proposal이 일치하지 않습니다."
+            "backfill approval의 recovery proposal이 일치하지 않습니다.",
+            reason=ApprovalGateReason.INCOMPLETE_APPROVAL,
         )
     if (
         request.table_name != proposal.table_name
@@ -443,24 +454,27 @@ def _ensure_approved(
         or request.source_file != proposal.source_file
     ):
         raise ApprovalGateError(
-            "backfill request의 target scope가 승인된 proposal과 일치하지 않습니다."
+            "backfill request의 target scope가 승인된 proposal과 일치하지 않습니다.",
+            reason=ApprovalGateReason.INCOMPLETE_APPROVAL,
         )
     if approval.incident_id != proposal.incident_id:
         raise ApprovalGateError(
-            "backfill approval의 incident가 proposal과 일치하지 않습니다."
+            "backfill approval의 incident가 proposal과 일치하지 않습니다.",
+            reason=ApprovalGateReason.INCOMPLETE_APPROVAL,
         )
     missing_actions = _REQUIRED_APPROVAL_ACTIONS.difference(approval.requested_actions)
     if missing_actions:
         joined_actions = ", ".join(sorted(missing_actions))
         msg = f"backfill 승인에 필요한 action이 없습니다: {joined_actions}"
-        raise ApprovalGateError(msg)
+        raise ApprovalGateError(msg, reason=ApprovalGateReason.INCOMPLETE_APPROVAL)
     proposal_missing_actions = _REQUIRED_APPROVAL_ACTIONS.difference(
         proposal.target_actions
     )
     if proposal_missing_actions:
         joined_actions = ", ".join(sorted(proposal_missing_actions))
         raise ApprovalGateError(
-            f"recovery proposal에 필요한 action이 없습니다: {joined_actions}"
+            f"recovery proposal에 필요한 action이 없습니다: {joined_actions}",
+            reason=ApprovalGateReason.INCOMPLETE_APPROVAL,
         )
     return request
 
@@ -486,7 +500,8 @@ def _stage_approved_candidate_source(
         source_identity = _partition_identity(source_connection, request)
         if source_identity != request.proposal.candidate_identity:
             raise ApprovalGateError(
-                "recovery source가 승인된 candidate content와 일치하지 않습니다."
+                "recovery source가 승인된 candidate content와 일치하지 않습니다.",
+                reason=ApprovalGateReason.INVALID_CANDIDATE,
             )
         ensure_recovery_profile_population(source_connection, request.profile_request)
         if binding is not None:
@@ -499,10 +514,12 @@ def _stage_approved_candidate_source(
             candidate_observation = _freshness_observation(
                 freshness_at=candidate_freshness_at,
                 observed_at=request.profile_request.observed_at,
+                failure_reason=ApprovalGateReason.INVALID_CANDIDATE,
             )
             if candidate_freshness_at != binding.expected_after_freshness_at:
                 raise ApprovalGateError(
-                    "candidate freshness가 승인된 expected timestamp와 다릅니다."
+                    "candidate freshness가 승인된 expected timestamp와 다릅니다.",
+                    reason=ApprovalGateReason.INVALID_CANDIDATE,
                 )
             if not _freshness_is_acceptable(
                 candidate_observation,
@@ -510,11 +527,13 @@ def _stage_approved_candidate_source(
             ):
                 raise ApprovalGateError(
                     "candidate freshness가 max age를 충족하지 않아 새 validation이 "
-                    "필요합니다."
+                    "필요합니다.",
+                    reason=ApprovalGateReason.INVALID_CANDIDATE,
                 )
         staged_source_literal = quote_string_literal(staged_source_path.as_posix())
         source_connection.execute(
-            f"COPY {request.table_name} TO {staged_source_literal} (FORMAT PARQUET)"
+            f"COPY {qualify_table_name(request.table_name)} "
+            f"TO {staged_source_literal} (FORMAT PARQUET)"
         )
     finally:
         source_connection.close()
@@ -525,6 +544,7 @@ def _freshness_observation(
     *,
     freshness_at: datetime | None,
     observed_at: datetime,
+    failure_reason: ApprovalGateReason,
 ) -> FreshnessObservation:
     try:
         return FreshnessObservation(
@@ -537,7 +557,9 @@ def _freshness_observation(
             observed_at=observed_at,
         )
     except ValidationError as exc:
-        raise ApprovalGateError("freshness observation이 유효하지 않습니다.") from exc
+        raise ApprovalGateError(
+            "freshness observation이 유효하지 않습니다.", reason=failure_reason
+        ) from exc
 
 
 def _snapshot_freshness_observation(

@@ -8,6 +8,7 @@ from typing import cast
 import pytest
 from pydantic import ValidationError
 
+import hmda_reliability.reliability as reliability
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
 from hmda_reliability.hmda_data import HMDA_LOANS_TABLE
 from hmda_reliability.reliability import (
@@ -20,6 +21,19 @@ from hmda_reliability.reliability import (
 from tests.reliability.backfill_support import _approval, _proposal, _request
 
 
+@pytest.mark.unit
+def test_approval_gate_reason_is_independent_of_exception_message() -> None:
+    message = "candidate content"
+    legacy = ApprovalGateError(message)
+    assert legacy.reason is None
+
+    reason = reliability.ApprovalGateReason.DIVERGED_TARGET
+    error = ApprovalGateError(message, reason=reason)
+    assert error.reason is reason
+    assert error.args == legacy.args == (message,)
+    assert str(error) == str(legacy) == message
+
+
 @pytest.mark.component
 def test_pending_approval_blocks_before_source_access(tmp_path: Path) -> None:
     """미승인 요청은 source 파일을 보기 전에 차단된다."""
@@ -28,7 +42,7 @@ def test_pending_approval_blocks_before_source_access(tmp_path: Path) -> None:
 
     with (
         DuckDBConnectionManager() as connection,
-        pytest.raises(ApprovalGateError, match="승인되지 않은 backfill"),
+        pytest.raises(ApprovalGateError, match="승인되지 않은 backfill") as error,
     ):
         execute_approved_backfill(
             connection,
@@ -37,6 +51,8 @@ def test_pending_approval_blocks_before_source_access(tmp_path: Path) -> None:
                 source_paths=(missing_source,),
             ),
         )
+
+    assert error.value.reason == "incomplete_approval"
 
 
 @pytest.mark.component
@@ -49,7 +65,7 @@ def test_approval_without_backfill_actions_is_rejected(tmp_path: Path) -> None:
 
     with (
         DuckDBConnectionManager() as connection,
-        pytest.raises(ApprovalGateError, match="action"),
+        pytest.raises(ApprovalGateError, match="action") as error,
     ):
         execute_approved_backfill(
             connection,
@@ -58,6 +74,8 @@ def test_approval_without_backfill_actions_is_rejected(tmp_path: Path) -> None:
                 source_paths=(tmp_path / "missing.csv",),
             ),
         )
+
+    assert error.value.reason == "incomplete_approval"
 
 
 @pytest.mark.unit
@@ -98,9 +116,12 @@ def test_approval_gate_revalidates_model_copy_updates(tmp_path: Path) -> None:
 
     with (
         DuckDBConnectionManager() as connection,
-        pytest.raises(ApprovalGateError, match="contract"),
+        pytest.raises(ApprovalGateError, match="contract") as error,
     ):
         execute_approved_backfill(connection, request)
+
+    assert error.value.reason == "incomplete_approval"
+    assert isinstance(error.value.__cause__, ValidationError)
 
 
 @pytest.mark.component
@@ -113,7 +134,7 @@ def test_mismatched_recovery_proposal_is_rejected_before_source_access(
     mismatched = _proposal().model_copy(update={"dbt_projection_id": "dbt:other"})
     with (
         DuckDBConnectionManager() as connection,
-        pytest.raises(ApprovalGateError, match="proposal"),
+        pytest.raises(ApprovalGateError, match="proposal") as error,
     ):
         execute_approved_backfill(
             connection,
@@ -123,6 +144,8 @@ def test_mismatched_recovery_proposal_is_rejected_before_source_access(
                 source_paths=(tmp_path / "missing.csv",),
             ),
         )
+
+    assert error.value.reason == "incomplete_approval"
 
 
 @pytest.mark.component
@@ -151,9 +174,11 @@ def test_mismatched_request_scope_is_rejected_before_source_access(
 
     with (
         DuckDBConnectionManager() as connection,
-        pytest.raises(ApprovalGateError, match="target scope"),
+        pytest.raises(ApprovalGateError, match="target scope") as error,
     ):
         execute_approved_backfill(connection, mismatched)
+
+    assert error.value.reason == "incomplete_approval"
 
 
 @pytest.mark.unit

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Any
 
 from pydantic import ValidationError
@@ -51,8 +52,22 @@ class SchemaRecoveryValidationError(ReliabilityError):
         self.context = dict(context or {})
 
 
+class ApprovalGateReason(StrEnum):
+    """승인 게이트가 실행을 거부한 사유."""
+
+    INCOMPLETE_APPROVAL = "incomplete_approval"
+    INVALID_CANDIDATE = "invalid_candidate"
+    STALE_TARGET = "stale_target"
+    DIVERGED_TARGET = "diverged_target"
+    PROFILE_POPULATION_MISMATCH = "profile_population_mismatch"
+
+
 class ApprovalGateError(ReliabilityError):
-    """승인 게이트에서 실행이 거부되었을 때 발생하는 예외."""
+    """기존 호출자가 사유를 지정하지 않으면 ``reason``은 ``None``이다."""
+
+    def __init__(self, *args: object, reason: ApprovalGateReason | None = None) -> None:
+        super().__init__(*args)
+        self.reason = reason
 
 
 class BackfillValidationError(ReliabilityError):

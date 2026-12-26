@@ -60,8 +60,15 @@ def test_freshness_recovery_changes_equal_content_stale_state(tmp_path: Path) ->
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("candidate_at", "message"),
+    [
+        (datetime(2026, 8, 15, 8, 59, tzinfo=UTC), "candidate.*freshness"),
+        (datetime(2026, 8, 15, 10, tzinfo=UTC), "freshness observation"),
+    ],
+)
 def test_freshness_recovery_rejects_candidate_timestamp_mismatch(
-    tmp_path: Path,
+    tmp_path: Path, candidate_at: datetime, message: str
 ) -> None:
     source_path = _write_hmda_csv(tmp_path)
     candidate_path, proposal = _freshness_proposal_for_source(source_path, tmp_path)
@@ -70,12 +77,10 @@ def test_freshness_recovery_rejects_candidate_timestamp_mismatch(
         candidate.execute(
             """
             CREATE TABLE candidate AS
-            SELECT * REPLACE (
-                TIMESTAMPTZ '2026-08-15 08:59:00+00' AS ingested_at
-            )
+            SELECT * REPLACE (? AS ingested_at)
             FROM read_parquet(?)
             """,
-            [candidate_path.as_posix()],
+            [candidate_at, candidate_path.as_posix()],
         )
         candidate_path.unlink()
         candidate.execute(
@@ -87,13 +92,14 @@ def test_freshness_recovery_rejects_candidate_timestamp_mismatch(
         _load_stale_freshness_target(connection, source_path)
         before_freshness = partition_max_ingested_at(connection, source_year=2025)
 
-        with pytest.raises(ApprovalGateError, match="candidate.*freshness"):
+        with pytest.raises(ApprovalGateError, match=message) as error:
             execute_approved_backfill(
                 connection,
                 _freshness_request(approval, proposal, candidate_path),
             )
         after_freshness = partition_max_ingested_at(connection, source_year=2025)
 
+    assert error.value.reason == "invalid_candidate"
     assert after_freshness == before_freshness
 
 
@@ -121,13 +127,14 @@ def test_freshness_recovery_rejects_unavailable_candidate(tmp_path: Path) -> Non
         _load_stale_freshness_target(connection, source_path)
         before_freshness = partition_max_ingested_at(connection, source_year=2025)
 
-        with pytest.raises(ApprovalGateError, match="candidate freshness"):
+        with pytest.raises(ApprovalGateError, match="candidate freshness") as error:
             execute_approved_backfill(
                 connection,
                 _freshness_request(approval, proposal, candidate_path),
             )
         after_freshness = partition_max_ingested_at(connection, source_year=2025)
 
+    assert error.value.reason == "invalid_candidate"
     assert after_freshness == before_freshness
 
 
@@ -149,11 +156,38 @@ def test_freshness_replay_blocks_expired_expected_state(tmp_path: Path) -> None:
             }
         )
 
-        with pytest.raises(ApprovalGateError, match="freshness|새 validation"):
+        with pytest.raises(ApprovalGateError, match="freshness|새 validation") as error:
             execute_approved_backfill(connection, expired_request)
         after_freshness = partition_max_ingested_at(connection, source_year=2025)
 
+    # 같은 승인으로 재실행할 때도 대상 대조에 앞서 후보의 유효 기간을 검사한다.
+    assert error.value.reason == "invalid_candidate"
     assert after_freshness == datetime(2026, 8, 15, 9, 0, tzinfo=UTC)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("hour", "message"),
+    [(8, "compound state.*새 validation과 approval"), (10, "freshness observation")],
+)
+def test_freshness_recovery_blocks_diverged_target_without_mutation(
+    tmp_path: Path, hour: int, message: str
+) -> None:
+    source = _write_hmda_csv(tmp_path)
+    candidate, proposal = _freshness_proposal_for_source(source, tmp_path)
+    request = _freshness_request(_freshness_approval(proposal), proposal, candidate)
+    with DuckDBConnectionManager() as connection:
+        _load_stale_freshness_target(connection, source)
+        connection.execute(
+            "UPDATE raw.hmda_loans SET ingested_at = ?",
+            [datetime(2026, 8, 15, hour, tzinfo=UTC)],
+        )
+        before = connection.execute("SELECT * FROM raw.hmda_loans").fetchall()
+        with pytest.raises(ApprovalGateError, match=message) as error:
+            execute_approved_backfill(connection, request)
+
+        assert error.value.reason == "diverged_target"
+        assert connection.execute("SELECT * FROM raw.hmda_loans").fetchall() == before
 
 
 @pytest.mark.integration
@@ -189,13 +223,16 @@ def test_freshness_recovery_transaction_gate_blocks_temporal_race(
 
     with DuckDBConnectionManager() as connection:
         _load_stale_freshness_target(connection, source_path)
-        with pytest.raises(ApprovalGateError, match="새 validation과 approval"):
+        with pytest.raises(
+            ApprovalGateError, match="새 validation과 approval"
+        ) as error:
             execute_approved_backfill(
                 connection,
                 _freshness_request(approval, proposal, candidate_path),
             )
         after_freshness = partition_max_ingested_at(connection, source_year=2025)
 
+    assert error.value.reason == "stale_target"
     assert after_freshness == datetime(2026, 8, 15, 7, 30, tzinfo=UTC)
 
 

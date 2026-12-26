@@ -61,7 +61,7 @@ def test_recovery_blocks_diverged_target_without_mutation(tmp_path: Path) -> Non
         connection.execute("UPDATE raw.hmda_loans SET income = income + 1")
         diverged = partition_content_identity(connection, source_year=2025)
 
-        with pytest.raises(ApprovalGateError, match="diverged"):
+        with pytest.raises(ApprovalGateError, match="diverged state") as error:
             execute_approved_backfill(
                 connection,
                 _request(
@@ -72,6 +72,7 @@ def test_recovery_blocks_diverged_target_without_mutation(tmp_path: Path) -> Non
             )
         after = partition_content_identity(connection, source_year=2025)
 
+    assert error.value.reason == "diverged_target"
     assert after == diverged
 
 

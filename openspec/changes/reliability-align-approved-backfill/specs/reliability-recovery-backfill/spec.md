@@ -18,12 +18,32 @@ description: 후보 적재, 승인 거부 사유와 복구 프로필의 연도 �
 
 ### Requirement: Structured approval failure reasons
 
-승인 거부 시 호출자는 예외 메시지와 독립적으로 후보 불일치, 승인 누락, 오래된 대상 상태와 복구 전후 어느 쪽에도 해당하지 않는 대상 상태를 구별할 수 있어야 한다(SHALL).
+승인 백필이 거부되면 호출자는 기존 예외 메시지와 독립적으로 `ApprovalGateError.reason`에서 거부 사유를 판별할 수 있어야 한다(SHALL). 사유 없이 직접 생성한 기존 예외의 `reason`은 `None`이다.
+
+#### Scenario: Missing or mismatched approval
+
+- **WHEN** 승인이 없거나 필요한 동작, 제안 또는 요청 범위와 일치하지 않을 때
+- **THEN** 원천을 읽기 전에 `incomplete_approval`로 거부해야 한다.
+
+#### Scenario: Invalid staged candidate
+
+- **WHEN** 실행 후보의 내용 또는 적재 시각이 승인된 값과 다르거나 후보가 허용된 신선도 조건을 충족하지 못할 때
+- **THEN** `invalid_candidate`로 거부하고 대상에 쓰지 않아야 한다.
+
+#### Scenario: Target changes during replacement
+
+- **WHEN** 승인된 원본을 확인했으나 교체 트랜잭션에서 내용 또는 적재 시각이 달라졌을 때
+- **THEN** `stale_target`으로 거부하고 바뀐 상태를 보존해야 한다.
 
 #### Scenario: Divergence across recovery types
 
 - **WHEN** 내용 또는 지연 복구에서 대상이 승인된 변경 전 상태와 복구 후 상태 모두에 해당하지 않을 때
-- **THEN** 두 경로는 동일한 이탈 사유를 반환하고 대상에 쓰지 않아야 한다.
+- **THEN** 두 경로는 모두 `diverged_target`으로 거부하고 대상에 쓰지 않아야 한다.
+
+#### Scenario: Inconsistent source year representations
+
+- **WHEN** 원천 연도를 숫자로 대조할 때와 프로필의 문자열로 대조할 때 선택하는 행이 다를 때
+- **THEN** `profile_population_mismatch`로 거부하고 대상에 쓰지 않아야 한다.
 
 ### Requirement: Backfill year alias semantics
 
