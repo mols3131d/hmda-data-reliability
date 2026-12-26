@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 from pathlib import Path
+from typing import TextIO
 
 import pytest
 
+from hmda_reliability.data_platform.artifacts import ArtifactProjectionLockError
 from hmda_reliability.reliability import (
+    DbtImpactAnalyzer,
     ImpactAnalysisError,
     ImpactAnalysisRequest,
     Incident,
@@ -17,6 +21,66 @@ from hmda_reliability.reliability import (
 )
 
 pytestmark = pytest.mark.component
+
+
+def test_standalone_analyzer_holds_shared_lock_during_manifest_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    request = ImpactAnalysisRequest(
+        incident=_incident("raw.hmda_loans"),
+        dbt_manifest_path=_write_manifest(tmp_path),
+        dbt_run_results_path=_write_run_results(tmp_path),
+    )
+    read_text = Path.read_text
+    lock = tmp_path / ".artifact-promotion.lock"
+    blocked: list[Path] = []
+
+    def read_with_contender(path: Path, *, encoding: str) -> str:
+        with lock.open("a") as contender:
+            fcntl.flock(contender, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            blocked.append(path)
+        return read_text(path, encoding=encoding)
+
+    monkeypatch.setattr(Path, "read_text", read_with_contender)
+    result = DbtImpactAnalyzer().analyze(request)
+
+    assert blocked == [request.dbt_manifest_path]
+    assert result.incident.affected_assets == [
+        "stg_hmda_loans",
+        "mart_hmda_loan_outcomes",
+    ]
+    with lock.open("a") as writer:
+        fcntl.flock(writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+@pytest.mark.parametrize(
+    "operation", [fcntl.LOCK_SH, fcntl.LOCK_UN], ids=["enter", "exit"]
+)
+def test_standalone_analyzer_translates_reader_lock_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: int
+) -> None:
+    request = ImpactAnalysisRequest(
+        incident=_incident("raw.hmda_loans"),
+        dbt_manifest_path=_write_manifest(tmp_path),
+        dbt_run_results_path=_write_run_results(tmp_path),
+    )
+    failure = OSError("reader lock failed")
+    flock = fcntl.flock
+
+    def fail_lock(file: TextIO, mode: int) -> None:
+        if mode == operation:
+            raise failure
+        flock(file, mode)
+
+    monkeypatch.setattr(fcntl, "flock", fail_lock)
+    with pytest.raises(ImpactAnalysisError, match="lock") as error:
+        DbtImpactAnalyzer().analyze(request)
+
+    cause = error.value.__cause__
+    assert isinstance(cause, ArtifactProjectionLockError)
+    assert cause.__cause__ is failure
 
 
 def test_impact_analysis_finds_downstream_from_source(tmp_path: Path) -> None:

@@ -1,8 +1,8 @@
 """Current profile 기반 incident lifecycle을 analysis-only 경계로 조합한다.
 
 이 module은 detection, impact analysis, remediation draft까지만 계산하며 raw partition,
-approval, recovery, evaluation 또는 report output을 변경하지 않는다. dbt artifact
-일관성을 위한 shared lock은 lock file I/O를 수행할 수 있다.
+approval, recovery, evaluation 또는 report output을 변경하지 않는다.
+사고가 탐지된 경우에만 dbt 산출물의 공유 잠금 파일을 연다.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ from hmda_reliability.data_platform.artifacts import (
     ArtifactProjectionLockError,
     ArtifactProjectionReadError,
     artifact_projection_id,
-    artifact_projection_lock,
 )
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
 from hmda_reliability.hmda_data import (
@@ -27,17 +26,16 @@ from hmda_reliability.hmda_data import (
     partition_content_identity,
 )
 from hmda_reliability.reliability import (
+    DbtImpactAnalyzer,
     DetectionRequest,
     DetectionResult,
     DetectionThresholds,
-    ImpactAnalysisRequest,
     ImpactAnalysisResult,
     ProfileSnapshot,
     ProfileSnapshotRequest,
     RemediationDraft,
     RemediationDraftRequest,
     TableMetadataEvidenceRequest,
-    analyze_dbt_impact,
     create_profile_snapshot,
     create_remediation_draft,
     create_table_metadata_evidence,
@@ -64,8 +62,9 @@ def run_incident_lifecycle(
 
     Baseline은 current와 같은 asset과 partition이어야 한다. 실행은 raw partition,
     approval, recovery, evaluation output을 변경하지 않는 analysis-only 경계다.
-    Current dbt artifact를 일관되게 읽기 위한 shared lock file I/O는 수행할 수 있다.
-    Detection이 없으면 recovery proposal input identity도 반환하지 않는다.
+    사고가 없으면 dbt 산출물에 접근하지 않고 복구 입력 식별자도 반환하지 않는다.
+    공유 잠금 획득 실패와 작업 성공 후 해제 실패는 DataOperationError로 전달한다.
+    잠금 안의 작업이 먼저 실패하면 해제 오류가 겹쳐도 최초 오류를 보존한다.
     """
 
     observed_at = request.observed_at or datetime.now(UTC)
@@ -96,27 +95,17 @@ def run_incident_lifecycle(
                 thresholds=thresholds or DetectionThresholds(),
             )
         )
-        # Impact와 projection identity가 같은 current artifact projection을 보도록
-        # shared lock을 유지한 채 detection 전체를 분석한다.
-        with artifact_projection_lock(
-            request.dbt_manifest_path.parent,
-            exclusive=False,
-        ):
-            analyses = [
-                _analyze_detection(request, detection) for detection in detections
-            ]
-            dbt_projection_id = _dbt_projection_id(request) if analyses else None
-        # Recovery proposal의 target identity는 실제 incident가 있을 때만 필요하다.
-        target_content_identity = (
-            partition_content_identity(
+        analyses: list[_IncidentAnalysis] = []
+        dbt_projection_id = None
+        target_content_identity = None
+        if detections:
+            analyses, dbt_projection_id = _analyze_detections(request, detections)
+            target_content_identity = partition_content_identity(
                 connection,
                 table_name=request.raw_table_name,
                 source_year=request.source_year,
                 source_file=request.source_file,
             )
-            if analyses
-            else None
-        )
 
     return _build_lifecycle_result(
         metadata_row_count=int(cast(int, metadata_evidence.payload["row_count"])),
@@ -128,29 +117,39 @@ def run_incident_lifecycle(
     )
 
 
-def _analyze_detection(
+def _analyze_detections(
     request: DataOperationRequest,
-    detection: DetectionResult,
-) -> _IncidentAnalysis:
-    impact = analyze_dbt_impact(
-        ImpactAnalysisRequest(
-            incident=detection.incident,
-            dbt_manifest_path=request.dbt_manifest_path,
-            dbt_run_results_path=request.dbt_run_results_path,
-        )
-    )
-    draft = create_remediation_draft(
-        RemediationDraftRequest(
-            incident=impact.incident,
-            evidence=detection.evidence,
-            lineage_evidence=impact.lineage_evidence,
-        )
-    )
-    return _IncidentAnalysis(
-        detection=detection,
-        impact=impact,
-        draft=draft,
-    )
+    detections: list[DetectionResult],
+) -> tuple[list[_IncidentAnalysis], str]:
+    """모든 사고의 영향과 복구 입력 식별자가 같은 산출물 쌍을 가리키도록 한다."""
+    manifest = request.dbt_manifest_path
+    run_results = request.dbt_run_results_path
+    try:
+        with DbtImpactAnalyzer().read_projection(manifest, run_results) as analyze:
+            analyses = []
+            for detection in detections:
+                impact = analyze(detection.incident)
+                draft = create_remediation_draft(
+                    RemediationDraftRequest(
+                        incident=impact.incident,
+                        evidence=detection.evidence,
+                        lineage_evidence=impact.lineage_evidence,
+                    )
+                )
+                analyses.append(_IncidentAnalysis(detection, impact, draft))
+            return analyses, artifact_projection_id(manifest, run_results)
+    except ArtifactProjectionLockError as exc:
+        raise DataOperationError(
+            str(exc), context={"directory": str(manifest.parent)}
+        ) from exc
+    except ArtifactProjectionReadError as exc:
+        raise DataOperationError(
+            "dbt artifact를 읽을 수 없습니다.",
+            context={
+                "run_target_path": str(manifest.parent),
+                "artifact_path": str(exc.artifact_path),
+            },
+        ) from exc
 
 
 def _build_lifecycle_result(
@@ -197,37 +196,6 @@ def _build_lifecycle_result(
         target_content_identity=target_content_identity,
         dbt_projection_id=dbt_projection_id,
     )
-
-
-def _dbt_projection_id(request: DataOperationRequest) -> str:
-    """Current dbt projection의 manifest/run_results로부터 projection_id를 계산한다.
-
-    Reader lock 하에서 실행되며, lock 획득 실패 시 `ArtifactProjectionLockError`,
-    파일 읽기 실패 시 `ArtifactProjectionReadError`를 `DataOperationError`로 변환하여
-    호출자에게 의미 있는 실패 컨텍스트를 제공한다.
-    """
-    try:
-        with artifact_projection_lock(
-            request.dbt_manifest_path.parent,
-            exclusive=False,
-        ):
-            return artifact_projection_id(
-                request.dbt_manifest_path,
-                request.dbt_run_results_path,
-            )
-    except ArtifactProjectionLockError as exc:
-        raise DataOperationError(
-            "dbt artifact projection lock을 획득할 수 없습니다.",
-            context={"directory": str(request.dbt_manifest_path.parent)},
-        ) from exc
-    except ArtifactProjectionReadError as exc:
-        raise DataOperationError(
-            "dbt artifact를 읽을 수 없습니다.",
-            context={
-                "run_target_path": str(request.dbt_manifest_path.parent),
-                "artifact_path": str(exc.artifact_path),
-            },
-        ) from exc
 
 
 def _validate_profile_compatibility(

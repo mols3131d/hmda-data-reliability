@@ -1,4 +1,9 @@
-"""공유 아티팩트 reader 락 하에서 dbt 매니페스트 계통(lineage)을 분석한다."""
+"""공유 잠금으로 보호한 dbt 산출물에서 사고별 계통 영향을 분석한다."""
+
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from functools import partial
+from pathlib import Path
 
 from hmda_reliability.data_platform.artifacts import (
     ArtifactProjectionLockError,
@@ -7,59 +12,59 @@ from hmda_reliability.data_platform.artifacts import (
 from hmda_reliability.reliability.assessment.impact.manifest import DbtManifestGraph
 from hmda_reliability.reliability.assessment.impact.request import ImpactAnalysisRequest
 from hmda_reliability.reliability.assessment.impact.result import ImpactAnalysisResult
-from hmda_reliability.reliability.contracts import LineageEvidence
+from hmda_reliability.reliability.contracts import Incident, LineageEvidence
 from hmda_reliability.reliability.errors import ImpactAnalysisError
 
 
 class DbtImpactAnalyzer:
-    """아티팩트 변경 없이 incident에 downstream dbt 계통 evidence를 연결한다.
-
-    접근 제약 및 불변식:
-    1. dbt 디렉토리에 대한 읽기 전용 공유 락(`artifact_projection_lock`)을
-       획득하여 프로모션 작업과의 동시 접근 충돌을 방지한다.
-    2. dbt `run_results.json` 파일이 디렉토리에 실제로 존재하는지 검증한다.
-    3. 전이적 다운스트림(`downstream_assets`)을 분석하여 incident의
-       `affected_assets`에 투영한 불변의 `LineageEvidence`를 생성한다.
-    """
+    """원본 사고를 변경하지 않고 downstream 자산과 계통 근거를 연결한다."""
 
     def analyze(self, request: ImpactAnalysisRequest) -> ImpactAnalysisResult:
-        """복사된 incident와 계통 evidence를 반환한다; run-results 파일이 필요하다."""
+        """단일 사고를 분석하고 잠금 실패를 ImpactAnalysisError로 전달한다."""
 
         try:
-            # Share the manifest directory's reader lock with artifact promotion.
-            with artifact_projection_lock(
-                request.dbt_manifest_path.parent,
-                exclusive=False,
-            ):
-                graph = DbtManifestGraph.from_path(request.dbt_manifest_path)
-                if not request.dbt_run_results_path.is_file():
-                    msg = (
-                        "dbt run results를 찾을 수 없습니다: "
-                        f"path={request.dbt_run_results_path}"
-                    )
-                    raise ImpactAnalysisError(msg)
-                downstream_assets = graph.downstream_assets(request.incident.asset_name)
+            with self.read_projection(
+                request.dbt_manifest_path, request.dbt_run_results_path
+            ) as analyze:
+                return analyze(request.incident)
         except ArtifactProjectionLockError as exc:
-            raise ImpactAnalysisError(
-                "dbt artifact projection lock을 획득할 수 없습니다."
-            ) from exc
-        lineage_evidence = LineageEvidence(
-            lineage_id=_lineage_id(
-                request.incident.asset_name,
-                request.incident.partition,
-            ),
-            upstream_asset=request.incident.asset_name,
-            downstream_assets=downstream_assets,
-            dbt_manifest_path=str(request.dbt_manifest_path),
-            dbt_run_results_path=str(request.dbt_run_results_path),
-        )
-        incident = request.incident.model_copy(
-            update={"affected_assets": downstream_assets}
-        )
-        return ImpactAnalysisResult(
-            incident=incident,
-            lineage_evidence=lineage_evidence,
-        )
+            raise ImpactAnalysisError(str(exc)) from exc
+
+    @contextmanager
+    def read_projection(
+        self, manifest_path: Path, run_results_path: Path
+    ) -> Generator[Callable[[Incident], ImpactAnalysisResult]]:
+        """공유 잠금 안에서 하나의 그래프에 묶인 사고별 분석 함수를 제공한다.
+
+        같은 산출물 쌍이 필요한 추가 읽기는 컨텍스트 안에서 수행한다.
+        호출자가 진입·종료 시의 ArtifactProjectionLockError를 처리한다.
+        """
+        with artifact_projection_lock(manifest_path.parent, exclusive=False):
+            graph = DbtManifestGraph.from_path(manifest_path)
+            if not run_results_path.is_file():
+                msg = f"dbt run results를 찾을 수 없습니다: path={run_results_path}"
+                raise ImpactAnalysisError(msg)
+            yield partial(_analyze_incident, graph, manifest_path, run_results_path)
+
+
+def _analyze_incident(
+    graph: DbtManifestGraph,
+    manifest_path: Path,
+    run_results_path: Path,
+    incident: Incident,
+) -> ImpactAnalysisResult:
+    downstream_assets = graph.downstream_assets(incident.asset_name)
+    lineage_evidence = LineageEvidence(
+        lineage_id=_lineage_id(incident.asset_name, incident.partition),
+        upstream_asset=incident.asset_name,
+        downstream_assets=downstream_assets,
+        dbt_manifest_path=str(manifest_path),
+        dbt_run_results_path=str(run_results_path),
+    )
+    return ImpactAnalysisResult(
+        incident=incident.model_copy(update={"affected_assets": downstream_assets}),
+        lineage_evidence=lineage_evidence,
+    )
 
 
 def analyze_dbt_impact(request: ImpactAnalysisRequest) -> ImpactAnalysisResult:

@@ -17,6 +17,11 @@ description: 탐지 여부에 따라 산출물 접근 범위와 잠금 실패의
 - **THEN** 디렉터리나 잠금 파일을 만들지 않고 영향 분석과 투영 식별자 계산을 생략해야 한다.
 - **AND** 관측 행 수와 빈 사고 목록을 반환해야 한다.
 
+#### Scenario: No incident and existing artifacts
+
+- **WHEN** 산출물과 잠금 파일이 이미 있지만 사고가 탐지되지 않을 때
+- **THEN** 산출물과 잠금 파일을 열지 않고 관측 행 수와 빈 사고 목록을 반환해야 한다.
+
 #### Scenario: Multiple incidents while artifacts are promoted
 
 - **WHEN** 여러 사고를 분석하는 도중 다른 실행이 산출물 교체를 시도할 때
@@ -24,5 +29,10 @@ description: 탐지 여부에 따라 산출물 접근 범위와 잠금 실패의
 
 #### Scenario: Reader lock failure
 
-- **WHEN** 생애주기에서 공유 잠금을 획득하거나 해제하는 데 실패할 때
+- **WHEN** 공유 잠금 획득에 실패하거나 잠금 안의 작업이 성공한 뒤 해제에 실패할 때
 - **THEN** 호출자는 원인을 추적할 수 있는 `DataOperationError`를 받아야 한다.
+
+#### Scenario: Analysis and unlock both fail
+
+- **WHEN** 잠금 안의 작업이 실패하고 이어서 공유 잠금 해제도 실패할 때
+- **THEN** 호출자는 잠금 안에서 먼저 발생한 오류를 받아야 한다.
