@@ -14,14 +14,11 @@ import duckdb
 from hmda_reliability.reliability.errors import (
     ApprovalGateError,
     BackfillValidationError,
-    SchemaRecoveryCandidateError,
-    SchemaRecoveryValidationError,
 )
 from hmda_reliability.reliability.remediation import (
     ApprovedBackfillRequest,
     ApprovedSchemaRecoveryRequest,
     execute_approved_backfill,
-    execute_approved_schema_recovery,
 )
 from hmda_reliability.reliability_ai.contracts import AgenticReviewInput
 from hmda_reliability.reliability_ai.execution.contracts import (
@@ -53,12 +50,10 @@ def execute_delegated_task(
     artifact_root: Path = Path(".local/artifacts"),
     clock: Callable[[], float] = time.monotonic,
 ) -> ReportEnvelope:
-    """위임받은 조치 과업을 실행하거나 승인 필요 제안 및 불확실성을 보고한다.
+    """결측 급증을 조사하고 별도 승인된 백필만 실행해 결과를 보고한다.
 
-    안전성 원칙:
-    - 외부 승인(`Approval`) 없는 데이터베이스 변경은 엄격히 차단된다.
-    - 허가되지 않은 도구 호출이나 작업(`allowed_actions`)은 시도되지 않는다.
-    - 실행된 복구 작업에 대해서만 공식 `ExecutionReceipt`가 발행된다.
+    스키마 복구 요청이나 대상 충돌은 조사 전에 차단한다. 조사가 완료되어도
+    허용된 작업과 외부 승인이 없으면 데이터를 변경하지 않는다.
     """
     conflicts = _request_conflicts(
         task, review_input, approved_backfill_request, approved_schema_recovery_request
@@ -121,7 +116,6 @@ def execute_delegated_task(
         investigation_result,
         connection=connection,
         approved_backfill_request=approved_backfill_request,
-        approved_schema_recovery_request=approved_schema_recovery_request,
     )
 
 
@@ -142,42 +136,49 @@ def _request_conflicts(
                 snapshot_refs.add(reference)
     if not set(task.snapshot_refs).issubset(snapshot_refs):
         conflicts.append("task snapshot_refs conflict with the incident input")
+    if approved_schema_recovery_request is not None:
+        if approved_backfill_request is not None:
+            conflicts.append("only one approved recovery request may be supplied")
+        conflicts.append("schema recovery is not supported for null_spike")
+        return conflicts
+
+    request = approved_backfill_request
+    if request is None:
+        return conflicts
+    if "execute_approved_backfill" not in task.allowed_actions:
+        conflicts.append("execute_approved_backfill is not in task.allowed_actions")
+        return conflicts
+
+    # 프로필 요청이 사건의 논리 자산과 복구 대상의 물리 테이블을 연결한다.
+    profile = request.profile_request
     if (
-        approved_backfill_request is not None
-        and approved_schema_recovery_request is not None
+        request.approval.incident_id != incident.incident_id
+        or profile.asset_name != incident.asset_name
+        or profile.table_name != request.table_name
+        or str(profile.partition) != incident.partition
+        or str(request.source_year) != incident.partition
     ):
-        conflicts.append("only one approved recovery request may be supplied")
-    for action, request in (
-        ("execute_approved_backfill", approved_backfill_request),
-        ("execute_approved_schema_recovery", approved_schema_recovery_request),
-    ):
-        if request is None:
-            continue
-        if action not in task.allowed_actions:
-            conflicts.append(f"{action} is not in task.allowed_actions")
-            continue
-        partition = (
-            request.proposal.source_year
-            if isinstance(request, ApprovedBackfillRequest)
-            else request.proposal.observation_partition
+        conflicts.append(
+            "execute_approved_backfill target conflicts with the incident input"
         )
-        proposal = request.proposal
+    # 빈 목록은 전체 열을 측정하는 프로필 요청이다.
+    if (
+        profile.profile_columns
+        and review_input.target_column not in profile.profile_columns
+    ):
+        conflicts.append("backfill profile excludes the investigated column")
+    for proposal in (request.proposal, request.approval.recovery_proposal):
+        if proposal is None:
+            continue
         if (
             proposal.incident_id != incident.incident_id
-            or request.approval.incident_id != incident.incident_id
-            or proposal.table_name != incident.asset_name
-            or str(partition) != incident.partition
-            or request.profile_request.asset_name != incident.asset_name
-            or request.profile_request.table_name != incident.asset_name
-            or str(request.profile_request.partition) != incident.partition
-        ):
-            conflicts.append(f"{action} target conflicts with the incident input")
-        if isinstance(request, ApprovedBackfillRequest) and (
-            request.table_name != incident.asset_name
-            or str(request.source_year) != incident.partition
-            or request.proposal.incident_type != incident.incident_type
+            or proposal.incident_type != incident.incident_type
+            or proposal.table_name != request.table_name
+            or proposal.source_year != request.source_year
+            or proposal.source_file != request.source_file
         ):
             conflicts.append("backfill scope conflicts with the incident input")
+            break
     return conflicts
 
 
@@ -188,7 +189,6 @@ def _execute_and_report(
     *,
     connection: Any | None,
     approved_backfill_request: ApprovedBackfillRequest | None,
-    approved_schema_recovery_request: ApprovedSchemaRecoveryRequest | None,
 ) -> ReportEnvelope:
     incident = review_input.incident
     receipts: list[ExecutionReceipt] = []
@@ -242,91 +242,18 @@ def _execute_and_report(
                     blocked_or_unknown.append("backfill validation did not pass")
             except BackfillValidationError as exc:
                 receipts.append(
-                    _failed_recovery_receipt(
-                        task,
-                        action_type="backfill",
-                        approval_id=approved_backfill_request.approval.approval_id,
-                        proposal_id=approved_backfill_request.proposal.proposal_id,
-                        error=exc,
-                    )
+                    _failed_backfill_receipt(task, approved_backfill_request, exc)
                 )
                 blocked_or_unknown.append(f"backfill execution failed: {exc}")
                 report_status = _recovery_failure_status(exc.mutation_state)
             except (OSError, duckdb.Error) as exc:
                 receipts.append(
-                    _failed_recovery_receipt(
-                        task,
-                        action_type="backfill",
-                        approval_id=approved_backfill_request.approval.approval_id,
-                        proposal_id=approved_backfill_request.proposal.proposal_id,
-                        error=exc,
-                    )
+                    _failed_backfill_receipt(task, approved_backfill_request, exc)
                 )
                 blocked_or_unknown.append(f"backfill execution state unknown: {exc}")
                 report_status = "failed"
             except ApprovalGateError as exc:
                 blocked_or_unknown.append(f"backfill execution failed: {exc}")
-                report_status = "blocked"
-
-    # 승인된 스키마 복구 요청이 제공되었고 허용 목록에 포함된 경우
-    elif approved_schema_recovery_request is not None:
-        if "execute_approved_schema_recovery" not in task.allowed_actions:
-            blocked_or_unknown.append(
-                "execute_approved_schema_recovery is not in task.allowed_actions"
-            )
-            report_status = "blocked"
-        else:
-            try:
-                schema_result = execute_approved_schema_recovery(
-                    approved_schema_recovery_request
-                )
-                receipts.append(
-                    ExecutionReceipt(
-                        receipt_id=f"rec-schema-{uuid.uuid4().hex[:8]}",
-                        task_id=task.task_id,
-                        action_type="schema_recovery",
-                        executor="reliability.remediation.execute_approved_schema_recovery",
-                        approval_id=approved_schema_recovery_request.approval.approval_id,
-                        proposal_id=approved_schema_recovery_request.proposal.proposal_id,
-                        executed_at=datetime.now(UTC),
-                        success=schema_result.validation_passed,
-                        mutation_state=schema_result.mutation_state,
-                        before_state=str(schema_result.approved_before_state),
-                        after_state=str(schema_result.actual_state),
-                        revalidated=schema_result.validation_passed,
-                        reconciliation_action=schema_result.reconciliation_action,
-                        details=schema_result.model_dump(mode="json"),
-                    )
-                )
-                if not schema_result.validation_passed:
-                    report_status = "partial"
-                    blocked_or_unknown.append("schema recovery validation did not pass")
-            except SchemaRecoveryValidationError as exc:
-                receipts.append(
-                    _failed_recovery_receipt(
-                        task,
-                        action_type="schema_recovery",
-                        approval_id=approved_schema_recovery_request.approval.approval_id,
-                        proposal_id=approved_schema_recovery_request.proposal.proposal_id,
-                        error=exc,
-                    )
-                )
-                blocked_or_unknown.append(f"schema recovery execution failed: {exc}")
-                report_status = _recovery_failure_status(exc.mutation_state)
-            except (SchemaRecoveryCandidateError, OSError, duckdb.Error) as exc:
-                receipts.append(
-                    _failed_recovery_receipt(
-                        task,
-                        action_type="schema_recovery",
-                        approval_id=approved_schema_recovery_request.approval.approval_id,
-                        proposal_id=approved_schema_recovery_request.proposal.proposal_id,
-                        error=exc,
-                    )
-                )
-                blocked_or_unknown.append(f"schema recovery execution failed: {exc}")
-                report_status = "failed"
-            except ApprovalGateError as exc:
-                blocked_or_unknown.append(f"schema recovery execution failed: {exc}")
                 report_status = "blocked"
 
     # 승인된 복구 실행이 없는 일반 조치 제안 생성 (승인 필요 상태 유지)
@@ -391,59 +318,37 @@ def _recovery_failure_status(
             "partition_replaced",
             "already_recovered",
             "diverged_after_profile_failure",
-            "table_replaced",
-            "already_restored",
         }
         else "failed"
     )
 
 
-def _failed_recovery_receipt(
+def _failed_backfill_receipt(
     task: TaskEnvelope,
-    *,
-    action_type: str,
-    approval_id: str,
-    proposal_id: str,
-    error: (
-        BackfillValidationError
-        | SchemaRecoveryValidationError
-        | SchemaRecoveryCandidateError
-        | OSError
-        | duckdb.Error
-    ),
+    request: ApprovedBackfillRequest,
+    error: BackfillValidationError | OSError | duckdb.Error,
 ) -> ExecutionReceipt:
     mutation_state = "not_reported"
     reconciliation_action = None
-    failure_stage = None
     context: dict[str, Any] = {}
-    if isinstance(error, (BackfillValidationError, SchemaRecoveryValidationError)):
+    if isinstance(error, BackfillValidationError):
         mutation_state = error.mutation_state or mutation_state
         reconciliation_action = error.reconciliation_action
-        context = error.context
-        if isinstance(error, SchemaRecoveryValidationError):
-            failure_stage = error.failure_stage
-    elif isinstance(error, SchemaRecoveryCandidateError):
-        mutation_state = "not_started"
-        failure_stage = "before_target_mutation"
         context = error.context
     return ExecutionReceipt(
         receipt_id=f"rec-{uuid.uuid4().hex}",
         task_id=task.task_id,
-        action_type=action_type,
-        executor=(
-            "reliability.remediation.execute_approved_backfill"
-            if action_type == "backfill"
-            else "reliability.remediation.execute_approved_schema_recovery"
-        ),
-        approval_id=approval_id,
-        proposal_id=proposal_id,
+        action_type="backfill",
+        executor="reliability.remediation.execute_approved_backfill",
+        approval_id=request.approval.approval_id,
+        proposal_id=request.proposal.proposal_id,
         executed_at=datetime.now(UTC),
         success=False,
         mutation_state=mutation_state,
         failure_code=type(error).__name__,
         reconciliation_action=reconciliation_action,
         details={
-            "failure_stage": failure_stage,
+            "failure_stage": None,
             "context": context,
             "failure_message": str(error),
         },

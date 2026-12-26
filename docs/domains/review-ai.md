@@ -61,11 +61,15 @@ Profile 도구는 live profiling이 아니다. Dbt의 current 관측은 과거 �
 
 ## Delegated Execution
 
-[execute_delegated_task](../../src/hmda_reliability/reliability_ai/execution/service.py)는 Task·조사 입력·caller의 approved request를 먼저 대조한다. 다른 incident·target·partition·snapshot reference, 동시 Backfill/schema 요청은 차단한다. Task와 caller 설정의 교집합·최소 예산을 사용하고 조사 실패 뒤에는 mutation으로 진행하지 않는다.
+[execute_delegated_task](../../src/hmda_reliability/reliability_ai/execution/service.py)는 결측 급증(`null_spike`) 조사와 승인된 파티션 백필을 연결한다. 사건과 프로필 요청은 논리 자산명(`asset_name`)으로, 백필 제안·실행 요청·프로필 요청은 물리 테이블명(`table_name`)으로 대조한다. 재검증할 열을 지정할 때는 사건 대상 열을 포함해야 한다. 빈 목록은 전체 열을 측정한다.
 
-조사 결과가 `completed`가 아니면 승인 요청이 있어도 `failed` 보고로 끝나며 실행 영수증은 없다. 별도 승인으로 [복구 API](../../src/hmda_reliability/reliability/remediation/__init__.py)를 직접 호출하면 해당 API가 승인과 대상 상태를 확인하고 재검증 결과를 반환한다. 이때 실패한 위임 보고는 바뀌지 않는다.
+사건, 대상, 파티션, 스냅샷 참조가 충돌하거나 허용되지 않은 실행을 요청하면 조사 전에 차단한다. 테이블 스키마 복구는 [별도 복구 절차](reliability.md)를 사용한다.
 
-AI의 `ActionProposal`이나 상위 모델의 위임은 승인이 아니다. Caller가 별도로 제공한 authoritative request만 기존 deterministic executor로 전달한다. [ReportEnvelope](../../src/hmda_reliability/reliability_ai/execution/contracts.py)는 원래 Task, 조사·proposal·실행 receipt와 차단·미확인 사항을 함께 전달한다. 실행 receipt는 실제 결과의 소비자이며 domain의 mutation·재검증·reconciliation 의미를 다시 정의하지 않는다.
+조사에는 작업과 호출자가 모두 허용한 도구와 더 작은 예산을 적용한다. 조사 결과가 `completed`가 아니면 승인 요청이 있어도 `failed` 보고로 끝나며 실행 영수증은 없다. 별도 승인으로 [복구 API](../../src/hmda_reliability/reliability/remediation/__init__.py)를 직접 호출하면 해당 API가 승인과 대상 상태를 확인하고 재검증 결과를 반환한다. 이때 실패한 위임 보고는 바뀌지 않는다.
+
+조사를 마치고 외부 실행 요청이 없으면 표준 결측 급증 초안은 제안 없이 `completed`로 보고한다. 초안에 승인이 필요한 백필 제안이 있으면 `ActionProposal`을 담아 `awaiting_approval`로 보고한다. 두 경우 모두 데이터 변경이나 실행 영수증은 없다.
+
+`TaskEnvelope`와 `ActionProposal`에는 승인 권한이 없다. 호출자가 제공한 `ApprovedBackfillRequest`는 복구 API에서 승인을 검증한 뒤 실행한다. [ReportEnvelope](../../src/hmda_reliability/reliability_ai/execution/contracts.py)는 원래 작업, 조사 결과, 제안, 실행 영수증과 차단·미확인 사항을 구분한다. 영수증에는 복구 API가 보고한 변경 상태와 재검증 결과, 후속 조치를 보존한다.
 
 ## Provenance And Evaluation
 
