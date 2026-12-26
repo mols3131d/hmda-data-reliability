@@ -78,7 +78,8 @@ Python 호출자는 [공개 API](../../src/hmda_reliability/data_operations/__in
 
 - Incident lifecycle은 raw partition, approval state, recovery/evaluation output을 변경하지 않는다.
 - Baseline/current가 같은 asset·partition을 식별하지 않으면 비교를 중단한다.
-- Incident가 없으면 recovery proposal 입력을 만들지 않는다.
+- 사고가 없으면 dbt 산출물이나 잠금 파일에 접근하지 않고 복구 제안 입력도 만들지 않는다.
+- 사고가 있으면 [모든 사고의 영향 분석과 투영 식별자 계산](../../tests/data_operations/test_incident_lifecycle.design.md)을 한 번의 공유 잠금 안에서 수행한다. 잠금 획득에 실패하거나 작업 성공 후 잠금 해제에 실패하면 `DataOperationError.context["directory"]`에서 대상 디렉터리를 확인할 수 있다. 작업이 먼저 실패했다면 해제 오류가 겹쳐도 최초 오류를 보존한다.
 
 ## Reading Order
 

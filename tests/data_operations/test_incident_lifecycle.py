@@ -1,22 +1,32 @@
-"""Incident lifecycle 단계 경계 테스트."""
+"""실제 파티션을 비교하고 탐지된 사고만 같은 dbt 산출물로 분석하는 경계."""
 
 from __future__ import annotations
 
+import fcntl
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import IO, Any, TextIO
 
 import pytest
 
 from hmda_reliability.data_operations import (
     DataOperationError,
     DataOperationRequest,
+    DbtBuildResult,
+    promote_dbt_artifacts,
     run_incident_lifecycle,
     runner,
+)
+from hmda_reliability.data_platform.artifacts import (
+    ArtifactProjectionLockError,
+    ArtifactProjectionReadError,
+    artifact_projection_id,
 )
 from hmda_reliability.data_platform.duckdb import DuckDBConnectionManager
 from hmda_reliability.reliability import (
     DetectionThresholds,
+    ImpactAnalysisError,
     ProfileSnapshot,
     ProfileSnapshotRequest,
     create_profile_snapshot,
@@ -97,25 +107,43 @@ def test_lifecycle_analyzes_all_detections_in_order(tmp_path: Path) -> None:
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("artifacts_exist", [False, True], ids=["absent", "present"])
 def test_lifecycle_skips_impact_when_no_incident(
-    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    artifacts_exist: bool,
 ) -> None:
-    """정상 profile은 빈 요약을 반환하고 impact analysis를 호출하지 않는다."""
+    """무사고 조회에 산출물이 필요 없고 기존 잠금 파일도 잘리지 않는다."""
 
     request = _prepare_request(tmp_path)
     baseline = _current_snapshot(request)
+    directory = request.dbt_manifest_path.parent
+    lock = directory / ".artifact-promotion.lock"
+    if artifacts_exist:
+        lock.write_bytes(b"untouched")
+    else:
+        directory.rename(tmp_path / "unused")
 
-    def fail_on_impact(*args: object, **kwargs: object) -> None:
-        pytest.fail("incident가 없을 때 impact analysis를 실행하면 안 됩니다.")
+    opened: list[Path] = []
+    open_file = Path.open
 
-    monkeypatch.setattr(
-        "hmda_reliability.data_operations.incident_lifecycle.analyze_dbt_impact",
-        fail_on_impact,
-    )
+    def observe_open(path: Path, mode: str = "r", *args: Any, **kwargs: Any) -> IO[Any]:
+        if path.parent == directory:
+            opened.append(path)
+        return open_file(path, mode, *args, **kwargs)
 
-    result = run_incident_lifecycle(request, baseline)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "open", observe_open)
+        result = run_incident_lifecycle(request, baseline)
 
+    if artifacts_exist:
+        assert lock.read_bytes() == b"untouched"
+    else:
+        assert not directory.exists()
+    assert opened == []
+    assert result.metadata_row_count == 4
+    assert result.baseline_row_count == 4
+    assert result.current_row_count == 4
     assert result.detected_incident_ids == []
     assert result.detected_incident_types == []
     assert result.evidence_refs == []
@@ -125,6 +153,165 @@ def test_lifecycle_skips_impact_when_no_incident(
     assert result.validation_actions == []
     assert result.target_content_identity is None
     assert result.dbt_projection_id is None
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("null_rates", "expected_types"),
+    [
+        (None, ["volume_drop"]),
+        ({"income": 0.0, "loan_amount": 0.0}, ["volume_drop", "null_spike"]),
+    ],
+    ids=["single", "multiple"],
+)
+def test_lifecycle_uses_one_shared_lock(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    null_rates: dict[str, float] | None,
+    expected_types: list[str],
+) -> None:
+    request = _prepare_request(tmp_path)
+    baseline = _baseline_snapshot(request, row_count=10, null_rates=null_rates)
+    operations: list[int] = []
+    flock = fcntl.flock
+
+    def observe_lock(file: TextIO, operation: int) -> None:
+        operations.append(operation)
+        flock(file, operation)
+
+    monkeypatch.setattr(fcntl, "flock", observe_lock)
+    result = run_incident_lifecycle(request, baseline)
+
+    assert result.detected_incident_types == expected_types
+    assert result.dbt_projection_id == artifact_projection_id(
+        request.dbt_manifest_path, request.dbt_run_results_path
+    )
+    assert operations == [fcntl.LOCK_SH, fcntl.LOCK_UN]
+
+
+@pytest.mark.integration
+def test_lifecycle_blocks_promotion_through_projection_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """별도 파일 핸들로 승격을 시도해 시간 지연 없이 실제 잠금 경합을 확인한다."""
+    request = _prepare_request(tmp_path)
+    baseline = _baseline_snapshot(
+        request, row_count=10, null_rates={"income": 0.0, "loan_amount": 0.0}
+    )
+    manifest = request.dbt_manifest_path
+    results = request.dbt_run_results_path
+    original_id = artifact_projection_id(manifest, results)
+    candidate = _replacement_pair(tmp_path)
+    blocked: set[tuple[Path, str]] = set()
+    flock = fcntl.flock
+    open_file = Path.open
+
+    def nonblocking_writer(file: TextIO, operation: int) -> None:
+        if operation == fcntl.LOCK_EX:
+            operation |= fcntl.LOCK_NB
+        flock(file, operation)
+
+    def try_promotion_on_read(
+        path: Path, mode: str = "r", *args: Any, **kwargs: Any
+    ) -> IO[Any]:
+        if path in (manifest, results):
+            with pytest.raises(DataOperationError) as error:
+                promote_dbt_artifacts(candidate, request)
+            cause = error.value.__cause__
+            assert isinstance(cause, ArtifactProjectionLockError)
+            assert isinstance(cause.__cause__, BlockingIOError)
+            blocked.add((path, mode))
+        return open_file(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(fcntl, "flock", nonblocking_writer)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "open", try_promotion_on_read)
+        result = run_incident_lifecycle(request, baseline)
+
+    assert blocked == {(manifest, "r"), (manifest, "rb"), (results, "rb")}
+    assert result.detected_incident_types == ["volume_drop", "null_spike"]
+    assert result.affected_assets == ["stg_hmda_loans", "mart_hmda_loan_outcomes"]
+    assert result.dbt_projection_id == original_id
+    promote_dbt_artifacts(candidate, request)
+    assert artifact_projection_id(manifest, results) == candidate.projection_id
+    assert candidate.projection_id != original_id
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "operation", [fcntl.LOCK_SH, fcntl.LOCK_UN], ids=["enter", "exit"]
+)
+def test_lifecycle_translates_reader_lock_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: int
+) -> None:
+    request = _prepare_request(tmp_path)
+    baseline = _baseline_snapshot(request, row_count=10)
+    failure = OSError("reader lock failed")
+    flock = fcntl.flock
+    reader: TextIO | None = None
+
+    def fail_outer_lock(file: TextIO, mode: int) -> None:
+        nonlocal reader
+        if reader is None:
+            reader = file
+        if file is reader and mode == operation:
+            raise failure
+        flock(file, mode)
+
+    monkeypatch.setattr(fcntl, "flock", fail_outer_lock)
+    with pytest.raises(DataOperationError, match="lock") as error:
+        run_incident_lifecycle(request, baseline)
+
+    assert error.value.context["directory"] == str(request.dbt_manifest_path.parent)
+    cause = error.value.__cause__
+    assert isinstance(cause, ArtifactProjectionLockError)
+    assert cause.__cause__ is failure
+
+
+@pytest.mark.integration
+def test_lifecycle_preserves_impact_failure_when_unlock_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    request = _prepare_request(tmp_path)
+    baseline = _baseline_snapshot(request, row_count=10)
+    request.dbt_run_results_path.unlink()
+    flock = fcntl.flock
+
+    def fail_unlock(file: TextIO, operation: int) -> None:
+        if operation == fcntl.LOCK_UN:
+            raise OSError("unlock failed")
+        flock(file, operation)
+
+    monkeypatch.setattr(fcntl, "flock", fail_unlock)
+    with pytest.raises(ImpactAnalysisError, match="run results"):
+        run_incident_lifecycle(request, baseline)
+
+
+@pytest.mark.integration
+def test_lifecycle_preserves_projection_read_error_context(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    request = _prepare_request(tmp_path)
+    baseline = _baseline_snapshot(request, row_count=10)
+    read_bytes = Path.read_bytes
+    failure = OSError("cannot read run results")
+
+    def fail_results_read(path: Path) -> bytes:
+        if path == request.dbt_run_results_path:
+            raise failure
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", fail_results_read)
+    with pytest.raises(DataOperationError) as error:
+        run_incident_lifecycle(request, baseline)
+
+    assert error.value.context["run_target_path"] == str(
+        request.dbt_manifest_path.parent
+    )
+    assert error.value.context["artifact_path"] == str(request.dbt_run_results_path)
+    cause = error.value.__cause__
+    assert isinstance(cause, ArtifactProjectionReadError)
+    assert cause.__cause__ is failure
 
 
 @pytest.mark.unit
@@ -312,6 +499,21 @@ def test_lifecycle_evaluates_new_year_partition_synthetic_defect(
         ).fetchone()
     assert main_rows == (4,)
     assert main_2026 == (0,)
+
+
+def _replacement_pair(tmp_path: Path) -> DbtBuildResult:
+    manifest = tmp_path / "manifest.json"
+    results = tmp_path / "run_results.json"
+    manifest.write_text('{"nodes": {}}', encoding="utf-8")
+    results.write_text('{"results": []}', encoding="utf-8")
+    return DbtBuildResult(
+        command=["dbt", "build"],
+        return_code=0,
+        manifest_path=manifest,
+        run_results_path=results,
+        projection_id=artifact_projection_id(manifest, results),
+        succeeded=True,
+    )
 
 
 def _prepare_request(tmp_path: Path) -> DataOperationRequest:
