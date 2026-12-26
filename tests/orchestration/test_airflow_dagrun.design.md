@@ -50,5 +50,5 @@ uv run pytest tests/orchestration/test_airflow_dagrun.py
 
 - Scheduler daemon, executor service, 자동 schedule, distributed execution을 입증하지 않는다. `dags test` 실행과 service-managed 실행을 동일시하지 않는다.
 - 모든 TaskInstance 중간 상태의 연속 관찰이나 28개 Spec Scenario 전체의 종단 간 재실행을 주장하지 않는다.
-- Promotion 중 파일 교체 실패, lock-bound gate recheck, config precedence와 domain policy의 상세 경계는 기존 [dbt runner tests](../data_operations/test_dbt_runner.py), [quality gate tests](../data_operations/test_quality_gate.py), [config tests](test_config.py), [task wrapper tests](test_airflow_execution.py)가 소유한다.
+- [승격 중 교체 실패](../data_operations/test_dbt_promotion.py), [실제 dbt 실패와 재시도](../data_operations/test_dbt_failures.py), [잠금 안의 재검사](../data_operations/test_dbt_runner.py), [품질 정책](../data_operations/test_quality_gate.py), [설정 우선순위](test_config.py), [태스크 호출](test_airflow_execution.py)은 각 테스트에서 검증한다.
 - DAGRun failed는 dbt가 작성한 분석 테이블의 rollback을 뜻하지 않는다. 이 모듈의 실패 보존 oracle은 analytics 이벤트와 current artifact pair다.
