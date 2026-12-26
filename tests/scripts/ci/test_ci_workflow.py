@@ -152,7 +152,7 @@ def test_wrapper_changes_select_data_checks_only_for_changed_data(
         ("scripts/ci/changed_files.py", False, False),
         ("tests/scripts/ci/test_ci_steps.py", False, False),
         ("src/hmda_reliability/logger.py", True, False),
-        ("src/hmda_reliability/configs/default.yaml", True, False),
+        ("src/hmda_reliability/reliability_ai/evaluation/cases.json", True, False),
         ("pyproject.toml", True, True),
         ("uv.lock", True, True),
         (".python-version", True, True),

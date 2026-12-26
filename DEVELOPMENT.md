@@ -40,6 +40,8 @@
 | Orchestration      | `Apache Airflow 3.3.0`                                                                       |
 | Analysis           | `Polars`                                                                                     |
 
+Python 타입 검사는 `ty`로 통일한다. `mise run lint`는 프로젝트 전체에 `ty check`를 실행한다. [CI](docs/development/testing.md)는 애플리케이션 소스나 의존성이 바뀌면 프로젝트 전체를 검사한다.
+
 ## Layer Tool Choices
 
 | Layer           | Tools                    | Responsibility                                 |
@@ -52,12 +54,12 @@
 | AI runtime      | `OpenAI` Python SDK      | OpenAI-compatible bounded provider invocation  |
 | Orchestration   | `Apache Airflow`         | DAG dependency와 task/data-update evidence     |
 
-`PyIceberg`는 dependency로 존재하지만 active table engine으로 사용하지 않는다. Spark, cloud warehouse, FastAPI 기반 통합 pipeline CLI, 외부 catalog와 approval UI는 현재 active toolchain에 포함하지 않는다. Langfuse SDK의 OpenTelemetry 관측은 AI invocation에 한정하며 별도 telemetry platform을 운영하지 않는다.
+PyIceberg, Spark, cloud warehouse, FastAPI 기반 통합 pipeline CLI, 외부 catalog와 approval UI는 현재 active toolchain에 포함하지 않는다. Langfuse SDK의 OpenTelemetry 관측은 AI invocation에 한정하며 별도 telemetry platform을 운영하지 않는다.
 
 ## Package And Directory Layout
 
 - 애플리케이션 package root는 `src/hmda_reliability/`다.
-- 새 package를 만들기 전에 `configs`, `data_operations`, `data_platform`, `hmda_data`, `incident_evaluation`, `orchestration`, `reliability`, `reliability_ai`, `runtime_ai`, `shared` 중 기존 domain을 우선 사용한다.
+- 새 패키지를 만들기 전에 [도메인별 책임](docs/domains/OVERVIEW.md#ownership-map)을 확인한다. 기존 도메인은 `data_operations`, `data_platform`, `hmda_data`, `incident_evaluation`, `orchestration`, `reliability`, `reliability_ai`, `runtime_ai`다.
 
 | Directory  | Purpose                              |
 | ---------- | ------------------------------------ |

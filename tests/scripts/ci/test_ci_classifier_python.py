@@ -132,6 +132,7 @@ def test_new_script_needs_no_mapping_entry() -> None:
         "data_platform",
         "hmda_data",
         "data_operations",
+        "incident_evaluation",
         "reliability",
         "reliability_ai",
         "runtime_ai",
@@ -145,12 +146,12 @@ def test_source_domains_need_no_manual_reverse_dependency_table(domain: str) -> 
 
 
 @pytest.mark.component
-def test_shared_source_triggers_full_type_fallback() -> None:
-    """Shared source는 project-wide type check로 fallback한다."""
-    out = run_classifier(["src/hmda_reliability/shared/example.py"])
+def test_removed_package_still_triggers_full_validation() -> None:
+    out = run_classifier(["src/hmda_reliability/shared/__init__.py"])
     assert out["python"] == "true"
     assert out["full_tests"] == "true"
     assert out["full_type"] == "true"
+    assert out["build"] == out["tach"] == "true"
 
 
 @pytest.mark.component

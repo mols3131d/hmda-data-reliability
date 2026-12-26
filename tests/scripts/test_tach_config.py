@@ -25,7 +25,10 @@ def test_tach_configuration_covers_source_and_only_forbids_canonical_edges() -> 
         *{
             f"hmda_reliability.{path.name}"
             for path in (REPO_ROOT / "src" / "hmda_reliability").iterdir()
-            if path.is_dir() and not path.name.startswith((".", "_"))
+            if path.is_dir()
+            and not path.name.startswith((".", "_"))
+            # 패키지를 삭제한 뒤 로컬에 바이트코드 디렉터리만 남을 수 있다.
+            and any(child.name != "__pycache__" for child in path.iterdir())
         },
     }
 
