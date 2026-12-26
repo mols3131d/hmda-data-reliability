@@ -21,7 +21,7 @@ tags:
 
 ## Start Here
 
-변경과 직접 관련된 가장 좁은 범위부터 실행한다. 통과하면 관련 package suite로 넓히고, shared fixture·import·설정을 바꿨거나 영향 범위가 불확실할 때 전체 suite를 실행한다.
+실패 원인으로 테스트를 찾으려면 [장애별 코드와 회귀 테스트](../domains/OVERVIEW.md#goal-based-reading-paths)에서 시작한다. 변경과 직접 관련된 가장 좁은 범위부터 실행한다. 통과하면 관련 package suite로 넓히고, shared fixture·import·설정을 바꿨거나 영향 범위가 불확실할 때 전체 suite를 실행한다.
 
 | Context          | Command                                                                   |
 | ---------------- | ------------------------------------------------------------------------- |

@@ -74,6 +74,8 @@ Source root는 `src`다. `hmda_reliability` module이 package root의 `__init__.
 
 [사고 평가 경계](../../ARCHITECTURE.md#incident-evaluation-dependencies)는 `cannot_depend_on`으로 검사한다. 함수 안의 import도 실행 의존이다.
 
+[Airflow 실행 범위](../../domains/orchestration.md#scope)에 따라 `orchestration`에서 합성 평가의 신규·호환 모듈과 `reliability_ai`, `runtime_ai`를 직접 가져오면 Tach가 차단한다. [평가 경계 검사](../../../tests/reliability/test_evaluation_boundaries.py)는 `reliability`가 다시 공개한 평가 이름을 통한 접근도 확인한다. DAG의 태스크 순서와 실행 결과는 [Airflow 테스트](../../../tests/orchestration/)에서 검증한다.
+
 - `reliability`의 운영 코드는 `data_operations`와 `incident_evaluation`을 가져올 수 없다. `data_operations`도 평가 구현이나 호환 패키지를 가져올 수 없다.
 - `reliability.evaluation`은 호환용 하위 모듈로 구분한다. 평가 구현을 재노출할 수 있지만 Data Operations나 AI를 가져올 수 없다. 운영 코드와 평가 구현에서는 `hmda_reliability`나 `reliability` 전체를 가져오지 않고 필요한 이름을 명시한다. AST는 두 패키지의 별칭·와일드카드 import와 루트의 평가 이름을 직접 가져오거나 전체 경로로 호출하는 경우를 검사한다. 동적 import나 문자열로 조합한 속성은 검사 범위 밖이다.
 - `incident_evaluation`은 호환 패키지나 AI를 가져오지 않는다. `runtime_ai`도 평가 구현과 호환 패키지를 가져오지 않는다.
