@@ -144,6 +144,31 @@ class Scenario(StrEnum):
     FAILURE = "failure"
 
 
+IMPACT_CALL = ToolCall(
+    id="impact",
+    function=ToolCallFunction(
+        name="inspect_dbt_impact",
+        arguments='{"asset_name":"raw.hmda_loans"}',
+    ),
+)
+IMPACT_RESPONSE = TransportResponse(content="", tool_calls=(IMPACT_CALL,))
+EMPTY_RESPONSE = TransportResponse(content="")
+REPORT = canonical_json_bytes(
+    {
+        "findings": [
+            {
+                "topic": "income",
+                "description": "결측률이 0%에서 12%로 상승했다.",
+                "evidence_refs": ["ev_null_spike_raw_hmda_loans_2025_income"],
+            }
+        ],
+        "hypotheses": [],
+        "uncertainties": [],
+    }
+).decode("utf-8")
+REPORT_RESPONSE = TransportResponse(content=REPORT)
+
+
 class Simulation:
     """고정 응답과 가상 시간만 제공한다. 중단과 재시도는 조사와 adapter가 결정한다."""
 
@@ -179,28 +204,9 @@ class Simulation:
 
         self.now = max(self.now, 8.0)
         if self.scenario is Scenario.EMPTY:
-            return TransportResponse(content="")
+            return EMPTY_RESPONSE
         if self.scenario is Scenario.REPEAT or not any(
             message.role == "tool" for message in request.messages
         ):
-            call = ToolCall(
-                id="impact",
-                function=ToolCallFunction(
-                    name="inspect_dbt_impact",
-                    arguments='{"asset_name":"raw.hmda_loans"}',
-                ),
-            )
-            return TransportResponse(content="", tool_calls=(call,))
-
-        report = {
-            "findings": [
-                {
-                    "topic": "income",
-                    "description": "결측률이 0%에서 12%로 상승했다.",
-                    "evidence_refs": ["ev_null_spike_raw_hmda_loans_2025_income"],
-                }
-            ],
-            "hypotheses": [],
-            "uncertainties": [],
-        }
-        return TransportResponse(content=canonical_json_bytes(report).decode("utf-8"))
+            return IMPACT_RESPONSE
+        return REPORT_RESPONSE

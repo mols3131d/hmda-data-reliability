@@ -49,7 +49,7 @@ class _Provenance(_Fields):
     source: Literal["dbt_artifact"]
     projection_id: str
     observed_at: AwareDatetime
-    lineage_id: str = Field(min_length=1)
+    lineage_id: Literal["lineage_raw_hmda_loans_2025"]
 
 
 class _Impact(_Fields):
@@ -79,7 +79,8 @@ def validate_tool(call: ToolCall, record: ToolCallRecord, output: str) -> None:
     try:
         _check_projection(record)
         if (
-            record.call_id != call.id
+            call != synthetic.IMPACT_CALL
+            or record.call_id != call.id
             or record.tool_name != call.function.name
             or canonical_json_bytes(record.arguments)
             != canonical_json_bytes(json.loads(call.function.arguments))
@@ -122,6 +123,16 @@ class _Start(_Attempt):
 class _Response(_Attempt):
     elapsed: float = Field(ge=0)
     response: TransportResponse
+
+
+def validate_response(response: TransportResponse) -> None:
+    # 허용한 합성 자료만 보관한다. 응답에 섞인 임의 본문이나 요청 ID도 거절한다.
+    if response not in (
+        synthetic.EMPTY_RESPONSE,
+        synthetic.IMPACT_RESPONSE,
+        synthetic.REPORT_RESPONSE,
+    ):
+        raise JournalError("unexpected_response")
 
 
 def validate_failure(code: str, retryable: bool) -> None:
@@ -275,6 +286,8 @@ class _Timeline:
                 raise JournalError("corrupt")
             if isinstance(event, _Failure):
                 validate_failure(event.failure_code, event.retryable)
+                if event.retryable and following is None:
+                    raise JournalError("missing")
                 if following == "wait" and not event.retryable:
                     raise JournalError("inconsistent_failure")
                 if following is None:
@@ -282,6 +295,7 @@ class _Timeline:
                 elif following != "wait":
                     raise JournalError("out_of_order")
             else:
+                validate_response(event.response)
                 self.group("provider", "returned", "after_store")
                 if following == "wait":
                     raise JournalError("out_of_order")
@@ -301,6 +315,40 @@ class _Timeline:
         elif isinstance(event, _Tool):
             self.group("before_identity", "before_tool", "dispatch")
             validate_tool(event.call, event.record, event.output)
+
+
+def _check_turn_links(record: Loaded) -> None:
+    # 저장된 턴과 사건의 참조만 확인한다. 최종 성공·실패는 루프에서 다시 판정한다.
+    assistants = [turn for turn in record.result.turns if turn.role == "assistant"]
+    tools = [turn for turn in record.result.turns if turn.role == "tool"]
+    outcomes = {data["turn"]: data for kind, data in record.events if kind == "outcome"}
+    observed = [data for kind, data in record.events if kind == "tool"]
+    if (
+        len(assistants) != len(outcomes)
+        or len(tools) != len(observed)
+        or len(record.result.tool_calls) != len(observed)
+    ):
+        raise JournalError("missing")
+    for index, turn in enumerate(assistants):
+        last = outcomes[index]
+        if turn.turn != index or turn.attempt_count != last["attempt"]:
+            raise JournalError("out_of_order")
+        if "response" in last:
+            response = TransportResponse.model_validate(last["response"])
+            calls = [call.model_dump(mode="json") for call in response.tool_calls]
+            if turn.content != response.content or canonical_json_bytes(
+                turn.tool_calls
+            ) != canonical_json_bytes(calls):
+                raise JournalError("corrupt")
+    for data, turn, tool in zip(observed, tools, record.result.tool_calls, strict=True):
+        if (
+            data["turn"] != turn.turn
+            or data["output"] != turn.content
+            or turn.tool_call_id != tool.call_id
+            or canonical_json_bytes(tool.model_dump(mode="json"))
+            != canonical_json_bytes(data["record"])
+        ):
+            raise JournalError("corrupt")
 
 
 def validated_record(path: Path) -> Loaded:
@@ -323,4 +371,5 @@ def validated_record(path: Path) -> Loaded:
         timeline.bind(_event(kind, data), following)
     if timeline.index != len(record.samples):
         raise JournalError("out_of_order")
+    _check_turn_links(record)
     return record

@@ -24,6 +24,7 @@ from hmda_reliability.reliability_ai.investigation.observations import Observati
 from hmda_reliability.reliability_ai.investigation.records import InvestigationRun
 from hmda_reliability.reliability_ai.investigation.replay_validation import (
     validate_failure,
+    validate_response,
     validate_tool,
     validated_record,
 )
@@ -78,6 +79,7 @@ class _Capture:
         except ProviderTransportError as exc:
             validate_failure(exc.failure_code, exc.retryable)
             return {"failure_code": exc.failure_code, "retryable": exc.retryable}
+        validate_response(response)
         return {"response": response.model_dump(mode="json")}
 
     def sleep(self, delay: float) -> None:

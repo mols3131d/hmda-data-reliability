@@ -502,7 +502,7 @@ def test_bool_is_not_a_numeric_fact_and_tool_provenance_is_required(
     assert replay.replay_investigation(valid, expected=path).status == "unreplayable"
 
 
-@pytest.mark.parametrize("field", ["observed_at", "projection_id"])
+@pytest.mark.parametrize("field", ["observed_at", "projection_id", "lineage_id"])
 def test_recording_rejects_incomplete_tool_projection_before_write(
     tmp_path: Path, pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, field: str
 ) -> None:
@@ -516,7 +516,10 @@ def test_recording_rejects_incomplete_tool_projection_before_write(
         registry: ToolRegistry, call: ToolCall
     ) -> tuple[ToolCallRecord, str]:
         record, _ = execute(registry, call)
-        del record.result["provenance"][field]
+        if field == "lineage_id":
+            record.result["provenance"][field] = "/private/secret"
+        else:
+            del record.result["provenance"][field]
         return record, json.dumps(record.result)
 
     monkeypatch.setattr(ToolRegistry, "execute", incomplete)
@@ -559,3 +562,50 @@ def test_invalid_transport_failure_stops_before_writing_the_outcome(
     ] == ["input", "prompt", "start"]
     check = replay.replay_investigation(root / "manifest.json")
     assert (check.status, check.reason) == ("unreplayable", "unknown_attempt")
+
+
+@pytest.mark.parametrize(
+    ("case", "count"),
+    [(synthetic.Scenario.SUCCESS, 11), (synthetic.Scenario.RETRY, 10)],
+)
+def test_prefix_inconsistent_with_remaining_turns_cannot_be_a_reference(
+    tmp_path: Path, pair: tuple[Path, Path], case: synthetic.Scenario, count: int
+) -> None:
+    original = _record(tmp_path / "original", pair, case)
+    clipped = _record(tmp_path / "clipped", pair, case)
+    manifest = json.loads(clipped.read_bytes())
+    manifest["files"] = manifest["files"][:4]
+    manifest["samples"] = manifest["samples"][:count]
+    _reseal(clipped, manifest)
+    assert replay.replay_investigation(clipped).status == "unreplayable"
+    assert (
+        replay.replay_investigation(original, expected=clipped).status == "unreplayable"
+    )
+
+
+def test_turn_retains_the_same_typed_calls_as_the_attempt(
+    tmp_path: Path, pair: tuple[Path, Path]
+) -> None:
+    path = _record(tmp_path / "case", pair, synthetic.Scenario.SUCCESS)
+    manifest = json.loads(path.read_bytes())
+    manifest["result"]["turns"][0]["tool_calls"][0]["id"] = False
+    _reseal(path, manifest)
+    assert replay.replay_investigation(path).status == "unreplayable"
+
+
+@pytest.mark.parametrize("field", ["content", "trace_id", "raw_tool_calls"])
+def test_unapproved_response_cannot_enter_private_files(
+    tmp_path: Path, pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, field: str
+) -> None:
+    from hmda_reliability.runtime_ai.contracts import TransportResponse
+
+    def invalid(*args: object) -> TransportResponse:
+        return TransportResponse(content="").model_copy(
+            update={field: "/private/secret"}
+        )
+
+    monkeypatch.setattr(synthetic.Simulation, "create", invalid)
+    root = tmp_path / "record"
+    with pytest.raises(replay.JournalError):
+        _record(root, pair, synthetic.Scenario.EMPTY)
+    assert not any(b"/private/" in f.read_bytes() for f in root.iterdir())
