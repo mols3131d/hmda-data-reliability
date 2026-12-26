@@ -24,6 +24,10 @@ from hmda_reliability.reliability import (
     render_evaluation_report_markdown,
 )
 from hmda_reliability.reliability.errors import SchemaRecoveryValidationError
+from tests.reliability.evaluation_support import (
+    approve_with_lost_commit_response,
+    assert_commit_failure_report,
+)
 
 
 def _evaluation_api() -> tuple[Any, type[Any]]:
@@ -389,6 +393,42 @@ def test_schema_drift_evaluation_maps_stale_target_before_mutation(
     assert any(
         "current_state" in evidence
         for evidence in result.post_recovery_case.evidence_refs
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("reader_available", [False, True])
+def test_schema_drift_reports_lost_commit_response(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reader_available: bool,
+) -> None:
+    workspace = tmp_path / "run"
+    request = _request(tmp_path, workspace=workspace)
+    result = reliability.evaluate_schema_drift_vertical_slice(
+        request=request,
+        source_paths=_write_complete_sources(tmp_path),
+        workspace=workspace,
+        approve=approve_with_lost_commit_response(
+            _approved,
+            monkeypatch,
+            request.database_path,
+            reader_available=reader_available,
+        ),
+        validate_candidate=lambda candidate: _dbt_result(tmp_path, candidate),
+        validate_target=lambda _: pytest.fail("커밋 오류 후 검증을 진행했습니다."),
+    )
+
+    with duckdb.connect(request.database_path, read_only=True) as reader:
+        assert (
+            reliability.create_table_state_identity(reader, request.raw_table_name)
+            == result.expected_after_state
+        )
+    assert_commit_failure_report(
+        result.post_recovery_case,
+        reader_available=reader_available,
+        committed_stage="after_target_mutation",
+        unknown_stage="in_target_transaction",
     )
 
 
