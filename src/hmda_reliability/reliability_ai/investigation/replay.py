@@ -23,6 +23,7 @@ from hmda_reliability.reliability_ai.investigation.journal import (
 from hmda_reliability.reliability_ai.investigation.observations import Observations
 from hmda_reliability.reliability_ai.investigation.records import InvestigationRun
 from hmda_reliability.reliability_ai.investigation.replay_validation import (
+    validate_failure,
     validate_tool,
     validated_record,
 )
@@ -75,6 +76,7 @@ class _Capture:
         try:
             response = self.simulation.create(request)
         except ProviderTransportError as exc:
+            validate_failure(exc.failure_code, exc.retryable)
             return {"failure_code": exc.failure_code, "retryable": exc.retryable}
         return {"response": response.model_dump(mode="json")}
 

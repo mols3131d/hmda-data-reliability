@@ -124,9 +124,16 @@ class _Response(_Attempt):
     response: TransportResponse
 
 
+def validate_failure(code: str, retryable: bool) -> None:
+    """합성 v1에서 제공하는 전송 실패 두 종류의 정규화 계약을 검사한다."""
+    allowed = {"provider_timeout": True, "provider_client_error": False}
+    if code not in allowed or allowed[code] is not retryable:
+        raise JournalError("inconsistent_failure")
+
+
 class _Failure(_Attempt):
     elapsed: float = Field(ge=0)
-    failure_code: Literal["provider_timeout", "provider_client_error"]
+    failure_code: str
     retryable: bool
 
 
@@ -267,6 +274,9 @@ class _Timeline:
             if event.elapsed != self.read("attempt_end"):
                 raise JournalError("corrupt")
             if isinstance(event, _Failure):
+                validate_failure(event.failure_code, event.retryable)
+                if following == "wait" and not event.retryable:
+                    raise JournalError("inconsistent_failure")
                 if following is None:
                     self.group("provider", "provider")
                 elif following != "wait":

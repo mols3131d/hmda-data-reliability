@@ -391,6 +391,9 @@ def test_expected_evidence_must_also_be_complete(
         "projection_id",
         "observed_at",
         "empty_projection",
+        "client_retry",
+        "timeout_not_retryable",
+        "nonretry_with_wait",
         "omitted_assets",
     ],
 )
@@ -451,6 +454,11 @@ def test_invalid_record_cannot_be_used_as_source_or_reference(
                 data["timeout"] = {"read": "10"}
             if change == "elapsed":
                 data["elapsed"] = False
+        if name == "outcome" and "failure_code" in data:
+            if change in {"client_retry", "nonretry_with_wait"}:
+                data["failure_code"] = "provider_client_error"
+            if change in {"timeout_not_retryable", "nonretry_with_wait"}:
+                data["retryable"] = False
         if name == "wait" and change == "delay":
             data["delay"] = "0.25"
         altered.append(name, data)
@@ -494,8 +502,9 @@ def test_bool_is_not_a_numeric_fact_and_tool_provenance_is_required(
     assert replay.replay_investigation(valid, expected=path).status == "unreplayable"
 
 
+@pytest.mark.parametrize("field", ["observed_at", "projection_id"])
 def test_recording_rejects_incomplete_tool_projection_before_write(
-    tmp_path: Path, pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, field: str
 ) -> None:
     from hmda_reliability.reliability_ai.investigation.contracts import ToolCallRecord
     from hmda_reliability.reliability_ai.investigation.tools import ToolRegistry
@@ -507,7 +516,7 @@ def test_recording_rejects_incomplete_tool_projection_before_write(
         registry: ToolRegistry, call: ToolCall
     ) -> tuple[ToolCallRecord, str]:
         record, _ = execute(registry, call)
-        del record.result["provenance"]["observed_at"]
+        del record.result["provenance"][field]
         return record, json.dumps(record.result)
 
     monkeypatch.setattr(ToolRegistry, "execute", incomplete)
@@ -519,3 +528,34 @@ def test_recording_rejects_incomplete_tool_projection_before_write(
         for event in directory.glob("event-*.json")
     )
     assert not (directory / "manifest.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("code", "retryable"),
+    [
+        ("provider_client_error", True),
+        ("provider_timeout", False),
+    ],
+)
+def test_invalid_transport_failure_stops_before_writing_the_outcome(
+    tmp_path: Path,
+    pair: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    code: str,
+    retryable: bool,
+) -> None:
+    from hmda_reliability.runtime_ai.provider import ProviderTransportError
+
+    def inconsistent(*args: object) -> None:
+        raise ProviderTransportError(failure_code=code, retryable=retryable)
+
+    monkeypatch.setattr(synthetic.Simulation, "create", inconsistent)
+    root = tmp_path / "record"
+    with pytest.raises(replay.JournalError):
+        _record(root, pair, synthetic.Scenario.RETRY)
+    assert [
+        json.loads(event.read_bytes())["kind"]
+        for event in sorted(root.glob("event-*.json"))
+    ] == ["input", "prompt", "start"]
+    check = replay.replay_investigation(root / "manifest.json")
+    assert (check.status, check.reason) == ("unreplayable", "unknown_attempt")
