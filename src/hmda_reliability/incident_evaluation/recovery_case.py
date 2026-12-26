@@ -25,7 +25,7 @@ def build_recovery_evaluation_case(
         target_mutated = recovery.mutation_state == "partition_changed"
         if resolved_reconciliation_action is None:
             resolved_reconciliation_action = recovery.reconciliation_action
-    elif failure_stage is not None:
+    elif failure_stage is not None and failure_stage != "mutation_outcome_unknown":
         target_mutated = failure_stage != "before_target_mutation"
     return EvaluationCaseResult(
         case_name=case_name,

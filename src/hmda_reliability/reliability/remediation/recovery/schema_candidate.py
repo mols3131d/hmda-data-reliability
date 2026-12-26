@@ -179,7 +179,12 @@ def stage_approved_schema_recovery_candidate(
     except SchemaRecoveryCandidateError:
         artifact_path.unlink(missing_ok=True)
         raise
-    except (DuckDBMutationLockError, OSError, duckdb.Error) as exc:
+    except (
+        DuckDBMutationLockError,
+        OSError,
+        duckdb.Error,
+        TableStateIdentityError,
+    ) as exc:
         artifact_path.unlink(missing_ok=True)
         raise SchemaRecoveryCandidateError(
             "approved candidate를 staging할 수 없습니다.",

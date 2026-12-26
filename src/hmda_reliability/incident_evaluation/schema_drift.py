@@ -197,14 +197,15 @@ def evaluate_schema_drift_vertical_slice(
         SchemaRecoveryCandidateError,
         SchemaRecoveryValidationError,
     ) as exc:
+        case_name, target_mutated = _classify_recovery_failure(exc)
         return _failure_result(
             baseline_state=baseline_state,
             drifted_state=drifted_state,
             clean_lifecycle=clean_lifecycle,
             schema_drift_lifecycle=schema_drift_lifecycle,
-            case_name=_recovery_failure_case_name(exc),
+            case_name=case_name,
             failure_stage=getattr(exc, "failure_stage", "before_target_mutation"),
-            target_mutated=getattr(exc, "mutation_state", None) == "table_replaced",
+            target_mutated=target_mutated,
             reconciliation_action=getattr(exc, "reconciliation_action", None),
             candidate_projection_id=candidate_evidence.dbt_projection_id,
             exc=exc,
@@ -390,7 +391,7 @@ def _failure_result(
     schema_drift_lifecycle: LifecycleResult,
     case_name: str,
     failure_stage: str,
-    target_mutated: bool,
+    target_mutated: bool | None,
     reconciliation_action: str | None,
     candidate_projection_id: str | None = None,
     recovery: SchemaRecoveryValidationResult | None = None,
@@ -436,11 +437,15 @@ def _failure_result(
     )
 
 
-def _recovery_failure_case_name(exc: Exception) -> str:
-    if getattr(exc, "mutation_state", None) == "rolled_back":
-        return "replacement_rollback"
+def _classify_recovery_failure(exc: Exception) -> tuple[str, bool | None]:
+    mutation_state = getattr(exc, "mutation_state", None)
+    if mutation_state == "not_reported":
+        return "recovery_failure", None
+    if mutation_state == "rolled_back":
+        return "replacement_rollback", False
+    target_mutated = mutation_state == "table_replaced"
     if getattr(exc, "reconciliation_action", None) == (
         "request_new_validation_and_approval"
     ):
-        return "stale_target"
-    return "recovery_failure"
+        return "stale_target", target_mutated
+    return "recovery_failure", target_mutated

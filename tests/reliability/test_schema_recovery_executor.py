@@ -233,6 +233,147 @@ def test_schema_recovery_replays_exact_after_without_replacement(
     assert result.executed_actions == ("rerun_profile_snapshot",)
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("committed", "cleanup", "unavailable"),
+    [
+        pytest.param(False, False, False, id="before-commit"),
+        pytest.param(True, False, False, id="after-commit"),
+        pytest.param(True, True, False, id="after-commit-cleanup-failed"),
+        pytest.param(True, False, True, id="unknown"),
+        pytest.param(True, True, True, id="unknown-cleanup-failed"),
+    ],
+)
+def test_schema_commit_error_reports_persisted_table(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    committed: bool,
+    cleanup: bool,
+    unavailable: bool,
+) -> None:
+    request = _request(tmp_path, target_state="before")
+    execute = duckdb.DuckDBPyConnection.execute
+
+    def lose_response(
+        connection: duckdb.DuckDBPyConnection, query: str, *args, **kwargs
+    ):
+        if query == "COMMIT":
+            if committed:
+                execute(connection, query)
+            raise duckdb.IOException("lost commit response")
+        return execute(connection, query, *args, **kwargs)
+
+    @contextmanager
+    def fail_cleanup() -> Generator[str]:
+        try:
+            with TemporaryDirectory(dir=tmp_path) as directory:
+                yield directory
+        finally:
+            raise OSError("staging cleanup failed")
+
+    with monkeypatch.context() as faults:
+        if unavailable:
+
+            def cannot_read(*args: object) -> None:
+                raise duckdb.IOException("committed state unavailable")
+
+            faults.setattr(schema_executor, "committed_state_reader", cannot_read)
+        if cleanup:
+            faults.setattr(schema_executor, "TemporaryDirectory", fail_cleanup)
+        faults.setattr(duckdb.DuckDBPyConnection, "execute", lose_response)
+        with pytest.raises(SchemaRecoveryValidationError) as error:
+            reliability.execute_approved_schema_recovery(request)
+
+    with duckdb.connect(request.target_database_path, read_only=True) as reader:
+        actual = reliability.create_table_state_identity(
+            reader, request.proposal.table_name
+        )
+    assert actual == (
+        request.proposal.expected_after_state
+        if committed
+        else request.proposal.approved_before_state
+    )
+    if unavailable:
+        assert error.value.failure_stage == "in_target_transaction"
+        assert error.value.mutation_state == "not_reported"
+        assert (
+            error.value.reconciliation_action == "request_new_validation_and_approval"
+        )
+        assert error.value.context["target_state"] == "unavailable"
+    else:
+        assert error.value.failure_stage == (
+            "after_target_mutation" if committed else "in_target_transaction"
+        )
+        assert error.value.mutation_state == (
+            "table_replaced" if committed else "rolled_back"
+        )
+        assert error.value.reconciliation_action == (
+            "resume_verification" if committed else "retry_same_approval"
+        )
+        assert error.value.context["actual_state"] == actual.model_dump(mode="json")
+    assert isinstance(error.value.__cause__, duckdb.IOException)
+    if cleanup:
+        assert error.value.context["cleanup_error"] == "staging cleanup failed"
+    retry = reliability.execute_approved_schema_recovery(request)
+    assert retry.mutation_state == (
+        "already_restored" if committed else "table_replaced"
+    )
+
+
+@pytest.mark.integration
+def test_unreadable_schema_candidate_never_reaches_target(tmp_path: Path) -> None:
+    request = _request(tmp_path, target_state="before")
+    with duckdb.connect(request.candidate_database_path) as connection:
+        connection.execute(
+            "UPDATE raw.hmda_loans SET source_year = NULL WHERE source_year = 2024"
+        )
+
+    with pytest.raises(reliability.SchemaRecoveryCandidateError) as error:
+        reliability.execute_approved_schema_recovery(request)
+
+    assert isinstance(error.value.__cause__, TableStateIdentityError)
+    with duckdb.connect(request.target_database_path, read_only=True) as reader:
+        assert (
+            reliability.create_table_state_identity(reader, request.proposal.table_name)
+            == request.proposal.approved_before_state
+        )
+
+
+@pytest.mark.integration
+def test_schema_replay_profile_failure_keeps_restored_state(tmp_path: Path) -> None:
+    request = _request(tmp_path, target_state="after")
+    with duckdb.connect(request.target_database_path) as connection:
+        connection.execute("COMMENT ON TABLE raw.hmda_loans IS 'preserve on replay'")
+    broken = request.model_copy(
+        update={
+            "profile_request": request.profile_request.model_copy(
+                update={"profile_columns": ("missing_column",)}
+            )
+        }
+    )
+    with pytest.raises(SchemaRecoveryValidationError) as error:
+        reliability.execute_approved_schema_recovery(broken)
+
+    with duckdb.connect(request.target_database_path, read_only=True) as reader:
+        actual = reliability.create_table_state_identity(
+            reader, request.proposal.table_name
+        )
+    assert actual == request.proposal.expected_after_state
+    assert error.value.failure_stage == "replay_verification"
+    assert error.value.mutation_state == "already_restored"
+    assert error.value.reconciliation_action == "resume_verification"
+    assert error.value.context["actual_state"] == actual.model_dump(mode="json")
+    assert isinstance(error.value.__cause__, ProfileSnapshotError)
+
+    retry = reliability.execute_approved_schema_recovery(request)
+    assert retry.executed_actions == ("rerun_profile_snapshot",)
+    with duckdb.connect(request.target_database_path, read_only=True) as reader:
+        assert reader.execute(
+            "SELECT comment FROM duckdb_tables() WHERE schema_name = 'raw' "
+            "AND table_name = 'hmda_loans'"
+        ).fetchone() == ("preserve on replay",)
+
+
 @pytest.mark.component
 @pytest.mark.parametrize("target_state", ["before", "after"])
 @pytest.mark.parametrize("failure", ["unlock", "close", "staging"])

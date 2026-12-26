@@ -501,6 +501,9 @@ def _failure_result(
         "expected_after_identity",
         "execution_mutation_state",
         "profile_error",
+        "target_state",
+        "state_error",
+        "cleanup_error",
     ):
         if key in context:
             failure_evidence.append(f"{key}:{context[key]}")

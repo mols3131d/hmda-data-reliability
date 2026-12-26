@@ -311,6 +311,9 @@ def _failure_result(
     context = getattr(exc, "context", {})
     context = dict(context) if isinstance(context, dict) else {}
     evidence_refs = [f"failure:{type(exc).__name__}", str(exc)]
+    for key in ("target_state", "state_error", "cleanup_error", "profile_error"):
+        if key in context:
+            evidence_refs.append(f"{key}:{context[key]}")
     if run_target_path := context.get("run_target_path"):
         evidence_refs.append(f"failed-run:{run_target_path}")
     artifact_ids, observation_evidence = observe_current_projection(target_request)
