@@ -389,6 +389,8 @@ def test_partition_load_compares_expected_identity_before_replacement(
             == 2
         )
         replaced = partition_content_identity(connection, source_year=2025)
+        select_rows = "SELECT * FROM raw.hmda_loans ORDER BY loan_amount"
+        replaced_rows = connection.execute(select_rows).fetchall()
 
         with pytest.raises(HMDAStalePartitionError, match="stale"):
             load_hmda_loans_partition(
@@ -398,9 +400,11 @@ def test_partition_load_compares_expected_identity_before_replacement(
                 expected_identity=before,
             )
         after_stale = partition_content_identity(connection, source_year=2025)
+        after_rows = connection.execute(select_rows).fetchall()
 
     assert replaced != before
     assert after_stale == replaced
+    assert after_rows == replaced_rows
 
 
 def test_partition_load_rechecks_identity_after_waiting_for_writer(

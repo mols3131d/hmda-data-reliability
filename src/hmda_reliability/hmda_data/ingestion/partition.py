@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from contextlib import nullcontext, suppress
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager, nullcontext, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple, cast
@@ -67,12 +67,10 @@ def load_hmda_loans_partition(
     이미 열린 파일 연결을 넘기는 호출자는 연결을 열기 전부터 닫을 때까지
     공통 mutation lock을 유지해야 한다.
 
-    Target schema와 빈 table은 필요하면 staging validation 전에 생성된다.
-    기존 partition row는 staging의 required columns와 non-empty 조건을 통과한
-    뒤에만 교체된다. Expected content identity 또는 max ingestion timestamp가
-    있으면 비교와 delete/insert를 같은 transaction에서 수행하며 mismatch 시 기존
-    partition row는 변경하지 않는다. ``preserve_source_metadata=True``이면 input의
-    source tracking fields를 재계산하지 않는다.
+    대상 스키마와 테이블 생성부터 원천 검증, 예상 상태 비교와 행 교체까지
+    한 트랜잭션에서 수행한다. 검증 실패나 예상 상태 불일치 시 새 테이블을
+    남기지 않고 기존 행을 보존한다. ``preserve_source_metadata=True``이면
+    원천의 출처 정보와 적재 시각을 그대로 사용한다.
     """
 
     paths = validate_source_paths(source_paths)
@@ -88,22 +86,23 @@ def load_hmda_loans_partition(
             database_mutation_lock(database_path),
             connection_context as db_connection,
         ):
-            _ensure_hmda_loans_table(
-                db_connection,
-                paths,
-                table_name,
-                preserve_source_metadata=preserve_source_metadata,
-            )
-            _overwrite_hmda_loans_partition(
-                connection=db_connection,
-                source_paths=paths,
-                source_year=source_year,
-                source_file=source_file,
-                table_name=table_name,
-                expected_identity=expected_identity,
-                expected_max_ingested_at=expected_max_ingested_at,
-                preserve_source_metadata=preserve_source_metadata,
-            )
+            with _partition_transaction(db_connection):
+                _ensure_hmda_loans_table(
+                    db_connection,
+                    paths,
+                    table_name,
+                    preserve_source_metadata=preserve_source_metadata,
+                )
+                _overwrite_hmda_loans_partition(
+                    connection=db_connection,
+                    source_paths=paths,
+                    source_year=source_year,
+                    source_file=source_file,
+                    table_name=table_name,
+                    expected_identity=expected_identity,
+                    expected_max_ingested_at=expected_max_ingested_at,
+                    preserve_source_metadata=preserve_source_metadata,
+                )
             row_count = _partition_row_count(
                 db_connection,
                 table_name=table_name,
@@ -145,6 +144,23 @@ def load_hmda_loans_partition(
         },
     )
     return row_count
+
+
+@contextmanager
+def _partition_transaction(connection: duckdb.DuckDBPyConnection) -> Generator[None]:
+    """후보 검증에 필요한 대상 테이블도 교체 실패 시 함께 롤백한다."""
+
+    connection.execute("BEGIN TRANSACTION")
+    try:
+        yield
+        connection.execute("COMMIT")
+    except BaseException:
+        connection.execute("ROLLBACK")
+        raise
+
+    # 롤백하면 임시 테이블도 사라진다. 성공한 경우에만 커밋 후 정리한다.
+    with suppress(duckdb.Error):
+        connection.execute(f"DROP TABLE IF EXISTS {quote_identifier(_STAGING_TABLE)}")
 
 
 def _ensure_hmda_loans_table(
@@ -202,7 +218,7 @@ def _overwrite_hmda_loans_partition(
             source_file=source_file,
             preserve_source_metadata=preserve_source_metadata,
         )
-        _replace_partition_in_transaction(
+        _replace_partition_if_current(
             connection=connection,
             table_name=table_name,
             source_year=source_year,
@@ -210,18 +226,10 @@ def _overwrite_hmda_loans_partition(
             expected_identity=expected_identity,
             expected_max_ingested_at=expected_max_ingested_at,
         )
-    except HMDAStalePartitionError:
-        raise
     except duckdb.Error as exc:
         context = _partition_context(table_name, source_year, source_file)
         msg = "HMDA 파티션 적재에 실패했습니다."
         raise HMDADataLoadError(msg, context=context) from exc
-    finally:
-        # 임시 테이블 정리 실패가 원래 적재 결과나 예외를 덮지 않게 한다.
-        with suppress(duckdb.Error):
-            connection.execute(
-                f"DROP TABLE IF EXISTS {quote_identifier(_STAGING_TABLE)}"
-            )
 
 
 def _partition_row_count(
@@ -334,7 +342,7 @@ def _table_schema(
     ]
 
 
-def _replace_partition_in_transaction(
+def _replace_partition_if_current(
     *,
     connection: duckdb.DuckDBPyConnection,
     table_name: str,
@@ -343,58 +351,52 @@ def _replace_partition_in_transaction(
     expected_identity: PartitionContentIdentity | None,
     expected_max_ingested_at: datetime | None,
 ) -> None:
-    """Expected compound state와 partition replacement를 transaction으로 묶는다."""
+    """같은 트랜잭션에서 내용과 적재 시각을 확인한 뒤에만 행을 교체한다."""
 
-    connection.execute("BEGIN TRANSACTION")
-    try:
-        if expected_identity is not None:
-            actual_identity = partition_content_identity(
-                connection,
-                table_name=table_name,
-                source_year=source_year,
-                source_file=source_file,
-            )
-            if actual_identity != expected_identity:
-                context = {
-                    **_partition_context(table_name, source_year, source_file),
-                    "expected_identity": expected_identity.model_dump(),
-                    "actual_identity": actual_identity.model_dump(),
-                }
-                raise HMDAStalePartitionError(
-                    "HMDA target partition이 stale state입니다.", context=context
-                )
-        if expected_max_ingested_at is not None:
-            normalized_expected = _normalize_timestamp(expected_max_ingested_at)
-            actual_freshness = partition_max_ingested_at(
-                connection,
-                table_name=table_name,
-                source_year=source_year,
-                source_file=source_file,
-            )
-            if actual_freshness != normalized_expected:
-                context = {
-                    **_partition_context(table_name, source_year, source_file),
-                    "expected_max_ingested_at": normalized_expected.isoformat(),
-                    "actual_max_ingested_at": (
-                        actual_freshness.isoformat()
-                        if actual_freshness is not None
-                        else None
-                    ),
-                }
-                raise HMDAStalePartitionError(
-                    "HMDA target partition이 stale temporal state입니다.",
-                    context=context,
-                )
-        _replace_partition_rows(
-            connection=connection,
+    if expected_identity is not None:
+        actual_identity = partition_content_identity(
+            connection,
             table_name=table_name,
             source_year=source_year,
             source_file=source_file,
         )
-        connection.execute("COMMIT")
-    except (HMDAStalePartitionError, duckdb.Error):
-        connection.execute("ROLLBACK")
-        raise
+        if actual_identity != expected_identity:
+            context = {
+                **_partition_context(table_name, source_year, source_file),
+                "expected_identity": expected_identity.model_dump(),
+                "actual_identity": actual_identity.model_dump(),
+            }
+            raise HMDAStalePartitionError(
+                "HMDA target partition이 stale state입니다.", context=context
+            )
+    if expected_max_ingested_at is not None:
+        normalized_expected = _normalize_timestamp(expected_max_ingested_at)
+        actual_freshness = partition_max_ingested_at(
+            connection,
+            table_name=table_name,
+            source_year=source_year,
+            source_file=source_file,
+        )
+        if actual_freshness != normalized_expected:
+            context = {
+                **_partition_context(table_name, source_year, source_file),
+                "expected_max_ingested_at": normalized_expected.isoformat(),
+                "actual_max_ingested_at": (
+                    actual_freshness.isoformat()
+                    if actual_freshness is not None
+                    else None
+                ),
+            }
+            raise HMDAStalePartitionError(
+                "HMDA target partition이 stale temporal state입니다.",
+                context=context,
+            )
+    _replace_partition_rows(
+        connection=connection,
+        table_name=table_name,
+        source_year=source_year,
+        source_file=source_file,
+    )
 
 
 def _normalize_timestamp(value: datetime) -> datetime:
