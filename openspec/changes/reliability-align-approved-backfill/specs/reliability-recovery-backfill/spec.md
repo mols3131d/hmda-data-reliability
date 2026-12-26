@@ -20,6 +20,8 @@ description: 후보 적재, 승인 거부 사유와 복구 프로필의 연도 �
 
 승인 백필이 거부되면 호출자는 기존 예외 메시지와 독립적으로 `ApprovalGateError.reason`에서 거부 사유를 판별할 수 있어야 한다(SHALL). 사유 없이 직접 생성한 기존 예외의 `reason`은 `None`이다.
 
+내용 복구와 지연 복구 모두 후보와 대상의 내용을 대조한다. 최대 적재 시각(`max(ingested_at)`)과 신선도 조건은 지연 복구에서만 추가로 검사한다.
+
 #### Scenario: Missing or mismatched approval
 
 - **WHEN** 승인이 없거나 필요한 동작, 제안 또는 요청 범위와 일치하지 않을 때
@@ -27,12 +29,12 @@ description: 후보 적재, 승인 거부 사유와 복구 프로필의 연도 �
 
 #### Scenario: Invalid staged candidate
 
-- **WHEN** 실행 후보의 내용 또는 적재 시각이 승인된 값과 다르거나 후보가 허용된 신선도 조건을 충족하지 못할 때
+- **WHEN** 후보의 내용이 승인된 값과 다르거나 지연 복구 후보가 승인된 적재 시각 또는 신선도 조건을 충족하지 못할 때
 - **THEN** `invalid_candidate`로 거부하고 대상에 쓰지 않아야 한다.
 
 #### Scenario: Target changes during replacement
 
-- **WHEN** 승인된 원본을 확인했으나 교체 트랜잭션에서 내용 또는 적재 시각이 달라졌을 때
+- **WHEN** 승인된 원본을 확인한 뒤 교체 트랜잭션에서 대상 내용의 변경 또는 지연 복구 대상의 최대 적재 시각 변경을 발견했을 때
 - **THEN** `stale_target`으로 거부하고 바뀐 상태를 보존해야 한다.
 
 #### Scenario: Divergence across recovery types
