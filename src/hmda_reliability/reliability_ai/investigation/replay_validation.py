@@ -7,9 +7,16 @@ import json
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, ValidationError
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PositiveFloat,
+    ValidationError,
+)
 
-from hmda_reliability.reliability_ai.contracts import AgenticReviewInput
+from hmda_reliability.reliability_ai.contracts import AgenticReviewInput, NullSpikeFacts
 from hmda_reliability.reliability_ai.investigation import synthetic
 from hmda_reliability.reliability_ai.investigation.contracts import ToolCallRecord
 from hmda_reliability.reliability_ai.investigation.journal import (
@@ -31,6 +38,57 @@ class _Fields(BaseModel):
     model_config = ConfigDict(
         extra="forbid", frozen=True, strict=True, allow_inf_nan=False
     )
+
+
+class _Facts(NullSpikeFacts):
+    target_column: str
+
+
+class _Provenance(_Fields):
+    kind: Literal["current_artifact_projection"]
+    source: Literal["dbt_artifact"]
+    projection_id: str
+    observed_at: AwareDatetime
+    lineage_id: str = Field(min_length=1)
+
+
+class _Impact(_Fields):
+    asset_name: Literal["raw.hmda_loans"]
+    partition: Literal["2025"]
+    downstream_assets: tuple[Literal["staging"]]
+    omitted_assets: int = Field(ge=0, le=0)
+    impact_status: Literal["downstream_observed"]
+    provenance: _Provenance
+
+
+def _check_projection(record: ToolCallRecord) -> None:
+    impact = _Impact.model_validate_json(
+        canonical_json_bytes(record.result), strict=True
+    )
+    if (
+        impact.provenance.projection_id != synthetic.PROJECTION_ID
+        or record.status != "success"
+        or record.tool_name != "inspect_dbt_impact"
+        or record.arguments != {"asset_name": impact.asset_name}
+    ):
+        raise JournalError("unexpected_projection")
+
+
+def validate_tool(call: ToolCall, record: ToolCallRecord, output: str) -> None:
+    """도구의 원본 기록과 모델에 준 결과를 저장 전과 재생 전에 대조한다."""
+    try:
+        _check_projection(record)
+        if (
+            record.call_id != call.id
+            or record.tool_name != call.function.name
+            or canonical_json_bytes(record.arguments)
+            != canonical_json_bytes(json.loads(call.function.arguments))
+            or canonical_json_bytes(record.result)
+            != canonical_json_bytes(json.loads(output))
+        ):
+            raise JournalError("corrupt")
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise JournalError("corrupt") from exc
 
 
 class _Input(_Fields):
@@ -232,19 +290,17 @@ class _Timeline:
                 raise JournalError("inconsistent_wait")
         elif isinstance(event, _Tool):
             self.group("before_identity", "before_tool", "dispatch")
-            if (
-                event.record.call_id != event.call.id
-                or event.record.tool_name != event.call.function.name
-                or event.record.arguments != json.loads(event.call.function.arguments)
-                or event.record.result != json.loads(event.output)
-            ):
-                raise JournalError("corrupt")
+            validate_tool(event.call, event.record, event.output)
 
 
 def validated_record(path: Path) -> Loaded:
     record = load_journal(path)
     if record.legacy:
         raise JournalError("legacy")
+    if record.result.facts:
+        _Facts.model_validate(record.result.facts, strict=True)
+    for tool in record.result.tool_calls:
+        _check_projection(tool)
     timeline = _Timeline(record)
     for index, (kind, data) in enumerate(record.events):
         following = (

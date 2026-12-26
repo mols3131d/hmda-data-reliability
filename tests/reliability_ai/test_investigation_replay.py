@@ -388,6 +388,10 @@ def test_expected_evidence_must_also_be_complete(
         "limits",
         "response_type",
         "missing_status",
+        "projection_id",
+        "observed_at",
+        "empty_projection",
+        "omitted_assets",
     ],
 )
 def test_invalid_record_cannot_be_used_as_source_or_reference(
@@ -416,6 +420,23 @@ def test_invalid_record_cannot_be_used_as_source_or_reference(
             data["limits"] = {}
         if change == "response_type" and name == "outcome" and "response" in data:
             data["response"] = {"content": False}
+        if name == "tool" and change in {
+            "projection_id",
+            "observed_at",
+            "empty_projection",
+            "omitted_assets",
+        }:
+            projection = data["record"]
+            assert isinstance(projection, dict)
+            result = projection["result"]
+            if change == "omitted_assets":
+                result["omitted_assets"] = False
+            else:
+                if change == "empty_projection":
+                    result.clear()
+                else:
+                    del result["provenance"][change]
+                data["output"] = json.dumps(result)
         if change == "missing_status" and name == "tool":
             data["record"] = {"call_id": "impact"}
         if name == "start" and data["turn"] == 0:
@@ -450,3 +471,51 @@ def test_v1_result_cannot_fill_in_missing_evidence_from_defaults(
     del manifest["result"][field]
     _reseal(source, manifest)
     assert replay.replay_investigation(source).status == "unreplayable"
+
+
+@pytest.mark.parametrize("change", ["baseline", "omitted", "observed_at"])
+def test_bool_is_not_a_numeric_fact_and_tool_provenance_is_required(
+    tmp_path: Path, pair: tuple[Path, Path], change: str
+) -> None:
+    valid = _record(tmp_path / "normal", pair, synthetic.Scenario.SUCCESS)
+    path = _record(tmp_path / "case", pair, synthetic.Scenario.SUCCESS)
+    manifest = json.loads(path.read_bytes())
+    result = manifest["result"]
+    if change == "baseline":
+        result["facts"]["baseline_null_rate"] = False
+    else:
+        tool = result["tool_calls"][0]["result"]
+        if change == "omitted":
+            tool["omitted_assets"] = False
+        else:
+            del tool["provenance"]["observed_at"]
+    _reseal(path, manifest)
+    assert replay.replay_investigation(path).status == "unreplayable"
+    assert replay.replay_investigation(valid, expected=path).status == "unreplayable"
+
+
+def test_recording_rejects_incomplete_tool_projection_before_write(
+    tmp_path: Path, pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hmda_reliability.reliability_ai.investigation.contracts import ToolCallRecord
+    from hmda_reliability.reliability_ai.investigation.tools import ToolRegistry
+    from hmda_reliability.runtime_ai.contracts import ToolCall
+
+    execute = ToolRegistry.execute
+
+    def incomplete(
+        registry: ToolRegistry, call: ToolCall
+    ) -> tuple[ToolCallRecord, str]:
+        record, _ = execute(registry, call)
+        del record.result["provenance"]["observed_at"]
+        return record, json.dumps(record.result)
+
+    monkeypatch.setattr(ToolRegistry, "execute", incomplete)
+    directory = tmp_path / "case"
+    with pytest.raises(replay.JournalError):
+        _record(directory, pair, synthetic.Scenario.SUCCESS)
+    assert all(
+        json.loads(event.read_bytes())["kind"] != "tool"
+        for event in directory.glob("event-*.json")
+    )
+    assert not (directory / "manifest.json").exists()

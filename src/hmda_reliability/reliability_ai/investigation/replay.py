@@ -23,6 +23,7 @@ from hmda_reliability.reliability_ai.investigation.journal import (
 from hmda_reliability.reliability_ai.investigation.observations import Observations
 from hmda_reliability.reliability_ai.investigation.records import InvestigationRun
 from hmda_reliability.reliability_ai.investigation.replay_validation import (
+    validate_tool,
     validated_record,
 )
 from hmda_reliability.reliability_ai.investigation.service import run_investigation
@@ -82,9 +83,7 @@ class _Capture:
 
     def tool(self, call: ToolCall) -> tuple[ToolCallRecord, str]:
         record, output = self.registry.execute(call)
-        provenance = record.result.get("provenance", {})
-        if provenance.get("projection_id") != synthetic.PROJECTION_ID:
-            raise JournalError("unexpected_projection")
+        validate_tool(call, record, output)
         return record, output
 
 
@@ -323,9 +322,13 @@ class _Playback:
         return data
 
     def event(self, kind: str, data: dict[str, object]) -> None:
-        if self._next(kind) != data or self.event_index >= len(self.expected.events):
+        actual = canonical_json_bytes(data)
+        if canonical_json_bytes(self._next(kind)) != actual or self.event_index >= len(
+            self.expected.events
+        ):
             raise _Difference(kind)
-        if self.expected.events[self.event_index] != (kind, data):
+        expected_kind, expected_data = self.expected.events[self.event_index]
+        if expected_kind != kind or canonical_json_bytes(expected_data) != actual:
             raise _Difference(kind)
         self.event_index += 1
 
@@ -359,7 +362,9 @@ class _Playback:
         expected = self.expected.result.model_copy(
             update={"invocation_id": self.source.invocation_id}
         )
-        if result != expected:
+        if canonical_json_bytes(result.model_dump(mode="json")) != canonical_json_bytes(
+            expected.model_dump(mode="json")
+        ):
             raise _Difference("result")
 
 
